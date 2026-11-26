@@ -250,6 +250,14 @@ function addNavigation(role) {
         window.location.href = "admin-users.html";
         return;
       }
+      if (name === "Housekeeping") {
+        window.location.href = "housekeeping.html";
+        return;
+      }
+      if (name === "Maintenance Requests") {
+        window.location.href = "maintenance.html";
+        return;
+      }
       renderModule(name);
     });
     nav.appendChild(button);
@@ -1044,6 +1052,7 @@ async function renderRooms(content, title = "Room Management") {
         name: typeName.input.value.trim(),
         description: typeDescription.input.value.trim() || null,
         capacity: Number(typeCapacity.input.value),
+        base_rate: Number(typeRate.input.value),
         nightly_rate: Number(typeRate.input.value),
         active: typeActive.input.value === "true"
       };
@@ -1419,51 +1428,6 @@ async function renderRoomAssignment(content) {
   });
 }
 
-async function renderHousekeeping(content) {
-  const rooms = await loadRowsByRole("rooms", "id,room_number,status", "room_number");
-  const canCreate = ["admin", "manager"].includes(activeRole);
-  const panel = addPanel(content, "Housekeeping", canCreate ? "Create and assign cleaning tasks; track progress without exposing invoice or payment details." : activeRole === "housekeeping" ? "View and update your assigned housekeeping tasks." : "View housekeeping task status.");
-  if (canCreate) {
-    const employees = await loadRowsByRole("profiles", "id,full_name,roles!inner(name)", "full_name");
-    const housekeepers = employees.filter((employee) => employee.roles?.name === "housekeeping");
-    const room = makeSelect("Room", "taskRoom", rooms.map((item) => [item.id, `${item.room_number} · ${humanize(item.status)}`]));
-    const assignee = makeSelect("Assign to", "taskAssignee", [["", "Unassigned"], ...housekeepers.map((employee) => [employee.id, employee.full_name])], false);
-    const type = makeSelect("Task type", "taskType", [["cleaning", "Room cleaning"], ["turn_down", "Turn-down service"], ["inspection", "Inspection"]]);
-    const notes = makeInput("Task notes", "taskNotes", "textarea", false);
-    makeForm(panel, [room, assignee, type, notes], "Create task", async (form) => {
-      const { error } = await sb.from("housekeeping_tasks").insert({
-        room_id: room.input.value, assigned_to: assignee.input.value || null,
-        task_type: type.input.value, notes: notes.input.value.trim() || null
-      });
-      if (error) notify(error.message, "error");
-      else { notify("Housekeeping task created."); form.reset(); renderModule("Housekeeping"); }
-    });
-  }
-  const tasks = await loadRowsByRole("housekeeping_tasks", "id,room_id,assigned_to,task_type,status,notes,scheduled_for,rooms(room_number)", "scheduled_for");
-  makeTable(panel, ["Room", "Task", "Scheduled", "Notes", "Status", "Update"], tasks, (task, row) => {
-    cell(row, task.rooms?.room_number);
-    cell(row, humanize(task.task_type));
-    cell(row, new Date(task.scheduled_for).toLocaleString());
-    cell(row, task.notes);
-    cell(row, humanize(task.status));
-    if (["admin", "manager"].includes(activeRole) || (activeRole === "housekeeping" && task.assigned_to === currentUser.id)) {
-      const td = document.createElement("td");
-      const select = makeSelect("", `task-${task.id}`, [["pending", "Pending"], ["in_progress", "In progress"], ["completed", "Completed"]], true).input;
-      select.value = task.status;
-      select.addEventListener("change", async () => {
-        const update = { status: select.value, completed_at: select.value === "completed" ? new Date().toISOString() : null };
-        const { error } = await sb.from("housekeeping_tasks").update(update).eq("id", task.id);
-        if (error) notify(error.message, "error");
-        else { notify("Task status updated."); renderModule("Housekeeping"); }
-      });
-      td.appendChild(select);
-      row.appendChild(td);
-    } else {
-      cell(row, "View only");
-    }
-  });
-}
-
 async function renderMaintenance(content) {
   const canReport = ["guest", "receptionist", "housekeeping", "maintenance", "manager", "admin"].includes(activeRole);
   const canManage = ["maintenance", "manager", "admin"].includes(activeRole);
@@ -1754,82 +1718,7 @@ async function renderAuditLogs(content, title = "Audit logs") {
   });
 }
 
-async function renderModule(name) {
-  document.getElementById("sectionEyebrow").textContent = "PROPERTY MANAGEMENT";
-  try {
-    const routeAliases = {
-      "Rooms & Cottages": "Room Management",
-      "Customers / Guests": "Guest Registration",
-      "Payments & Transactions": "Payment",
-      "Feedback & Reviews": "Customer Feedback",
-      "Reports & Analytics": "Reports",
-      "Activity Logs": "Audit Logs",
-      "Browse Rooms": "Online Reservation",
-      "Book a Room": "Online Reservation",
-      "My Profile": "Guest Registration",
-      "My Stay": "My Reservations",
-      "Hotel Services": "Facilities & Amenities",
-      "Billing & Payments": "Payment",
-      "Invoices & Receipts": "Payment",
-      "Notifications": "Audit Logs",
-      "Account Settings": "System Settings"
-    };
-    const canonicalName = routeAliases[name] || name;
-    if (name !== "Dashboard" && name !== "Logout"
-      && !(ROLE_MENUS[activeRole] || []).includes(name)
-      && !(ROLE_MENUS[activeRole] || []).includes(canonicalName)) {
-      const { content } = setContentTitle("Access unavailable", "Your assigned role does not have access to this module.");
-      addPanel(content, "Permission required", "If you need this module, ask an administrator to review your role.");
-      return;
-    }
-    const content = document.getElementById("content");
-    content.replaceChildren();
-    if (name === "Dashboard") return await renderOverview();
-    if (activeRole === "admin" && ADMIN_MODULES.includes(name)) return await renderAdminModule(name);
-    if (window.FrontDesk && FrontDesk.handles(activeRole, name)) return await FrontDesk.render(name, content);
 
-        if (window.FrontDesk && FrontDesk.handles(activeRole, name)) return await FrontDesk.render(name, content);
-    if (name === "Browse Rooms" || name === "Book a Room") return await renderAvailability(content, false);
-    if (name === "My Reservations" || name === "My Stay") return await renderReservations(content, "cancel");
-    if (name === "My Profile") return await renderGuestRegistration(content);
-    if (name === "Hotel Services") return await renderFacilities(content);
-    if (name === "Billing & Payments" || name === "Invoices & Receipts") return await renderBilling(content, true);
-    if (name === "Feedback & Reviews") return await renderFeedback(content, name);
-    if (name === "Notifications") return await renderAuditLogs(content, name);
-    if (name === "Account Settings") {
-      const panel = addPanel(content, "Account settings", "Your profile and account preferences are managed from your guest information and security settings.");
-      return panel;
-    }
-    if (name === "Rooms & Cottages") return await renderRooms(content, name);
-    if (name === "Reservations") return await renderReservations(content, "all");
-    if (name === "Customers / Guests") return await renderGuestRegistration(content);
-    if (name === "Payments & Transactions") return await renderBilling(content, true);
-    if (name === "Facilities & Amenities") return await renderFacilities(content);
-    if (name === "Reports & Analytics") return await renderReports(content, name);
-    if (name === "System Settings") {
-      const panel = addPanel(content, "Configuration access", "System-wide settings are managed through the deployment and Supabase project. Editable system settings are not currently available in this dashboard.");
-      return panel;
-    }
-    if (name === "Activity Logs") return await renderAuditLogs(content, name);
-    if (name === "Online Reservation") return await renderAvailability(content, activeRole !== "guest");
-    if (name === "Guest Registration") return await renderGuestRegistration(content);
-    if (name === "Check-in") return await renderReservations(content, "checkin");
-    if (name === "Check-out") return await renderReservations(content, "checkout");
-    if (name === "Cancellation") return await renderReservations(content, "cancel");
-    if (name === "Room Assignment") return await renderRoomAssignment(content);
-    if (name === "Room Management") return await renderRooms(content);
-    if (name === "Housekeeping") return await renderHousekeeping(content);
-    if (name === "Maintenance Requests") return await renderMaintenance(content);
-    if (name === "Billing") return await renderBilling(content);
-    if (name === "Payment") return await renderBilling(content, true);
-    if (name === "Discounts") return await renderDiscounts(content);
-    if (name === "Customer Feedback") return await renderFeedback(content);
-    if (name === "Reports") return await renderReports(content);
-    if (name === "Audit Logs") return await renderAuditLogs(content);
-  } catch (error) {
-    notify(`Unable to load ${name.toLowerCase()}: ${error.message}`, "error");
-  }
-}
 
 async function signOut() {
   const auditError = await recordAuthEvent("logout");

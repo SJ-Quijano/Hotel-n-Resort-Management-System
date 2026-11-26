@@ -5,10 +5,13 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta name="theme-color" content="#122b3a" />
   <title> LUNARA | Guest registration</title>
+  <link rel="preconnect" href="https://images.unsplash.com" crossorigin />
+  <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin />
+  <link rel="preload" as="image" href="https://images.unsplash.com/photo-1571896349842-33c89424de2d?auto=format&amp;fit=crop&amp;w=1920&amp;q=80" />
   <link rel="stylesheet" href="../assets/css/Base.css" />
   <link rel="stylesheet" href="../assets/css/Auth.css" />
 </head>
-<body class="auth-page">
+<body class="auth-page auth-page--signup">
   <a class="back-link" id="authBack" href="index.html" aria-label="Go back to home"><span aria-hidden="true">←</span> Back</a>
   <main class="auth-wrap">
     <form class="auth-card" id="signupForm">
@@ -30,6 +33,11 @@
       <div class="msg" id="msg" role="status" aria-live="polite"></div>
       <p class="switch">Already registered? <a id="loginLink" href="index.html">Sign in</a></p>
     </form>
+    <aside class="auth-story" aria-label="About the LUNARA experience">
+      <p class="eyebrow">YOUR NEXT ESCAPE</p>
+      <h2>Your next stay starts here.</h2>
+      <p class="auth-story__copy">Create an account to book your stay and keep reservation details close, so you can spend more time looking forward to your visit.</p>
+    </aside>
   </main>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script src="../assets/js/config.js"></script>

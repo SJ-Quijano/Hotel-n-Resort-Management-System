@@ -20,6 +20,7 @@
       <nav class="site-nav" aria-label="Main navigation">
         <a href="home.html">Home</a>
         <a href="home.html#about">About Us</a>
+        <a href="home.html#amenities">Amenities</a>
         <a href="rooms.html" aria-current="page">Rooms</a>
       </nav>
       <nav class="site-actions" aria-label="Quick links">
@@ -37,16 +38,13 @@
   </header>
   <main class="public-page rooms-page-main">
     <section class="rooms-showcase" aria-label="Featured rooms">
-      <div class="rooms-showcase-image" role="img" aria-label="Luxury resort bedroom"></div>
+      <div class="rooms-showcase-image" role="img" aria-label="Elegant resort suite with a spacious lounge"></div>
       <div class="rooms-showcase-copy">
         <h1 id="rooms-title">Rooms for a slower <em>stay.</em></h1>
         <p>Explore our room types, compare the details, and find the stay that feels right for you.</p>
       </div>
       <div class="room-kind-tabs" aria-label="Room filters">
-        <button class="kind-tab is-active" type="button">All Rooms</button>
-        <button class="kind-tab" type="button">Standard</button>
-        <button class="kind-tab" type="button">Deluxe</button>
-        <button class="kind-tab" type="button">Suite</button>
+        <button class="kind-tab is-active" type="button" data-room-filter="all">All Rooms</button>
       </div>
     </section>
 
@@ -64,12 +62,13 @@
     </section>
   </main>
   <footer class="site-footer">
-    <a class="brand brand-home" href="home.html">
-      <span class="brand-mark">L</span>
-      <span>LUNARA<small>HOTEL &amp; RESORT</small></span>
-    </a>
-    <p>Closer to comfort. Further from the everyday. Welcome to LUNARA.</p>
-    <a href="book.html">Plan your stay <span aria-hidden="true">→</span></a>
+    <div class="footer-brand-row">
+      <a class="brand brand-home" href="home.html" aria-label="LUNARA home">
+        <span class="brand-mark">L</span>
+        <span>LUNARA<small>HOTEL &amp; RESORT</small></span>
+      </a>
+      <p class="footer-tagline">A place to relax, unwind, and create unforgettable memories.</p>
+    </div>
   </footer>
   <dialog class="room-detail-dialog" id="roomDetailDialog" aria-labelledby="roomDetailTitle">
     <button class="room-detail-close" type="button" aria-label="Close room details">×</button>
@@ -78,8 +77,12 @@
       <p class="eyebrow">ROOM DETAILS</p>
       <h2 id="roomDetailTitle"></h2>
       <p class="room-detail-description" id="roomDetailDescription"></p>
+      <div class="room-detail-inclusions">
+        <h3>Room inclusions</h3>
+        <ul id="roomDetailInclusions"></ul>
+      </div>
       <dl class="room-detail-facts">
-        <div><dt>Maximum guests</dt><dd id="roomDetailCapacity"></dd></div>
+        <div><dt>Guest capacity</dt><dd id="roomDetailCapacity"></dd></div>
         <div><dt>Nightly rate</dt><dd id="roomDetailRate"></dd></div>
       </dl>
       <a class="button button-primary" href="book.html">Check availability</a>

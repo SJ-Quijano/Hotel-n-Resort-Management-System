@@ -1,0 +1,76 @@
+.booking-email-status {
+  margin: 0 auto 12px !important;
+  padding: 10px 13px;
+  border: 1px solid #e8e1d3;
+  border-radius: 6px;
+  color: #52636a;
+  background: #faf8f3;
+  font-size: .78rem;
+}
+.booking-email-status:empty { display: none; }
+.booking-email-status[data-status="sent"] { border-color: #b7d9c4; color: #246448; background: #eff8f1; }
+.booking-email-status[data-status="failed"] { border-color: #e7c2bd; color: #942f2a; background: #fff3f1; }
+.booking-email-status[data-status="pending"] { border-color: #e6d9c0; color: #89662f; background: #fbf5e9; }
+.booking-receipt-actions { display: flex; justify-content: center; flex-wrap: wrap; gap: 9px; margin: 14px 0 20px; }
+.booking-receipt {
+  max-width: 760px;
+  margin: 24px auto;
+  padding: clamp(20px, 4vw, 34px);
+  border: 1px solid #e5ddce;
+  border-radius: 10px;
+  color: #1c3038;
+  background: #fffdf8;
+  box-shadow: 0 12px 30px rgba(18,43,58,.08);
+  text-align: left;
+}
+.receipt-header { display: flex; align-items: flex-start; justify-content: space-between; gap: 18px; padding-bottom: 20px; border-bottom: 2px solid #c49a5a; }
+.receipt-brand { display: flex; align-items: center; gap: 10px; color: #122b3a; font-size: .88rem; font-weight: 700; letter-spacing: .14em; }
+.receipt-brand small { display: block; margin-top: 4px; color: #718087; font-size: .57rem; letter-spacing: .18em; }
+.receipt-mark { display: grid; width: 40px; height: 40px; place-items: center; border: 1px solid #c49a5a; color: #a17d49; font: 600 1.4rem Georgia, serif; }
+.receipt-reference { max-width: 48%; text-align: right; }
+.receipt-reference span { display: block; color: #a17d49; font-size: .59rem; font-weight: 700; letter-spacing: .13em; }
+.receipt-reference strong { display: block; margin-top: 6px; color: #122b3a; font-size: .78rem; overflow-wrap: anywhere; }
+.receipt-hotel { padding: 15px 0 18px; border-bottom: 1px solid #e8e3d8; color: #52636a; font-size: .72rem; line-height: 1.7; }
+.receipt-hotel strong { display: block; color: #122b3a; font-size: .8rem; }
+.receipt-sections { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 24px; }
+.receipt-section { padding: 18px 0 5px; }
+.receipt-section h3 { margin: 0 0 9px; padding-bottom: 7px; border-bottom: 1px solid #e8e3d8; color: #a17d49; font-size: .65rem; font-weight: 700; letter-spacing: .12em; text-transform: uppercase; }
+.receipt-section dl { margin: 0; }
+.receipt-row { display: flex; justify-content: space-between; gap: 12px; padding: 6px 0; border-bottom: 1px solid #f0ede6; font-size: .7rem; line-height: 1.45; }
+.receipt-row dt { flex: 0 0 45%; color: #718087; }
+.receipt-row dd { margin: 0; color: #1c3038; font-weight: 600; text-align: right; overflow-wrap: anywhere; }
+.receipt-payment { grid-column: 1 / -1; }
+.receipt-payment .receipt-row:last-child { padding: 10px 0; border-top: 1px solid #c49a5a; border-bottom: 0; font-size: .78rem; }
+.receipt-payment .receipt-row:last-child dt, .receipt-payment .receipt-row:last-child dd { color: #122b3a; font-weight: 700; }
+.receipt-footer { margin-top: 13px; padding-top: 14px; border-top: 1px solid #e8e3d8; color: #718087; font: italic .77rem Georgia, serif; text-align: center; }
+
+@media (max-width: 560px) {
+  .booking-receipt-actions { flex-direction: column; }
+  .booking-receipt-actions .button { width: 100%; }
+  .receipt-header { flex-direction: column; }
+  .receipt-reference { max-width: 100%; text-align: left; }
+  .receipt-sections { grid-template-columns: 1fr; }
+  .receipt-payment { grid-column: auto; }
+}
+
+@media print {
+  body.printing-receipt * { visibility: hidden !important; }
+  body.printing-receipt #bookingReceipt,
+  body.printing-receipt #bookingReceipt * { visibility: visible !important; }
+  body.printing-receipt #bookingReceipt {
+    position: absolute;
+    inset: 0 auto auto 0;
+    display: block !important;
+    width: 100%;
+    max-width: none;
+    margin: 0;
+    padding: 18mm;
+    border: 0;
+    border-radius: 0;
+    background: #fff;
+    box-shadow: none;
+    color: #122b3a;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+}

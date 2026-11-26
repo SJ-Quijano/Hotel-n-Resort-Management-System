@@ -139,28 +139,32 @@
   text-transform: uppercase; 
 }
 
-/* Dark navy footer bar: logo, tagline, link */
+/* Structured dark footer for public pages */
 .site-footer { 
-  display: flex; 
-  min-height: 135px; 
-  align-items: center; 
-  justify-content: space-between; 
-  gap: 20px; 
-  padding: 25px clamp(28px,8vw,125px); 
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0;
+  padding: 42px clamp(24px,8vw,125px) 22px;
   color: #fff; 
   background: var(--navy); 
 }
-/* Footer logo subtitle colour */
-.site-footer .brand-home small { color: #a8b8bf; }
-/* Italic tagline in the footer */
-.site-footer > p { 
-  color: #b6c1c3; 
-  font: italic 1rem var(--serif); 
+.footer-brand-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 24px;
+  padding-bottom: 24px;
 }
-/* Footer link colour (gold-cream) */
-.site-footer > a:last-child { color: #e2c89f; }
-/* Footer link turns gold on hover */
-.site-footer > a:last-child:hover { color: var(--gold); }
+.site-footer .brand-home small { color: #a8b8bf; }
+.footer-tagline {
+  margin: 0;
+  color: #c4cfd2;
+  font: italic 1rem var(--serif);
+}
+.site-footer a:focus-visible {
+  outline: 2px solid var(--gold-soft);
+  outline-offset: 4px;
+}
 
 /* Small uppercase line above big hero headings */
 .hero-kicker { 
@@ -456,9 +460,7 @@
     min-height: 340px; 
     padding: 50px 35px; 
   }
-  /* Footer items wrap onto several lines */
   .site-footer { 
-    flex-wrap: wrap; 
     padding: 32px 28px; 
   }
 }
@@ -493,9 +495,9 @@
   .room-detail-dialog .room-detail-art { min-height: 260px; }
   /* On small screens: details column in the pop-up */
   .room-detail-copy { padding: 25px; }
-  /* Footer tagline takes its own full line */
-  .site-footer > p {
-   width: 100%; 
-   margin: 0; 
-}
+  .footer-brand-row {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 12px;
+  }
 }

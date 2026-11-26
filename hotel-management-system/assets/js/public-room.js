@@ -1,21 +1,83 @@
-const roomPhotos = [
-  "https://images.unsplash.com/photo-1611892440504-42a792e24d32?auto=format&fit=crop&w=1200&q=85",
-  "https://images.unsplash.com/photo-1616486338812-3dadae4b4ace?auto=format&fit=crop&w=1200&q=85",
-  "https://images.unsplash.com/photo-1590490360182-c33d57733427?auto=format&fit=crop&w=1200&q=85",
-  "https://images.unsplash.com/photo-1618773928121-c32242e63f39?auto=format&fit=crop&w=1200&q=85",
-  "https://images.unsplash.com/photo-1566665797739-1674de7a421a?auto=format&fit=crop&w=1200&q=85"
-];
+const roomPresentations = {
+  "standard room": {
+    image: "https://images.unsplash.com/photo-1631049307264-da0ec9d70304?auto=format&fit=crop&w=1200&q=85",
+    alt: "Bright standard hotel room with a comfortable bed",
+    description: "Basic accommodation with thoughtful comforts for a restful stay.",
+    guestRange: "1–2 guests",
+    inclusions: ["1 queen bed or 2 single beds", "Private bathroom", "Air conditioning", "Television", "Wi-Fi", "Closet and desk"]
+  },
+  "deluxe room": {
+    image: "https://images.unsplash.com/photo-1591088398332-8a7791972843?auto=format&fit=crop&w=1200&q=85",
+    alt: "Spacious deluxe hotel room with a king bed and seating area",
+    description: "A spacious interior with added comforts for a more relaxed stay.",
+    guestRange: "2–3 guests",
+    inclusions: ["1 king or queen bed", "Spacious interior", "Private bathroom", "Mini refrigerator", "Coffee and tea maker", "Balcony, if available"]
+  },
+  "family room": {
+    image: "https://images.unsplash.com/photo-1595576508898-0ad5c879a061?auto=format&fit=crop&w=1200&q=85",
+    alt: "Family hotel room with two beds",
+    description: "A comfortable room with space for families to settle in together.",
+    guestRange: "4–5 guests",
+    inclusions: ["2 queen beds", "Spacious family area", "Private bathroom", "Television", "Air conditioning", "Wi-Fi"]
+  },
+  "executive suite": {
+    image: "https://images.unsplash.com/photo-1578683010236-d716f9a3f461?auto=format&fit=crop&w=1200&q=85",
+    alt: "Executive suite with a king bed and separate sitting area",
+    description: "A suite with a separate living space and room to unwind.",
+    guestRange: "2–3 guests",
+    inclusions: ["King-size bed", "Separate living area", "Private bathroom", "Dining area", "Mini bar", "Premium toiletries"]
+  },
+  "honeymoon suite": {
+    image: "https://images.unsplash.com/photo-1587985064135-0366536eab42?auto=format&fit=crop&w=1200&q=85",
+    alt: "Warmly lit honeymoon suite with a king bed",
+    description: "A romantic retreat for two with special touches for your stay.",
+    guestRange: "2 guests",
+    inclusions: ["King-size bed", "Romantic room setup", "Bathtub", "Private balcony", "Mini bar", "Special room decorations"]
+  },
+  "private pool villa": {
+    image: "https://images.unsplash.com/photo-1584132967334-10e028bd69f7?auto=format&fit=crop&w=1200&q=85",
+    alt: "Private villa outdoor lounge beside a swimming pool",
+    description: "A private escape with a personal pool and outdoor lounge.",
+    guestRange: "2–4 guests",
+    inclusions: ["King-size bed", "Private swimming pool", "Private bathroom", "Living area", "Outdoor lounge", "Mini refrigerator"]
+  }
+};
 
 let allRooms = [];
 let activeFilter = "all";
 
-function createRoomArt(index, label, detail = false) {
+function normalizeRoomName(name) {
+  return String(name || "").trim().toLowerCase().replace(/\s+/g, " ");
+}
+
+function getRoomPresentation(room, index = 0) {
+  const key = normalizeRoomName(room.name);
+  const alias = key === "standard" ? "standard room"
+    : key === "deluxe" ? "deluxe room"
+      : key === "family" ? "family room"
+        : key === "suite" ? "executive suite"
+          : key;
+  const presentation = roomPresentations[alias];
+  if (presentation) return presentation;
+
+  const image = Object.values(roomPresentations)[index % Object.keys(roomPresentations).length];
+  return {
+    ...image,
+    alt: `Photo of the ${room.name} room`,
+    description: room.description || "A comfortable room for a considered stay.",
+    guestRange: `Up to ${room.capacity} ${Number(room.capacity) === 1 ? "guest" : "guests"}`,
+    inclusions: room.description ? [room.description] : ["Contact our reservations team for room details."]
+  };
+}
+
+function createRoomArt(room, index, detail = false) {
   const art = document.createElement("div");
   art.className = `room-art room-art--${(index % 3) + 1}${detail ? " room-detail-art" : ""}`;
   if (detail) art.dataset.roomArt = "";
   const image = document.createElement("img");
-  image.src = roomPhotos[index % roomPhotos.length];
-  image.alt = label;
+  const presentation = getRoomPresentation(room, index);
+  image.src = presentation.image;
+  image.alt = presentation.alt;
   image.loading = "lazy";
   image.addEventListener("error", () => image.remove(), { once: true });
   art.appendChild(image);
@@ -37,15 +99,21 @@ function showRoomListStatus(message, isError = false) {
 }
 
 function openRoomDetails(room, index) {
+  const presentation = getRoomPresentation(room, index);
   document.getElementById("roomDetailTitle").textContent = room.name;
-  document.getElementById("roomDetailDescription").textContent =
-    room.description || "Contact our reservations team for more information about this room type.";
-  document.getElementById("roomDetailCapacity").textContent =
-    `${room.capacity} ${Number(room.capacity) === 1 ? "guest" : "guests"}`;
+  document.getElementById("roomDetailDescription").textContent = presentation.description;
+  document.getElementById("roomDetailCapacity").textContent = presentation.guestRange;
   document.getElementById("roomDetailRate").textContent = `${roomCurrency(room.nightly_rate)} per night`;
+  document.getElementById("roomDetailInclusions").replaceChildren(
+    ...presentation.inclusions.map((item) => {
+      const inclusion = document.createElement("li");
+      inclusion.textContent = item;
+      return inclusion;
+    })
+  );
 
   const dialog = document.getElementById("roomDetailDialog");
-  const art = createRoomArt(index, `Photo of the ${room.name} room`, true);
+  const art = createRoomArt(room, index, true);
   dialog.querySelector("[data-room-art]").replaceWith(art);
   dialog.showModal();
 }
@@ -55,18 +123,19 @@ function buildRoomCard(room, index) {
   card.className = "public-room-card";
   card.type = "button";
   card.setAttribute("aria-label", `View details for ${room.name}`);
-  card.appendChild(createRoomArt(index, `Photo of the ${room.name} room`));
+  const presentation = getRoomPresentation(room, index);
+  card.appendChild(createRoomArt(room, index));
 
   const copy = document.createElement("div");
   copy.className = "public-room-copy";
   const title = document.createElement("h3");
   title.textContent = room.name;
   const description = document.createElement("p");
-  description.textContent = room.description || "A comfortable room for a considered stay.";
+  description.textContent = presentation.description;
   const meta = document.createElement("div");
   meta.className = "public-room-meta";
   const capacity = document.createElement("span");
-  capacity.textContent = `Up to ${room.capacity} ${Number(room.capacity) === 1 ? "guest" : "guests"}`;
+  capacity.textContent = presentation.guestRange;
   const rate = document.createElement("strong");
   rate.textContent = `${roomCurrency(room.nightly_rate)} / night`;
   meta.append(capacity, rate);
@@ -79,13 +148,37 @@ function buildRoomCard(room, index) {
 function renderRoomCards() {
   const visible = allRooms
     .map((room, index) => ({ room, index }))
-    .filter(({ room }) => activeFilter === "all" || String(room.name).toLowerCase().includes(activeFilter));
+    .filter(({ room }) => activeFilter === "all" || normalizeRoomName(room.name) === activeFilter);
   if (!visible.length) {
     showRoomListStatus("No rooms in this category yet.");
     return;
   }
   document.getElementById("publicRoomGrid")
     .replaceChildren(...visible.map(({ room, index }) => buildRoomCard(room, index)));
+}
+
+function renderRoomFilters() {
+  const container = document.querySelector(".room-kind-tabs");
+  const filters = [
+    { label: "All Rooms", value: "all" },
+    ...[...new Set(allRooms.map((room) => room.name))]
+      .map((name) => ({ label: name, value: normalizeRoomName(name) }))
+  ];
+  container.replaceChildren(...filters.map((filter, index) => {
+    const button = document.createElement("button");
+    button.className = `kind-tab${index === 0 ? " is-active" : ""}`;
+    button.type = "button";
+    button.dataset.roomFilter = filter.value;
+    button.textContent = filter.label;
+    button.addEventListener("click", () => {
+      activeFilter = filter.value;
+      container.querySelectorAll(".kind-tab").forEach((tab) => {
+        tab.classList.toggle("is-active", tab === button);
+      });
+      renderRoomCards();
+    });
+    return button;
+  }));
 }
 
 async function loadPublicRoomTypes() {
@@ -100,18 +193,9 @@ async function loadPublicRoomTypes() {
     return;
   }
   allRooms = rooms;
+  renderRoomFilters();
   renderRoomCards();
 }
-
-document.querySelectorAll(".kind-tab").forEach((tab) => {
-  tab.addEventListener("click", () => {
-    document.querySelectorAll(".kind-tab").forEach((t) => t.classList.remove("is-active"));
-    tab.classList.add("is-active");
-    const label = tab.textContent.trim().toLowerCase();
-    activeFilter = label === "all rooms" ? "all" : label;
-    renderRoomCards();
-  });
-});
 
 document.querySelector(".room-detail-close").addEventListener("click", () => {
   document.getElementById("roomDetailDialog").close();

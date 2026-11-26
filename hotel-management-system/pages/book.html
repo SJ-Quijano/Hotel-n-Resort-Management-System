@@ -8,9 +8,9 @@
   <title>LUNARA | Book your stay</title>
   <link rel="stylesheet" href="../assets/css/Booking.css" />
   <link rel="stylesheet" href="../assets/css/Base.css" />
+  <link rel="stylesheet" href="../assets/css/booking-receipt.css" />
   <style>
     .booking-field-hint { display: block; margin-top: 4px; font-size: 13px; opacity: .7; }
-    #redirectNote { margin: 14px 0 6px; opacity: .8; }
     .booking-complete .booking-confirm-mark { font-size: 44px; }
   </style>
 </head>
@@ -155,9 +155,37 @@
         <p class="eyebrow">YOUR STAY IS RESERVED</p>
         <h2>We can’t wait to welcome you.</h2>
         <p id="confirmationDetails"></p>
-        <p id="redirectNote" role="status" aria-live="polite"></p>
+        <p id="bookingEmailStatus" class="booking-email-status" role="status" aria-live="polite"></p>
+        <div class="booking-receipt-actions">
+          <button class="button button-outline" id="resendConfirmation" type="button" hidden>Resend confirmation email</button>
+          <button class="button button-primary" id="printBookingReceipt" type="button" hidden>Print / Save PDF receipt</button>
+        </div>
+        <article class="booking-receipt" id="bookingReceipt" aria-label="Booking receipt" hidden>
+          <header class="receipt-header">
+            <div class="receipt-brand">
+              <span class="receipt-mark" aria-hidden="true">L</span>
+              <span>LUNARA<small>HOTEL &amp; RESORT</small></span>
+            </div>
+            <div class="receipt-reference"><span>BOOKING REFERENCE</span><strong id="receiptReference"></strong></div>
+          </header>
+          <div class="receipt-hotel" id="receiptHotel"></div>
+          <div class="receipt-sections">
+            <section class="receipt-section">
+              <h3>Guest information</h3>
+              <dl id="receiptGuest"></dl>
+            </section>
+            <section class="receipt-section">
+              <h3>Reservation details</h3>
+              <dl id="receiptReservation"></dl>
+            </section>
+            <section class="receipt-section receipt-payment">
+              <h3>Payment summary</h3>
+              <dl id="receiptPayment"></dl>
+            </section>
+          </div>
+          <footer class="receipt-footer">Thank you for choosing LUNARA. We look forward to welcoming you.</footer>
+        </article>
         <a class="button button-primary" href="guest-dashboard.html">Back to Harbor &amp; Pine</a>
-        <button class="button button-outline" type="button" id="stayHere" hidden>Stay on this page</button>
       </section>
     </div>
   </main>

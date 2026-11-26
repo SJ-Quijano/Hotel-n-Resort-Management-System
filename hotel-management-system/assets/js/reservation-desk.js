@@ -19,6 +19,7 @@
   ];
 
   const REQUEST_MARK = "[Guest change request ";
+  const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
   /* ---------- small helpers...yarn? ---------- */
   const hm = (value) => (value ? String(value).slice(0, 5) : "—");
@@ -96,35 +97,62 @@
     return true;
   }
 
-  function emailConfirmation(r) {
+  async function invokeConfirmationEmail(r, action) {
     const email = r.guests?.email;
-    if (!email) {
-      notify("This guest has no email address on file.", "error");
-      return;
+    if (!email || email.length > 254 || !EMAIL_PATTERN.test(email.trim())) {
+      throw new Error("This guest does not have a valid email address on file.");
     }
-    const confirmed = ["reserved", "checked_in"].includes(r.status);
-    const lines = [
-      `Dear ${guestName(r)},`,
-      "",
-      confirmed
-        ? "Your reservation at LUNARA Hotel & Resort is confirmed."
-        : "We have received your reservation at LUNARA Hotel & Resort and will confirm it shortly.",
-      "",
-      `Reference: ${r.id}`,
-      `Room: ${roomLabel(r)}`,
-      `Check-in: ${formatDate(r.check_in)} from ${hm(r.check_in_time)}`,
-      `Check-out: ${formatDate(r.check_out)} by ${hm(r.check_out_time)}`,
-      `Guests: ${r.adults} adult(s), ${r.children} child(ren)`,
-      `Rate: ${currency(r.nightly_rate)} per night for ${nightsOf(r)} night(s)`,
-      "Payment: pay at the property.",
-      "",
-      "Please bring a valid ID at check-in.",
-      "",
-      "LUNARA Hotel & Resort"
-    ];
-    window.location.href =
-      `mailto:${email}?subject=${encodeURIComponent("Your LUNARA booking")}` +
-      `&body=${encodeURIComponent(lines.join("\n"))}`;
+    const { data, error } = await sb.functions.invoke("booking-confirmation", {
+      body: { action, reservationId: String(r.id), email: email.trim() }
+    });
+    if (error) throw new Error(error.message);
+    if (!data || !data.status) throw new Error("The confirmation service returned no delivery status.");
+    return data;
+  }
+
+  async function loadConfirmationStatuses(reservationIds) {
+    const statuses = {};
+    for (let index = 0; index < reservationIds.length; index += 100) {
+      const { data, error } = await sb.functions.invoke("booking-confirmation", {
+        body: { action: "statuses", reservationIds: reservationIds.slice(index, index + 100) }
+      });
+      if (error) throw new Error(error.message);
+      Object.assign(statuses, data?.statuses || {});
+    }
+    return statuses;
+  }
+
+  async function emailConfirmation(r, button, statuses, refresh) {
+    if (button) {
+      button.disabled = true;
+      button.textContent = "Sending…";
+    }
+    const action = statuses[r.id] ? "resend" : "send";
+    try {
+      const result = await invokeConfirmationEmail(r, action);
+      statuses[r.id] = {
+        status: result.status,
+        attempt_count: (statuses[r.id]?.attempt_count || 0) + (result.status === "pending" ? 0 : 1),
+        last_error: result.error || null,
+        sent_at: result.status === "sent" ? new Date().toISOString() : null
+      };
+      if (result.status === "sent") {
+        notify(result.alreadySent ? "The confirmation email has already been sent." : "Booking confirmation email sent.");
+      } else if (result.status === "pending") {
+        notify("A confirmation email is already being processed.");
+      } else {
+        notify(result.error || "The confirmation email could not be sent.", "error");
+      }
+      refresh();
+    } catch (error) {
+      console.error("Unable to send booking confirmation:", error);
+      notify(`Confirmation email failed: ${error.message}`, "error");
+    } finally {
+      if (button?.isConnected) {
+        button.disabled = false;
+        button.textContent = action === "resend" ? "Resend email" : "Send email";
+      }
+    }
   }
 
   function printConfirmation(r) {
@@ -292,6 +320,13 @@
   /* ---------- reservations register ---------- */
   async function renderRegister(content) {
     const reservations = await loadRowsByRole("reservations", RES_SELECT, "created_at");
+    let emailStatuses = {};
+    try {
+      emailStatuses = await loadConfirmationStatuses(reservations.map((reservation) => String(reservation.id)));
+    } catch (error) {
+      console.error("Unable to load booking confirmation statuses:", error);
+      notify(`Booking email status is unavailable: ${error.message}`, "error");
+    }
     const editHost = document.createElement("div");
     content.appendChild(editHost);
     const panel = addPanel(
@@ -353,7 +388,7 @@
       );
       makeTable(
         box,
-        ["Reference", "Guest", "Contact", "Room", "Stay", "Guests", "Rate / night", "Status", "Booked", "Requests", "Actions"],
+        ["Reference", "Guest", "Contact", "Room", "Stay", "Guests", "Rate / night", "Status", "Booked", "Requests", "Confirmation email", "Actions"],
         shown,
         (r, row) => {
           cell(row, String(r.id).slice(0, 8).toUpperCase());
@@ -366,6 +401,16 @@
           cell(row, `${statusLabel(r)}${r.status_note ? ` · ${r.status_note}` : ""}`);
           cell(row, r.created_at ? new Date(r.created_at).toLocaleDateString() : "—");
           cell(row, r.special_requests);
+          const confirmationStatus = emailStatuses[r.id]?.status || "not-sent";
+          const emailStatusCell = document.createElement("td");
+          emailStatusCell.textContent = {
+            sent: "Sent",
+            pending: "Pending",
+            failed: "Failed",
+            "not-sent": "Not sent"
+          }[confirmationStatus] || "Unknown";
+          if (emailStatuses[r.id]?.last_error) emailStatusCell.title = emailStatuses[r.id].last_error;
+          row.appendChild(emailStatusCell);
           const td = document.createElement("td");
           if (r.status === "pending") {
             td.appendChild(
@@ -400,7 +445,11 @@
           }
           if (["pending", "reserved", "checked_in"].includes(r.status)) {
             td.appendChild(smallButton("Print", false, () => printConfirmation(r)));
-            td.appendChild(smallButton("Email", false, () => emailConfirmation(r)));
+            td.appendChild(smallButton(
+              emailStatuses[r.id] ? "Resend email" : "Send email",
+              false,
+              (button) => emailConfirmation(r, button, emailStatuses, draw)
+            ));
           }
           td.appendChild(smallButton("History", false, () => showHistory(r)));
           row.appendChild(td);
@@ -559,16 +608,51 @@
 
     const showDone = async (reservationId) => {
       doneBox.replaceChildren();
-      const { data: created } = await sb.from("reservations").select(RES_SELECT).eq("id", reservationId).single();
+      const { data: created, error: loadError } = await sb.from("reservations").select(RES_SELECT).eq("id", reservationId).single();
+      if (loadError || !created) {
+        notify(`Reservation was saved, but its confirmation details could not be loaded: ${loadError?.message || "Reservation not found."}`, "error");
+        return;
+      }
       const panel = addPanel(doneBox, "Reservation confirmed", `Reference: ${reservationId}`);
-      if (created) {
-        const summary = document.createElement("p");
-        summary.textContent = `${guestName(created)} · ${roomLabel(created)} · ${stayOf(created)}`;
-        panel.appendChild(summary);
-        panel.append(
-          smallButton("Print confirmation", false, () => printConfirmation(created)),
-          smallButton("Email confirmation", false, () => emailConfirmation(created))
-        );
+      const summary = document.createElement("p");
+      summary.textContent = `${guestName(created)} · ${roomLabel(created)} · ${stayOf(created)}`;
+      const emailStatus = document.createElement("p");
+      emailStatus.setAttribute("role", "status");
+      emailStatus.textContent = "Reservation saved. Sending confirmation email…";
+      const resendButton = smallButton("Resend email", false, async (button) => {
+        button.disabled = true;
+        emailStatus.textContent = "Resending confirmation email…";
+        try {
+          const result = await invokeConfirmationEmail(created, "resend");
+          emailStatus.textContent = result.status === "sent"
+            ? "Confirmation email sent."
+            : result.status === "pending"
+            ? "A confirmation email is already being processed."
+            : result.error || "The confirmation email could not be sent.";
+        } catch (error) {
+          emailStatus.textContent = `Confirmation email failed: ${error.message}`;
+          notify(emailStatus.textContent, "error");
+        } finally {
+          button.disabled = false;
+        }
+      });
+      panel.append(
+        summary,
+        emailStatus,
+        smallButton("Print confirmation", false, () => printConfirmation(created)),
+        resendButton
+      );
+      try {
+        const result = await invokeConfirmationEmail(created, "send");
+        emailStatus.textContent = result.status === "sent"
+          ? result.alreadySent ? "Confirmation email has already been sent." : "Confirmation email sent."
+          : result.status === "pending"
+          ? "A confirmation email is already being processed."
+          : result.error || "The confirmation email could not be sent.";
+        if (result.status === "failed") notify(emailStatus.textContent, "error");
+      } catch (error) {
+        emailStatus.textContent = `Confirmation email failed: ${error.message}`;
+        notify(emailStatus.textContent, "error");
       }
       panel.appendChild(smallButton("Make another booking", true, () => renderModule(refreshName)));
       doneBox.scrollIntoView({ behavior: "smooth", block: "start" });

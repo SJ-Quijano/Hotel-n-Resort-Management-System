@@ -226,7 +226,7 @@ async function renderRoomCategories() {
     };
     const result = editingId
       ? await sb.from("room_types").update(values).eq("id", editingId)
-      : await sb.from("room_types").insert(values);
+      : await sb.from("room_types").insert({ ...values, base_rate: 0, nightly_rate: 0, active: false });
     if (result.error) { notify(result.error.message, "error"); return; }
     notify(editingId ? "Category updated." : "Category added. A manager must price it before it can be activated.");
     formElement.reset();

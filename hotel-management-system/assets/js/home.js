@@ -1,25 +1,23 @@
 const homeHero = document.querySelector(".home-hero");
-const heroSliderStatus = document.getElementById("heroSliderStatus");
 const heroImages = [
-  "https://images.unsplash.com/photo-1678913308053-316cee77afe9?q=80&w=1170&auto=format&fit=crop&ixlib=rb-4.1.0&ixid=NHwxMjA3fDA%3D",
-  "https://images.unsplash.com/photo-1678912128919-b69e9e855c00?q=80&w=1170&auto=format&fit=crop&ixlib=rb-4.1.0&ixid=NHwxMjA3fDA%3D",
-  "https://images.unsplash.com/photo-1616486338812-3dadae4b4ace?auto=format&fit=crop&w=1200&q=85",
-  "https://images.unsplash.com/photo-1414235077428-338989a2e8c0?auto=format&fit=crop&w=850&q=80",
-  "https://images.unsplash.com/photo-1590490360182-c33d57733427?auto=format&fit=crop&w=1200&q=85",
-  "https://images.unsplash.com/photo-1611892440504-42a792e24d32?auto=format&fit=crop&w=1200&q=85"
+  "https://images.unsplash.com/photo-1571896349842-33c89424de2d?auto=format&fit=crop&w=2000&q=88",
+  "https://images.unsplash.com/photo-1540541338287-41700207dee6?auto=format&fit=crop&w=2000&q=88",
+  "https://images.unsplash.com/photo-1500375592092-40eb2168fd21?auto=format&fit=crop&w=2000&q=88",
+  "https://images.unsplash.com/photo-1517248135467-4c7edcad34c4?auto=format&fit=crop&w=2000&q=88",
+  "https://images.unsplash.com/photo-1576013551627-0cc20b96c2a7?auto=format&fit=crop&w=2000&q=88",
+  "https://images.unsplash.com/photo-1518837695005-2083093ee35b?auto=format&fit=crop&w=2000&q=88"
 ];
 let activeHeroImage = 0;
 let heroTransitioning = false;
 let heroRotationTimer = null;
 const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
-function showHeroImage(offset) {
+function showNextHeroImage() {
   if (heroTransitioning) return;
 
-  activeHeroImage = (activeHeroImage + offset + heroImages.length) % heroImages.length;
+  activeHeroImage = (activeHeroImage + 1) % heroImages.length;
   const image = `url("${heroImages[activeHeroImage]}")`;
   heroTransitioning = true;
-  heroSliderStatus.textContent = `Image ${activeHeroImage + 1} of ${heroImages.length}`;
   homeHero.style.setProperty("--hero-next-image", image);
   homeHero.classList.add("is-transitioning");
 
@@ -31,9 +29,6 @@ function showHeroImage(offset) {
   }, 500);
 }
 
-document.getElementById("heroPrevious").addEventListener("click", () => showHeroImage(-1));
-document.getElementById("heroNext").addEventListener("click", () => showHeroImage(1));
-
 function pauseHeroRotation() {
   window.clearInterval(heroRotationTimer);
   heroRotationTimer = null;
@@ -41,16 +36,10 @@ function pauseHeroRotation() {
 
 function startHeroRotation() {
   pauseHeroRotation();
-  if (reduceMotion || document.hidden || homeHero.matches(":hover") || homeHero.contains(document.activeElement)) return;
-  heroRotationTimer = window.setInterval(() => showHeroImage(1), 6500);
+  if (reduceMotion || document.hidden) return;
+  heroRotationTimer = window.setInterval(showNextHeroImage, 6500);
 }
 
-homeHero.addEventListener("pointerenter", pauseHeroRotation);
-homeHero.addEventListener("pointerleave", startHeroRotation);
-homeHero.addEventListener("focusin", pauseHeroRotation);
-homeHero.addEventListener("focusout", (event) => {
-  if (!homeHero.contains(event.relatedTarget)) startHeroRotation();
-});
 document.addEventListener("visibilitychange", startHeroRotation);
 startHeroRotation();
 
@@ -64,7 +53,7 @@ if ("IntersectionObserver" in window && !reduceMotion) {
     });
   }, { threshold: 0.12 });
   const revealTargets = document.querySelectorAll(
-    ".welcome-section > *, .stay-image, .stay-card, .experiences-heading, .experience-card, .amenities-heading, .amenities-note, .amenity-card, .amenity-references, .site-footer > *"
+    ".home-benefit, .welcome-section > *, .stay-image, .stay-card, .amenities-showcase-heading > *, .amenity-feature, .site-footer > *"
   );
   revealTargets.forEach((target) => {
     target.classList.add("home-reveal");

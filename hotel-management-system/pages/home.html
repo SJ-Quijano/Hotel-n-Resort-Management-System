@@ -20,7 +20,8 @@
       <nav class="site-nav" aria-label="Main navigation">
         <a href="home.html" aria-current="page">Home</a>
         <a href="#about">About Us</a>
-        <a href="rooms.html">Rooms</a> 
+        <a href="#amenities">Amenities</a>
+        <a href="rooms.html">Rooms</a>
       </nav>
       <nav class="site-actions" aria-label="Quick links">
         <a class="site-action login-link" href="index.html" aria-label="Log in">
@@ -47,10 +48,26 @@
 
       <a class="hero-scroll" href="#about"><span aria-hidden="true"></span> SCROLL TO EXPLORE</a>
       <div class="hero-caption">COASTAL LIVING, THOUGHTFULLY REIMAGINED</div>
-      <div class="hero-slider-controls" role="group" aria-label="Hero image controls">
-        <button type="button" class="hero-slider-button" id="heroPrevious" aria-label="Previous resort image">‹</button>
-        <span class="hero-slider-status" id="heroSliderStatus" aria-live="polite">Image 1 of 6</span>
-        <button type="button" class="hero-slider-button" id="heroNext" aria-label="Next resort image">›</button>
+    </section>
+
+    <section class="home-benefits" aria-label="What makes a LUNARA stay">
+      <div class="home-benefits-grid">
+        <article class="home-benefit">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 3.5 2 5.5 5.5 2-5.5 2-2 5.5-2-5.5L4.5 11l5.5-2 2-5.5Z"/></svg>
+          <div><h2>Thoughtful comforts</h2><p>A little space to slow down and settle in.</p></div>
+        </article>
+        <article class="home-benefit">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 8c2.25 0 2.25-2 4.5-2S9.75 8 12 8s2.25-2 4.5-2S18.75 8 21 8M3 14c2.25 0 2.25-2 4.5-2S9.75 14 12 14s2.25-2 4.5-2 2.25 2 4.5 2M3 20c2.25 0 2.25-2 4.5-2S9.75 20 12 20s2.25-2 4.5-2 2.25 2 4.5 2"/></svg>
+          <div><h2>Time by the water</h2><p>Take the scenic route to the shore.</p></div>
+        </article>
+        <article class="home-benefit">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 3v7m-2.5-7v4a2.5 2.5 0 0 0 5 0V3M7 9v12M16 3v18m0-18c2 2 3 4 3 7h-3"/></svg>
+          <div><h2>Good food &amp; gathering</h2><p>One more story before the evening ends.</p></div>
+        </article>
+        <article class="home-benefit">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19.5 4c-8 0-14 3.8-14 10a6 6 0 0 0 6 6c6.2 0 8-7 8-16ZM6 20l8-9"/></svg>
+          <div><h2>Quiet garden paths</h2><p>Fresh air and a little room to reset.</p></div>
+        </article>
       </div>
     </section>
 
@@ -72,26 +89,76 @@
       </div>
     </section>
 
-    <section class="experiences-section" id="experiences">
-      <div class="experiences-heading">
-        <p class="eyebrow">THE GOOD THINGS</p>
-        <h2>Room to do a little<br /><em>more—or nothing at all.</em></h2>
+    <section class="amenities-showcase-section" id="amenities" aria-labelledby="amenitiesTitle">
+      <div class="amenities-showcase-heading">
+        <p class="eyebrow">AMENITIES &amp; EXPERIENCES</p>
+        <h2 id="amenitiesTitle">A little more of what<br /><em>makes a stay special.</em></h2>
+        <p>Explore the spaces and experiences available at LUNARA, from a refreshing swim to time spent together outdoors.</p>
       </div>
-      <div class="experience-grid">
-        <article class="experience-card experience-water">
-          <div class="experience-number">01</div>
-          <h3>By the water</h3>
-          <p>Take the scenic route to the shore and let the day find its own rhythm.</p>
+      <div class="amenities-showcase-grid">
+        <article class="amenity-feature">
+          <img class="amenity-feature-image" src="https://images.unsplash.com/photo-1576013551627-0cc20b96c2a7?auto=format&amp;fit=crop&amp;w=900&amp;q=88" alt="Resort swimming pool framed by tropical greenery" loading="lazy" />
+          <div class="amenity-feature-copy">
+            <p class="eyebrow">WATER &amp; RELAXATION</p>
+            <h3>Swimming Pool</h3>
+            <p>Take a refreshing swim or unwind poolside in the resort’s tropical surroundings.</p>
+          </div>
         </article>
-        <article class="experience-card experience-table">
-          <div class="experience-number">02</div>
-          <h3>Gather around</h3>
-          <p>Good food, familiar faces, and one more story before the evening ends.</p>
+        <article class="amenity-feature">
+          <img class="amenity-feature-image" src="https://images.unsplash.com/photo-1414235077428-338989a2e8c0?auto=format&amp;fit=crop&amp;w=900&amp;q=88" alt="Dinner set in a welcoming restaurant" loading="lazy" />
+          <div class="amenity-feature-copy">
+            <p class="eyebrow">DINING &amp; GATHERING</p>
+            <h3>Restaurant and Dining</h3>
+            <p>Enjoy a welcoming place to share a meal and spend time together.</p>
+          </div>
         </article>
-        <article class="experience-card experience-pines">
-          <div class="experience-number">03</div>
-          <h3>Find your quiet</h3>
-          <p>Trade the rush for fresh air, shady paths, and a little space to reset.</p>
+        <article class="amenity-feature">
+          <img class="amenity-feature-image" src="https://images.unsplash.com/photo-1540555700478-4be289fbecef?auto=format&amp;fit=crop&amp;w=900&amp;q=88" alt="Calm spa and wellness treatment space" loading="lazy" />
+          <div class="amenity-feature-copy">
+            <p class="eyebrow">REST &amp; RESTORE</p>
+            <h3>Spa and Wellness Center</h3>
+            <p>Make room for relaxation and a little time to restore your energy.</p>
+          </div>
+        </article>
+        <article class="amenity-feature">
+          <img class="amenity-feature-image" src="https://images.unsplash.com/photo-1534438327276-14e5300c3a48?auto=format&amp;fit=crop&amp;w=900&amp;q=88" alt="Modern fitness center with exercise equipment" loading="lazy" />
+          <div class="amenity-feature-copy">
+            <p class="eyebrow">MOVE &amp; FEEL GOOD</p>
+            <h3>Fitness Center</h3>
+            <p>Keep up with your fitness routine while you’re away.</p>
+          </div>
+        </article>
+        <article class="amenity-feature">
+          <img class="amenity-feature-image" src="https://images.unsplash.com/photo-1519167758481-83f550bb49b3?auto=format&amp;fit=crop&amp;w=900&amp;q=88" alt="Elegant event space arranged for a gathering" loading="lazy" />
+          <div class="amenity-feature-copy">
+            <p class="eyebrow">CELEBRATIONS &amp; EVENTS</p>
+            <h3>Function Hall</h3>
+            <p>A welcoming venue for gatherings, celebrations, and special occasions.</p>
+          </div>
+        </article>
+        <article class="amenity-feature">
+          <img class="amenity-feature-image" src="https://images.unsplash.com/photo-1441974231531-c6227db76b6e?auto=format&amp;fit=crop&amp;w=900&amp;q=88" alt="Lush garden path surrounded by greenery" loading="lazy" />
+          <div class="amenity-feature-copy">
+            <p class="eyebrow">GARDENS &amp; OUTDOORS</p>
+            <h3>Garden and Outdoor Lounge</h3>
+            <p>Enjoy a little fresh air and unwind in the garden surroundings.</p>
+          </div>
+        </article>
+        <article class="amenity-feature">
+          <img class="amenity-feature-image" src="https://images.unsplash.com/photo-1596464716127-f2a82984de30?auto=format&amp;fit=crop&amp;w=900&amp;q=88" alt="Outdoor play area for children" loading="lazy" />
+          <div class="amenity-feature-copy">
+            <p class="eyebrow">FAMILY TIME</p>
+            <h3>Children’s Play Area</h3>
+            <p>A space for younger guests to play and enjoy their time at the resort.</p>
+          </div>
+        </article>
+        <article class="amenity-feature">
+          <img class="amenity-feature-image" src="https://images.unsplash.com/photo-1531415074968-036ba1b575da?auto=format&amp;fit=crop&amp;w=900&amp;q=88" alt="Outdoor sports field surrounded by greenery" loading="lazy" />
+          <div class="amenity-feature-copy">
+            <p class="eyebrow">PLAY &amp; RECREATION</p>
+            <h3>Sports and Recreation Facilities</h3>
+            <p>Make time for outdoor activity and recreation during your stay.</p>
+          </div>
         </article>
       </div>
     </section>
@@ -99,12 +166,13 @@
   </main>
 
   <footer class="site-footer">
-    <a class="brand brand-home" href="home.html">
-      <span class="brand-mark">L</span>
-      <span>LUNARA<small>HOTEL &amp; RESORT</small></span>
-    </a>
-    <p>Closer to comfort. Further from the everyday. Welcome to LUNARA.</p>
-    <a href="book.html">Plan your stay <span aria-hidden="true">→</span></a>
+    <div class="footer-brand-row">
+      <a class="brand brand-home" href="home.html" aria-label="LUNARA home">
+        <span class="brand-mark">L</span>
+        <span>LUNARA<small>HOTEL &amp; RESORT</small></span>
+      </a>
+      <p class="footer-tagline">A place to relax, unwind, and create unforgettable memories.</p>
+    </div>
   </footer>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="../assets/js/config.js"></script>

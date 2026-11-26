@@ -17,7 +17,7 @@ body.rooms-page .public-page { padding: 0 18px 28px; }
 .rooms-showcase-image { 
   height: 260px; 
   background: linear-gradient(180deg, rgba(9,28,37,.06), rgba(9,28,37,.2)), 
-  url("https://images.unsplash.com/photo-1505693416388-ac5ce068fe85?auto=format&fit=crop&w=1200&q=80") center/cover no-repeat; 
+  url("https://images.unsplash.com/photo-1598928506311-c55ded91a20c?auto=format&fit=crop&w=1800&q=85") center/cover no-repeat;
 }
 /* Title and sentence under the photo */
 .rooms-showcase-copy { 
@@ -51,6 +51,13 @@ body.rooms-page .public-page { padding: 0 18px 28px; }
   border-radius: 8px; 
   background: #fff; 
   color: #16384d; 
+  cursor: pointer;
+  transition: background-color .2s ease, color .2s ease, border-color .2s ease;
+}
+
+.kind-tab:hover,
+.kind-tab:focus-visible {
+  border-color: var(--gold-dark);
 }
 
 .kind-tab.is-active { 
@@ -76,9 +83,43 @@ body.rooms-page .rooms-heading h1 {
 body.rooms-page .public-room-grid { 
   grid-template-columns: repeat(4,minmax(0,1fr)); }
 
-/* Hides the 'Loading...' message box on this page */
+/* Keep loading and room-list errors visible on this page. */
 body.rooms-page .room-list-status { 
-  display: none; }
+  display: block; }
+
+.room-detail-inclusions {
+  margin: 22px 0;
+}
+
+.room-detail-inclusions h3 {
+  margin: 0 0 12px;
+  color: var(--navy);
+  font: 600 1rem/1.3 var(--serif);
+}
+
+.room-detail-inclusions ul {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 9px 18px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.room-detail-inclusions li {
+  position: relative;
+  padding-left: 18px;
+  color: #596f7a;
+  font-size: .82rem;
+  line-height: 1.5;
+}
+
+.room-detail-inclusions li::before {
+  position: absolute;
+  left: 0;
+  color: var(--gold-dark);
+  content: "•";
+}
 
 /* Tablets: room cards in 2 columns */
 @media (max-width: 1024px) { 
@@ -100,4 +141,17 @@ body.rooms-page .room-list-status {
   /* No extra top space */
   body.rooms-page .rooms-section { 
     padding-top: 0; }
+
+  .room-detail-dialog[open] {
+    grid-template-columns: 1fr;
+  }
+
+  .room-detail-dialog .room-detail-art {
+    min-height: 260px;
+    max-height: 34vh;
+  }
+
+  .room-detail-inclusions ul {
+    grid-template-columns: 1fr;
+  }
 }
