@@ -8,9 +8,10 @@
   <title>LUNARA | Book your stay</title>
   <link rel="stylesheet" href="../assets/css/Booking.css" />
   <link rel="stylesheet" href="../assets/css/Base.css" />
-  <link rel="stylesheet" href="../assets/css/booking-receipt.css" />
   <style>
+    [hidden] { display: none !important; }
     .booking-field-hint { display: block; margin-top: 4px; font-size: 13px; opacity: .7; }
+    #redirectNote { margin: 14px 0 6px; opacity: .8; }
     .booking-complete .booking-confirm-mark { font-size: 44px; }
   </style>
 </head>
@@ -20,7 +21,7 @@
       <span class="brand-mark">L</span>
       <span>LUNARA<small>HOTEL &amp; RESORT</small></span>
     </a>
-    <a class="booking-home-link" href="home.html">← Back to the resort</a>
+    <a class="booking-home-link" href="home.html" data-member-text="← Back to my dashboard">← Back to the resort</a>
   </header>
 
   <main class="booking-main">
@@ -32,15 +33,15 @@
 
     <div id="bookingApp" hidden>
       <ol class="booking-steps" aria-label="Booking steps">
-        <li class="active" data-step-label="1">Dates &amp; rooms</li>
-        <li data-step-label="2">Guest details</li>
-        <li data-step-label="3">Room</li>
-        <li data-step-label="4">Price</li>
-        <li data-step-label="5">Payment</li>
+        <li class="active" data-step="search" data-step-label="1">Dates &amp; rooms</li>
+        <li data-step="guest" data-step-label="2">Guest details</li>
+        <li data-step="room" data-step-label="3">Room</li>
+        <li data-step="price" data-step-label="4">Price</li>
+        <li data-step="payment" data-step-label="5">Payment</li>
       </ol>
       <div class="booking-status" id="bookingStatus" role="status" aria-live="polite"></div>
 
-      <section class="booking-step panel" id="stepSearch" aria-labelledby="searchTitle">
+      <section class="booking-step panel" data-step="search" id="stepSearch" aria-labelledby="searchTitle">
         <p class="eyebrow">STEP 1 · FIND AVAILABILITY</p>
         <h2 id="searchTitle">When would you like to stay?</h2>
         <form id="availabilityForm">
@@ -78,10 +79,14 @@
           </div>
           <button class="button button-primary booking-submit" id="searchRooms" type="submit">Search available rooms</button>
         </form>
-        <div class="booking-results" id="bookingResults"></div>
+        <div class="booking-results" id="bookingResults">
+          <p class="empty-state" id="resultsEmpty" hidden></p>
+          <h3 class="booking-results-title" id="resultsTitle" hidden></h3>
+          <div class="booking-room-grid" id="roomGrid"></div>
+        </div>
       </section>
 
-      <section class="booking-step panel" id="stepGuest" aria-labelledby="guestTitle" hidden>
+      <section class="booking-step panel" data-step="guest" id="stepGuest" aria-labelledby="guestTitle" hidden>
         <p class="eyebrow">STEP 2 · GUEST DETAILS</p>
         <h2 id="guestTitle">Who’s staying with us?</h2>
         <p class="booking-help">These details will be used for your reservation.</p>
@@ -91,16 +96,16 @@
           <div class="booking-fields">
             <div>
               <label for="guestName">Full name</label>
-              <input id="guestName" name="guestName" type="text" autocomplete="name" maxlength="120" required />
+              <input id="guestName" name="guestName" type="text" autocomplete="name" minlength="2" maxlength="120" required />
             </div>
             <div id="guestEmailField">
               <label for="guestEmail">Email address</label>
-              <input id="guestEmail" name="guestEmail" type="email" required pattern="[^\s@]+@[^\s@]+\.[^\s@]+" inputmode="email" autocomplete="email" autocapitalize="none" spellcheck="false" maxlength="254" readonly />
-              <small class="booking-field-hint">So we can reach you about your booking</small>
+              <input id="guestEmail" name="guestEmail" type="email" autocomplete="email" autocapitalize="none" spellcheck="false" maxlength="254" required pattern="[^\s@]+@[^\s@]+\.[^\s@]+" title="Enter a valid email address, such as userexample@gmail.com." />
+              <small class="booking-field-hint">This is the email we will send your confirmation to.</small>
             </div>
             <div>
               <label for="guestPhone">Phone number</label>
-              <input id="guestPhone" name="guestPhone" type="tel" inputmode="tel" pattern="(?:[0-9]|\s|\(|\)|\.|-){11,32}" autocomplete="tel" maxlength="32" required />
+              <input id="guestPhone" name="guestPhone" type="tel" inputmode="numeric" autocomplete="tel" maxlength="11" placeholder="09171234567" required pattern="09[0-9]{9}" title="Enter an 11-digit Philippine mobile number starting with 09, for example 09171234567." />
             </div>
             <div class="booking-field-wide">
               <label for="specialRequests">Special requests <span class="booking-optional">Optional</span></label>
@@ -114,20 +119,37 @@
         </form>
       </section>
 
-      <section class="booking-step panel" id="stepRoom" aria-labelledby="roomTitle" hidden>
+      <section class="booking-step panel" data-step="room" id="stepRoom" aria-labelledby="roomTitle" hidden>
         <p class="eyebrow">STEP 3 · ROOM DETAILS</p>
         <h2 id="roomTitle">Your room and stay</h2>
-        <div class="booking-summary" id="roomSummary"></div>
+        <div class="booking-summary" id="roomSummary">
+          <dl class="booking-summary-list">
+            <div class="booking-summary-row"><dt>Room</dt><dd id="sumRoom"></dd></div>
+            <div class="booking-summary-row"><dt>Stay</dt><dd id="sumStay"></dd></div>
+            <div class="booking-summary-row"><dt>Arrival</dt><dd id="sumArrival"></dd></div>
+            <div class="booking-summary-row"><dt>Departure</dt><dd id="sumDeparture"></dd></div>
+            <div class="booking-summary-row"><dt>Guests</dt><dd id="sumGuests"></dd></div>
+            <div class="booking-summary-row"><dt>Room capacity</dt><dd id="sumCapacity"></dd></div>
+            <div class="booking-summary-row"><dt>Guest</dt><dd id="sumGuest"></dd></div>
+            <div class="booking-summary-row"><dt>Email</dt><dd id="sumEmail"></dd></div>
+            <div class="booking-summary-row"><dt>Phone</dt><dd id="sumPhone"></dd></div>
+          </dl>
+        </div>
         <div class="booking-controls">
           <button class="button button-outline" type="button" data-back="guest">Back to guest details</button>
           <button class="button button-primary" type="button" data-next="price">Review price</button>
         </div>
       </section>
 
-      <section class="booking-step panel" id="stepPrice" aria-labelledby="priceTitle" hidden>
+      <section class="booking-step panel" data-step="price" id="stepPrice" aria-labelledby="priceTitle" hidden>
         <p class="eyebrow">STEP 4 · PRICE DETAILS</p>
         <h2 id="priceTitle">A clear look at your stay</h2>
-        <div class="booking-summary" id="priceSummary"></div>
+        <div class="booking-summary" id="priceSummary">
+          <dl class="booking-summary-list">
+            <div class="booking-summary-row"><dt>Room rate</dt><dd id="sumRate"></dd></div>
+            <div class="booking-summary-row booking-summary-total"><dt>Estimated room subtotal</dt><dd id="sumSubtotal"></dd></div>
+          </dl>
+        </div>
         <p class="booking-price-note">This estimate is based on the room’s current nightly rate. Any applicable taxes or additional charges will be confirmed by the property.</p>
         <div class="booking-controls">
           <button class="button button-outline" type="button" data-back="room">Back to room details</button>
@@ -135,14 +157,17 @@
         </div>
       </section>
 
-      <section class="booking-step panel" id="stepPayment" aria-labelledby="paymentTitle" hidden>
+      <section class="booking-step panel" data-step="payment" id="stepPayment" aria-labelledby="paymentTitle" hidden>
         <p class="eyebrow">STEP 5 · PAYMENT</p>
         <h2 id="paymentTitle">Choose how to pay</h2>
         <label class="payment-choice">
           <input type="radio" name="paymentMethod" value="pay_at_property" checked />
           <span><strong>Pay at the property</strong><small>Payment is due at check-in. No online payment will be taken now.</small></span>
         </label>
-        <div class="booking-final-total" id="finalTotal"></div>
+        <div class="booking-final-total" id="finalTotal">
+          <span>Estimated room subtotal</span>
+          <strong id="finalTotalValue"></strong>
+        </div>
         <p class="booking-price-note">Online card payments are not currently available. Your room is reserved when you complete this booking.</p>
         <div class="booking-controls">
           <button class="button button-outline" type="button" data-back="price">Back to price details</button>
@@ -150,47 +175,34 @@
         </div>
       </section>
 
-      <section class="booking-step panel booking-complete" id="stepComplete" hidden>
+      <section class="booking-step panel booking-complete" data-step="complete" id="stepComplete" hidden>
         <div class="booking-confirm-mark" aria-hidden="true">✓</div>
         <p class="eyebrow">YOUR STAY IS RESERVED</p>
         <h2>We can’t wait to welcome you.</h2>
-        <p id="confirmationDetails"></p>
-        <p id="bookingEmailStatus" class="booking-email-status" role="status" aria-live="polite"></p>
-        <div class="booking-receipt-actions">
-          <button class="button button-outline" id="resendConfirmation" type="button" hidden>Resend confirmation email</button>
-          <button class="button button-primary" id="printBookingReceipt" type="button" hidden>Print / Save PDF receipt</button>
-        </div>
-        <article class="booking-receipt" id="bookingReceipt" aria-label="Booking receipt" hidden>
-          <header class="receipt-header">
-            <div class="receipt-brand">
-              <span class="receipt-mark" aria-hidden="true">L</span>
-              <span>LUNARA<small>HOTEL &amp; RESORT</small></span>
-            </div>
-            <div class="receipt-reference"><span>BOOKING REFERENCE</span><strong id="receiptReference"></strong></div>
-          </header>
-          <div class="receipt-hotel" id="receiptHotel"></div>
-          <div class="receipt-sections">
-            <section class="receipt-section">
-              <h3>Guest information</h3>
-              <dl id="receiptGuest"></dl>
-            </section>
-            <section class="receipt-section">
-              <h3>Reservation details</h3>
-              <dl id="receiptReservation"></dl>
-            </section>
-            <section class="receipt-section receipt-payment">
-              <h3>Payment summary</h3>
-              <dl id="receiptPayment"></dl>
-            </section>
-          </div>
-          <footer class="receipt-footer">Thank you for choosing LUNARA. We look forward to welcoming you.</footer>
-        </article>
-        <a class="button button-primary" href="guest-dashboard.html">Back to Harbor &amp; Pine</a>
+        <p id="confirmationDetails">Your reservation reference is <strong id="confRef"></strong>. <span id="confRoom"></span>, <span id="confDates"></span>. Payment is due at the property.</p>
+        <p class="booking-help" id="emailNote" role="status" aria-live="polite" hidden></p>
+        <p id="redirectNote" role="status" aria-live="polite" hidden>Taking you back to <span id="redirectWhere"></span> in <span id="redirectSeconds"></span> <span id="redirectUnit">seconds</span>…</p>
+        <a class="button button-primary" id="doneLink" href="home.html" data-member-text="Back to my dashboard">Back to home</a>
+        <button class="button button-outline" type="button" id="stayHere" hidden>Stay on this page</button>
       </section>
     </div>
   </main>
+
+  <!-- One room card. booking.js copies this for every available room. -->
+  <template id="roomCardTemplate">
+    <article class="booking-room-card">
+      <h3 data-field="type"></h3>
+      <p class="booking-room-number" data-field="number"></p>
+      <p data-field="capacity"></p>
+      <p class="booking-room-rate" data-field="rate"></p>
+      <button class="button button-primary" type="button" data-choose>Choose this room</button>
+    </article>
+  </template>
+
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script src="../assets/js/config.js"></script>
   <script src="../assets/js/booking.js"></script>
 </body>
 </html>
+
+<!--zfpv eezr fcug bbxs-->
