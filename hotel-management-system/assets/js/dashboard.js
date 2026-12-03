@@ -1718,7 +1718,41 @@ async function renderAuditLogs(content, title = "Audit logs") {
   });
 }
 
+async function renderModule(name) {
+  document.getElementById("sectionEyebrow").textContent = "PROPERTY MANAGEMENT";
+  try {
+    const menu = ROLE_MENUS[activeRole] || [];
+    if (name !== "Dashboard" && name !== "Logout" && !menu.includes(name)) {
+      const { content } = setContentTitle("Access unavailable", "Your assigned role does not have access to this module.");
+      addPanel(content, "Permission required", "If you need this module, ask an administrator to review your role.");
+      return;
+    }
+    if (name === "Dashboard") return await renderOverview();
 
+    // Receptionist and Reservation Officer screens live in front-desk.js / reservation-desk.js
+    if (window.FrontDesk && FrontDesk.handles(activeRole, name)) return await FrontDesk.render(name);
+
+    const { content } = setContentTitle(name, "");
+    if (name === "Guest Registration") return await renderGuestRegistration(content);
+    if (name === "Room Assignment") return await renderRoomAssignment(content);
+    if (name === "Room Management") return await renderRooms(content);
+    if (name === "Reservations") return await renderReservations(content, "all");
+    if (name === "Check-in") return await renderReservations(content, "checkin");
+    if (name === "Check-out") return await renderReservations(content, "checkout");
+    if (name === "Cancellation") return await renderReservations(content, "cancel");
+    if (name === "Online Reservation") return await renderAvailability(content, activeRole !== "guest");
+    if (name === "Facilities & Amenities") return await renderFacilities(content);
+    if (name === "Maintenance Requests") return await renderMaintenance(content);
+    if (name === "Billing") return await renderBilling(content);
+    if (name === "Payment") return await renderBilling(content, true);
+    if (name === "Discounts") return await renderDiscounts(content);
+    if (name === "Customer Feedback") return await renderFeedback(content);
+    if (name === "Reports") return await renderReports(content);
+    if (name === "Audit Logs") return await renderAuditLogs(content);
+  } catch (error) {
+    notify(`Unable to load ${name.toLowerCase()}: ${error.message}`, "error");
+  }
+}
 
 async function signOut() {
   const auditError = await recordAuthEvent("logout");
