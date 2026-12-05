@@ -1,0 +1,643 @@
+async function renderAvailability(content, staffBooking) {
+  const panel = addPanel(content, staffBooking ? "Find a room for a guest" : "Find your stay", "Choose dates to see rooms that are available for the full stay.");
+  const start = makeInput("Check-in", "checkIn", "date");
+  const end = makeInput("Check-out", "checkOut", "date");
+  start.input.min = todayLocal();
+  start.input.value = dateOffset(1);
+  end.input.min = dateOffset(2);
+  end.input.value = dateOffset(2);
+  const adults = makeInput("Adults", "adults", "number");
+  adults.input.min = "1";
+  adults.input.value = "1";
+  adults.input.max = "20";
+  const children = makeInput("Children", "children", "number", false);
+  children.input.min = "0";
+  children.input.value = "0";
+  children.input.max = "20";
+  const guests = makeSelect("Guest", "guestId", [], true);
+  if (staffBooking) {
+    guests.input.appendChild(new Option("Choose a guest", ""));
+    const guestRows = await loadRowsByRole("guests", "id,full_name,email", "full_name");
+    guestRows.forEach((guest) => guests.input.appendChild(new Option(`${guest.full_name}${guest.email ? ` · ${guest.email}` : ""}`, guest.id)));
+  }
+  const request = makeInput("Special requests", "specialRequests", "textarea", false);
+  const toolbar = document.createElement("div");
+  toolbar.className = "toolbar";
+  toolbar.append(start.wrapper, end.wrapper, adults.wrapper, children.wrapper);
+  if (staffBooking) toolbar.appendChild(guests.wrapper);
+  panel.appendChild(toolbar);
+  panel.appendChild(request.wrapper);
+  const search = document.createElement("button");
+  search.className = "button button-primary";
+  search.type = "button";
+  search.textContent = "Search availability";
+  panel.appendChild(search);
+  const results = document.createElement("div");
+  panel.appendChild(results);
+
+  const searchRooms = async () => {
+    results.replaceChildren();
+    if (!start.input.value || !end.input.value || end.input.value <= start.input.value || start.input.value < todayLocal()) {
+      notify("Choose valid future check-in and check-out dates.", "error");
+      return;
+    }
+    search.disabled = true;
+    try {
+      const { data, error } = await sb.rpc("get_available_rooms", {
+        p_check_in: start.input.value,
+        p_check_out: end.input.value,
+        p_room_type_id: null
+      });
+      if (error) throw new Error(error.message);
+      if (!data || !data.length) {
+        const empty = document.createElement("p");
+        empty.className = "empty-state";
+        empty.textContent = "No rooms are available for those dates. Try another date range.";
+        results.appendChild(empty);
+        return;
+      }
+      const cards = document.createElement("div");
+      cards.className = "room-cards";
+      data.forEach((room) => {
+        const card = document.createElement("article");
+        card.className = "room-card";
+        const heading = document.createElement("h3");
+        heading.textContent = `${room.room_type} · ${room.room_number}`;
+        const capacity = document.createElement("p");
+        capacity.textContent = `Up to ${room.capacity} guests`;
+        const rate = document.createElement("p");
+        rate.textContent = `${currency(room.nightly_rate)} per night`;
+        const reserve = document.createElement("button");
+        reserve.type = "button";
+        reserve.className = "button button-primary";
+        reserve.textContent = staffBooking ? "Book for guest" : "Reserve this room";
+        reserve.addEventListener("click", async () => {
+          if (staffBooking && !guests.input.value) {
+            notify("Select a guest before placing the reservation.", "error");
+            return;
+          }
+          reserve.disabled = true;
+          const { data: reservationId, error: bookingError } = await sb.rpc(
+            staffBooking ? "reserve_room_for_guest" : "reserve_room",
+            staffBooking ? {
+              p_guest_id: guests.input.value,
+              p_room_id: room.id,
+              p_check_in: start.input.value,
+              p_check_out: end.input.value,
+              p_adults: Number(adults.input.value),
+              p_children: Number(children.input.value),
+              p_special_requests: request.input.value.trim() || null
+            } : {
+              p_room_id: room.id,
+              p_check_in: start.input.value,
+              p_check_out: end.input.value,
+              p_adults: Number(adults.input.value),
+              p_children: Number(children.input.value),
+              p_special_requests: request.input.value.trim() || null
+            }
+          );
+          reserve.disabled = false;
+          if (bookingError) {
+            notify(bookingError.message, "error");
+            return;
+          }
+          notify(`Reservation confirmed. Reference: ${reservationId}`);
+          await searchRooms();
+        });
+        card.append(heading, capacity, rate, reserve);
+        cards.appendChild(card);
+      });
+      results.appendChild(cards);
+    } catch (error) {
+      notify(`Availability search failed: ${error.message}`, "error");
+    } finally {
+      search.disabled = false;
+    }
+  };
+  search.addEventListener("click", searchRooms);
+}
+
+async function renderReservations(content, mode) {
+  const isGuest = activeRole === "guest";
+  const isAdmin = activeRole === "admin" && mode === "all";
+  const isStayOperation = mode === "checkin" || mode === "checkout";
+  const panel = addPanel(content, isAdmin ? "Reservation history & schedule" : mode === "checkin" ? "Today's arrivals & check-in" : mode === "checkout" ? "Today's departures & check-out" : "Reservations", isGuest ? "View and manage your upcoming and past stays." : isStayOperation ? "Review guest details, assigned rooms, stay schedules, charges, and payment balances before authorizing a stay transition." : "Reservation records and changes are protected by role-based database policies.");
+  const rows = await loadRowsByRole(
+    "reservations",
+    "id,guest_id,room_id,check_in,check_out,check_in_time,check_out_time,checked_in_at,checked_out_at,status,adults,children,nightly_rate,created_at,guests(full_name,email,phone,address,identification_type,identification_number),rooms(room_number,room_types(name))",
+    isAdmin ? "created_at" : "check_in"
+  );
+  const financeVisible = isAdmin || isStayOperation;
+  const [invoices, payments, serviceUsage] = financeVisible ? await Promise.all([
+    loadRowsByRole("invoices", "id,reservation_id,total,status", "issued_at"),
+    loadRowsByRole("payments", "invoice_id,amount,status", "paid_at"),
+    loadRowsByRole("service_usage", "reservation_id,quantity,unit_price", "used_at")
+  ]) : [[], [], []];
+  const invoiceByReservation = new Map(invoices.map((invoice) => [invoice.reservation_id, invoice]));
+  const invoiceTotals = new Map(invoices.map((invoice) => [invoice.reservation_id, Number(invoice.total)]));
+  const paidByInvoice = new Map();
+  payments.filter((payment) => payment.status === "completed").forEach((payment) => {
+    paidByInvoice.set(payment.invoice_id, (paidByInvoice.get(payment.invoice_id) || 0) + Number(payment.amount));
+  });
+  const servicesByReservation = new Map();
+  serviceUsage.forEach((usage) => {
+    servicesByReservation.set(usage.reservation_id, (servicesByReservation.get(usage.reservation_id) || 0) + Number(usage.quantity) * Number(usage.unit_price));
+  });
+  const guests = isAdmin ? await loadRowsByRole("guests", "id,full_name,email", "full_name") : [];
+  const rooms = isAdmin
+    ? await loadRowsByRole("rooms", "id,room_number,status,room_type_id,room_types(name,capacity,nightly_rate,active)", "room_number")
+    : [];
+  let editingReservation = null;
+  let reservationForm;
+  let guestField;
+  let roomField;
+  let checkInField;
+  let checkOutField;
+  let adultsField;
+  let childrenField;
+  let reservationFormButton;
+  let cancelEditButton;
+
+  if (isAdmin) {
+    const formPanel = addPanel(content, "Create reservation", "Administrator-created reservations start pending and must be approved before they are confirmed.");
+    guestField = makeSelect("Guest", "reservationGuest", [["", "Choose a guest"], ...guests.map((guest) => [
+      guest.id, `${guest.full_name}${guest.email ? ` · ${guest.email}` : ""}`
+    ])]);
+    roomField = makeSelect("Room", "reservationRoom", [["", "Choose a room"], ...rooms
+    .filter((room) => room.room_types?.active && room.status === "available")
+      .map((room) => [room.id, `${room.room_number} · ${room.room_types?.name || "Room"} · ${currency(room.room_types?.nightly_rate)}`])]);
+    checkInField = makeInput("Check-in date", "reservationCheckIn", "date");
+    checkInField.input.min = todayLocal();
+    checkInField.input.value = dateOffset(1);
+    checkOutField = makeInput("Check-out date", "reservationCheckOut", "date");
+    checkOutField.input.min = dateOffset(2);
+    checkOutField.input.value = dateOffset(2);
+    adultsField = makeInput("Adults", "reservationAdults", "number");
+    adultsField.input.min = "1";
+    adultsField.input.max = "20";
+    adultsField.input.value = "1";
+    childrenField = makeInput("Children", "reservationChildren", "number", false);
+    childrenField.input.min = "0";
+    childrenField.input.max = "20";
+    childrenField.input.value = "0";
+    reservationForm = makeForm(formPanel, [guestField, roomField, checkInField, checkOutField, adultsField, childrenField], "Create pending reservation", async (form) => {
+      const selectedRoom = rooms.find((room) => room.id === roomField.input.value);
+      if (!guestField.input.value || !selectedRoom) {
+        notify("Choose a guest and an available room.", "error");
+        return;
+      }
+      if (!editingReservation && selectedRoom.status !== "available") {
+        notify("Choose a room currently marked available.", "error");
+        return;
+      }
+      if (checkOutField.input.value <= checkInField.input.value) {
+        notify("Check-out must be after check-in.", "error");
+        return;
+      }
+      const guestCount = Number(adultsField.input.value) + Number(childrenField.input.value || 0);
+      if (guestCount > Number(selectedRoom.room_types?.capacity || 0)) {
+        notify("Guest count exceeds room capacity.", "error");
+        return;
+      }
+      const args = {
+        p_guest_id: guestField.input.value,
+        p_room_id: roomField.input.value,
+        p_check_in: checkInField.input.value,
+        p_check_out: checkOutField.input.value,
+        p_adults: Number(adultsField.input.value),
+        p_children: Number(childrenField.input.value || 0)
+      };
+      const result = editingReservation
+        ? await sb.rpc("admin_update_reservation", { p_reservation_id: editingReservation.id, ...args })
+        : await sb.rpc("admin_create_pending_reservation", args);
+      if (result.error) {
+        notify(result.error.message, "error");
+        return;
+      }
+      notify(editingReservation ? "Reservation updated." : "Pending reservation created.");
+      editingReservation = null;
+      form.reset();
+      checkInField.input.value = dateOffset(1);
+      checkOutField.input.value = dateOffset(2);
+      adultsField.input.value = "1";
+      childrenField.input.value = "0";
+      reservationFormButton.textContent = "Create pending reservation";
+      cancelEditButton.hidden = true;
+      await renderModule("Reservations");
+    });
+    reservationFormButton = reservationForm.querySelector('button[type="submit"]');
+    cancelEditButton = document.createElement("button");
+    cancelEditButton.type = "button";
+    cancelEditButton.className = "button button-outline button-small";
+    cancelEditButton.textContent = "Cancel edit";
+    cancelEditButton.hidden = true;
+    cancelEditButton.addEventListener("click", () => {
+      editingReservation = null;
+      reservationForm.reset();
+      checkInField.input.value = dateOffset(1);
+      checkOutField.input.value = dateOffset(2);
+      adultsField.input.value = "1";
+      childrenField.input.value = "0";
+      reservationFormButton.textContent = "Create pending reservation";
+      cancelEditButton.hidden = true;
+    });
+    reservationForm.querySelector(".form-actions").appendChild(cancelEditButton);
+  }
+
+  const filters = document.createElement("div");
+  filters.className = "toolbar";
+  const statusFilter = makeSelect("Status", "reservationStatusFilter", [
+    ["all", "All statuses"],
+    ["pending", "Pending approval"],
+    ["reserved", "Confirmed"],
+    ["checked_in", "Checked in"],
+    ["checked_out", "Checked out"],
+    ["cancelled", "Cancelled"],
+    ["no_show", "No show"]
+  ], false);
+  const fromFilter = makeInput(isStayOperation ? (mode === "checkin" ? "Arrival from" : "Departure from") : "Check-in from", "reservationFrom", "date", false);
+  const toFilter = makeInput(isStayOperation ? (mode === "checkin" ? "Arrival to" : "Departure to") : "Check-in to", "reservationTo", "date", false);
+  if (isStayOperation) {
+    fromFilter.input.value = todayLocal();
+    toFilter.input.value = todayLocal();
+  }
+  filters.append(statusFilter.wrapper, fromFilter.wrapper, toFilter.wrapper);
+  const historyPanel = addPanel(content, isAdmin ? "Booking history" : "Reservation register", "Filter reservation history by status or scheduled arrival date.");
+  historyPanel.appendChild(filters);
+  const tableContainer = document.createElement("div");
+  historyPanel.appendChild(tableContainer);
+
+  const tableRows = mode === "checkin" ? rows.filter((item) => ["reserved", "checked_in"].includes(item.status) && item.check_in <= todayLocal())
+    : mode === "checkout" ? rows.filter((item) => ["checked_in", "checked_out"].includes(item.status) && item.check_out <= todayLocal())
+      : isGuest || mode === "cancel" ? rows.filter((item) => item.status === "reserved" && item.check_in > todayLocal())
+        : rows;
+  const drawTable = () => {
+    const dateField = mode === "checkout" ? "check_out" : "check_in";
+    const filteredRows = tableRows.filter((item) =>
+      (statusFilter.input.value === "all" || !statusFilter.input.value || item.status === statusFilter.input.value)
+      && (!fromFilter.input.value || item[dateField] >= fromFilter.input.value)
+      && (!toFilter.input.value || item[dateField] <= toFilter.input.value)
+    );
+    tableContainer.replaceChildren();
+    const headers = isStayOperation
+      ? ["Reservation ID", "Guest", "Contact", "Room", "Stay schedule", "Guests", "Stay status", "Recorded arrival/departure", "Total charges", "Service charges", "Paid", "Balance", "Actions"]
+      : ["Reservation ID", "Guest", "Room assigned", "Check-in", "Check-out", "Guests", "Reservation date", "Total amount", "Status", "Actions"];
+    makeTable(tableContainer, headers, filteredRows, (reservation, row) => {
+      const invoice = invoiceByReservation.get(reservation.id);
+      const nights = Math.max(0, Math.round((new Date(`${reservation.check_out}T00:00:00`) - new Date(`${reservation.check_in}T00:00:00`)) / 86400000));
+      const estimatedRoomCharge = nights * Number(reservation.nightly_rate || 0);
+      const serviceCharge = servicesByReservation.get(reservation.id) || 0;
+      const invoiceTotal = invoice ? Number(invoice.total) : estimatedRoomCharge + serviceCharge;
+      const paid = invoice ? (paidByInvoice.get(invoice.id) || 0) : 0;
+      const balance = invoice?.status === "void" ? 0 : Math.max(0, invoiceTotal - paid);
+      cell(row, reservation.id);
+      cell(row, `${reservation.guests?.full_name || "Guest"}${reservation.guests?.email ? ` · ${reservation.guests.email}` : ""}`);
+      if (isStayOperation) {
+        cell(row, [
+          reservation.guests?.phone,
+          reservation.guests?.address,
+          reservation.guests?.identification_type || reservation.guests?.identification_number
+            ? `ID: ${[reservation.guests?.identification_type, reservation.guests?.identification_number].filter(Boolean).join(" ")}`
+            : null
+        ].filter(Boolean).join(" · ") || "—");
+        cell(row, `${reservation.rooms?.room_number || "—"} · ${reservation.rooms?.room_types?.name || "Room"}`);
+        cell(row, `In ${formatDate(reservation.check_in)} ${reservation.check_in_time || ""} · Out ${formatDate(reservation.check_out)} ${reservation.check_out_time || ""}`);
+        cell(row, `${Number(reservation.adults || 0) + Number(reservation.children || 0)} (${reservation.adults} adult(s), ${reservation.children} child(ren))`);
+        cell(row, humanize(reservation.status));
+        cell(row, `In: ${reservation.checked_in_at ? new Date(reservation.checked_in_at).toLocaleString() : "Not recorded"} · Out: ${reservation.checked_out_at ? new Date(reservation.checked_out_at).toLocaleString() : "Not recorded"}`);
+        cell(row, `${currency(invoiceTotal)}${invoice ? "" : " (estimated)"}`);
+        cell(row, currency(serviceCharge));
+        cell(row, currency(paid));
+        cell(row, `${currency(balance)}${invoice?.status === "void" ? " (void invoice)" : ""}`);
+        const actionCell = document.createElement("td");
+        const transitionStatus = mode === "checkin" ? "reserved" : "checked_in";
+        if (reservation.status === transitionStatus && ["admin", "manager", "receptionist"].includes(activeRole)) {
+          const action = document.createElement("button");
+          action.type = "button";
+          action.className = "button button-primary button-small";
+          action.textContent = mode === "checkin" ? "Authorize check-in" : "Authorize check-out";
+          action.addEventListener("click", async () => {
+            action.disabled = true;
+            const { error } = await sb.rpc("transition_reservation", {
+              p_reservation_id: reservation.id,
+              p_status: mode === "checkin" ? "checked_in" : "checked_out"
+            });
+            if (error) {
+              notify(error.message, "error");
+              action.disabled = false;
+              return;
+            }
+            notify(`Reservation ${mode === "checkin" ? "checked in" : "checked out"}.`);
+            await renderModule(mode === "checkin" ? "Check-in" : "Check-out");
+          });
+          actionCell.appendChild(action);
+        } else {
+          actionCell.textContent = mode === "checkin" ? "Arrival recorded" : "Departure recorded";
+        }
+        row.appendChild(actionCell);
+        return;
+      }
+      cell(row, `${reservation.rooms?.room_number || "—"} · ${reservation.rooms?.room_types?.name || "Room"}`);
+      cell(row, formatDate(reservation.check_in));
+      cell(row, formatDate(reservation.check_out));
+      cell(row, `${Number(reservation.adults || 0) + Number(reservation.children || 0)} (${reservation.adults} adult(s), ${reservation.children} child(ren))`);
+      cell(row, reservation.created_at ? new Date(reservation.created_at).toLocaleString() : "—");
+      const total = invoiceTotals.has(reservation.id)
+        ? currency(invoiceTotals.get(reservation.id))
+        : `${currency(estimatedRoomCharge + serviceCharge)} (estimated)`;
+      cell(row, total);
+      cell(row, humanize(reservation.status));
+      const actions = document.createElement("td");
+      if (isAdmin) {
+        if (reservation.status === "pending") {
+          const approve = document.createElement("button");
+          approve.type = "button";
+          approve.className = "button button-primary button-small";
+          approve.textContent = "Approve";
+          approve.addEventListener("click", async () => {
+            approve.disabled = true;
+            const { error } = await sb.rpc("transition_reservation", {
+              p_reservation_id: reservation.id,
+              p_status: "reserved"
+            });
+            if (error) {
+              notify(error.message, "error");
+              approve.disabled = false;
+              return;
+            }
+            notify("Reservation approved and confirmed.");
+            await renderModule("Reservations");
+          });
+          actions.appendChild(approve);
+        }
+        if (["pending", "reserved"].includes(reservation.status)) {
+          const edit = document.createElement("button");
+          edit.type = "button";
+          edit.className = "button button-outline button-small";
+          edit.textContent = "Modify";
+          edit.addEventListener("click", () => {
+            editingReservation = reservation;
+            if (!Array.from(roomField.input.options).some((option) => option.value === reservation.room_id)) {
+              const assignedRoom = rooms.find((room) => room.id === reservation.room_id);
+              if (assignedRoom) {
+                roomField.input.appendChild(new Option(
+                  `${assignedRoom.room_number} · ${assignedRoom.room_types?.name || "Room"} · ${currency(assignedRoom.room_types?.nightly_rate)} (current assignment)`,
+                  assignedRoom.id
+                ));
+              }
+            }
+            guestField.input.value = reservation.guest_id;
+            roomField.input.value = reservation.room_id;
+            checkInField.input.value = reservation.check_in;
+            checkOutField.input.value = reservation.check_out;
+            adultsField.input.value = reservation.adults;
+            childrenField.input.value = reservation.children;
+            reservationFormButton.textContent = "Save reservation";
+            cancelEditButton.hidden = false;
+            reservationForm.scrollIntoView({ behavior: "smooth", block: "start" });
+          });
+          actions.appendChild(edit);
+        }
+        if (["pending", "reserved"].includes(reservation.status)) {
+          const cancel = document.createElement("button");
+          cancel.type = "button";
+          cancel.className = "button button-outline button-small";
+          cancel.textContent = "Cancel";
+          cancel.addEventListener("click", async () => {
+            cancel.disabled = true;
+            const { error } = await sb.rpc("transition_reservation", {
+              p_reservation_id: reservation.id,
+              p_status: "cancelled"
+            });
+            if (error) {
+              notify(error.message, "error");
+              cancel.disabled = false;
+              return;
+            }
+            notify("Reservation cancelled.");
+            await renderModule("Reservations");
+          });
+          actions.appendChild(cancel);
+        }
+      } else if (mode === "all" && ["admin", "manager", "receptionist", "reservation_officer"].includes(activeRole)) {
+        const invoice = document.createElement("button");
+        invoice.type = "button";
+        invoice.className = "button button-outline button-small";
+        invoice.textContent = "Create invoice";
+        invoice.addEventListener("click", async () => {
+          const { data, error } = await sb.rpc("create_invoice", { p_reservation_id: reservation.id });
+          if (error) notify(error.message, "error");
+          else {
+            notify(`Invoice created: ${data}`);
+            await renderModule("Reservations");
+          }
+        });
+        actions.appendChild(invoice);
+      } else if (mode && tableRows.includes(reservation)
+        && (isGuest || ["admin", "manager", "receptionist", "reservation_officer"].includes(activeRole))) {
+        const button = document.createElement("button");
+        button.className = "button button-outline button-small";
+        button.type = "button";
+        button.textContent = mode === "checkin" ? "Check in" : mode === "checkout" ? "Check out" : "Cancel";
+        button.addEventListener("click", async () => {
+          button.disabled = true;
+          const { error } = isGuest
+            ? await sb.rpc("cancel_own_reservation", { p_reservation_id: reservation.id })
+            : await sb.rpc("transition_reservation", {
+              p_reservation_id: reservation.id,
+              p_status: mode === "checkin" ? "checked_in" : mode === "checkout" ? "checked_out" : "cancelled"
+            });
+          if (error) {
+            notify(error.message, "error");
+            button.disabled = false;
+            return;
+          }
+          notify(`Reservation ${humanize(mode === "checkin" ? "checked_in" : mode === "checkout" ? "checked_out" : "cancelled")}.`);
+          await renderModule(mode === "checkin" ? "Check-in" : mode === "checkout" ? "Check-out" : isGuest ? "My Reservations" : "Cancellation");
+        });
+        actions.appendChild(button);
+      }
+      row.appendChild(actions);
+    });
+  };
+  [statusFilter.input, fromFilter.input, toFilter.input].forEach((input) => input.addEventListener("change", drawTable));
+  drawTable();
+
+  if (isAdmin) {
+    const upcoming = rows
+      .filter((reservation) => ["pending", "reserved"].includes(reservation.status) && reservation.check_out >= todayLocal())
+      .sort((left, right) => left.check_in.localeCompare(right.check_in));
+    const schedulePanel = addPanel(content, "Upcoming reservation schedule", `${upcoming.length} upcoming stay(s).`);
+    makeTable(schedulePanel, ["Arrival", "Departure", "Guest", "Room", "Status"], upcoming, (reservation, row) => {
+      cell(row, formatDate(reservation.check_in));
+      cell(row, formatDate(reservation.check_out));
+      cell(row, reservation.guests?.full_name || "Guest");
+      cell(row, reservation.rooms?.room_number);
+      cell(row, humanize(reservation.status));
+    });
+  }
+}
+
+async function renderGuestRegistration(content) {
+  const isGuest = activeRole === "guest";
+  const limited = activeRole === "accountant";
+  const panel = addPanel(content, "Guest registration", isGuest ? "View and update your own guest contact details." : limited ? "Limited guest details associated with invoice records." : "Register and update guest contact and identification details, search the guest register, and review reservation history.");
+  const selection = limited
+    ? "id,full_name,email,phone,created_at"
+    : "id,profile_id,full_name,email,phone,address,identification_type,identification_number,notes,created_at";
+  let guestQuery = sb.from("guests").select(selection).order("full_name");
+  if (isGuest) guestQuery = guestQuery.eq("profile_id", currentUser.id);
+  const guestResult = await guestQuery;
+  if (guestResult.error) throw new Error(guestResult.error.message);
+  const rows = guestResult.data || [];
+  const reservations = !limited ? await loadRowsByRole("reservations", "id,guest_id,room_id,check_in,check_out,status,rooms(room_number)", "check_in") : [];
+  const name = makeInput("Full name", "guestName");
+  const email = makeInput("Email", "guestEmail", "email", false);
+  const phone = makeInput("Phone", "guestPhone", "tel", false);
+  const address = makeInput("Address", "guestAddress", "textarea", false);
+  const identificationType = makeInput("Identification type", "guestIdentificationType", "text", false);
+  const identificationNumber = makeInput("Identification details", "guestIdentificationNumber", "text", false);
+  const notes = makeInput("Guest notes", "guestNotes", "textarea", false);
+  let editingGuestId = isGuest ? rows[0]?.id || null : null;
+  const canEdit = isGuest ? Boolean(editingGuestId) : ["admin", "manager", "receptionist", "reservation_officer"].includes(activeRole);
+  if (isGuest && editingGuestId) {
+    name.input.value = rows[0].full_name || "";
+    email.input.value = rows[0].email || "";
+    phone.input.value = rows[0].phone || "";
+    address.input.value = rows[0].address || "";
+    identificationType.input.value = rows[0].identification_type || "";
+    identificationNumber.input.value = rows[0].identification_number || "";
+    notes.input.value = rows[0].notes || "";
+  }
+  if (canEdit) {
+  const guestForm = makeForm(panel, [name, email, phone, ...(isGuest ? [address] : [address, identificationType, identificationNumber, notes])], isGuest ? "Update my details" : "Register guest", async (form) => {
+    const values = {
+      full_name: name.input.value.trim(),
+      email: email.input.value.trim() || null,
+      phone: phone.input.value.trim() || null,
+      address: address.input.value.trim() || null
+    };
+    if (!isGuest) {
+      values.identification_type = identificationType.input.value.trim() || null;
+      values.identification_number = identificationNumber.input.value.trim() || null;
+      values.notes = notes.input.value.trim() || null;
+    }
+    const result = editingGuestId
+      ? await sb.from("guests").update(values).eq("id", editingGuestId).select("id").single()
+      : await sb.from("guests").insert(values).select("id").single();
+    const { error } = result;
+    if (error) {
+      notify(error.message, "error");
+      return;
+    }
+    notify(editingGuestId ? "Guest information updated." : "Guest registered.");
+    editingGuestId = null;
+    form.reset();
+    guestFormButton.textContent = "Register guest";
+    cancelGuestEdit.hidden = true;
+    await renderModule("Customers / Guests");
+  });
+  const guestFormButton = guestForm.querySelector('button[type="submit"]');
+  const cancelGuestEdit = document.createElement("button");
+  cancelGuestEdit.type = "button";
+  cancelGuestEdit.className = "button button-outline button-small";
+  cancelGuestEdit.textContent = "Cancel edit";
+  cancelGuestEdit.hidden = true;
+  cancelGuestEdit.addEventListener("click", () => {
+    editingGuestId = null;
+    guestForm.reset();
+    guestFormButton.textContent = "Register guest";
+    cancelGuestEdit.hidden = true;
+  });
+  if (!isGuest) guestForm.querySelector(".form-actions").appendChild(cancelGuestEdit);
+  }
+  const search = makeInput("Search guests", "guestSearch", "search", false);
+  const searchToolbar = document.createElement("div");
+  searchToolbar.className = "toolbar";
+  searchToolbar.appendChild(search.wrapper);
+  const listPanel = addPanel(content, "Guest register", `${rows.length} registered guest(s).`);
+  listPanel.appendChild(searchToolbar);
+  const guestTable = document.createElement("div");
+  listPanel.appendChild(guestTable);
+  const historyPanel = addPanel(content, "Guest reservation history", isGuest ? "Your reservation history." : "Select a guest's history to review their stays.");
+  historyPanel.hidden = limited;
+  const historyContent = document.createElement("div");
+  historyPanel.appendChild(historyContent);
+  const drawGuests = () => {
+    const query = search.input.value.trim().toLowerCase();
+    const filtered = rows.filter((guest) => [
+      guest.id, guest.full_name, guest.email, guest.phone, guest.address,
+      guest.identification_type, guest.identification_number
+    ].some((value) => String(value || "").toLowerCase().includes(query)));
+    guestTable.replaceChildren();
+    const headers = limited
+      ? ["Guest ID", "Full name", "Phone", "Email", "Registered"]
+      : ["Guest ID", "Full name", "Phone", "Email", "Address", "Identification", "Registered", ...(canEdit && !isGuest ? ["Actions"] : [])];
+    makeTable(guestTable, headers, filtered, (guest, row) => {
+      cell(row, guest.id);
+      cell(row, guest.full_name);
+      cell(row, guest.phone);
+      cell(row, guest.email);
+      if (!limited) {
+        cell(row, guest.address);
+        cell(row, [guest.identification_type, guest.identification_number].filter(Boolean).join(" · "));
+      }
+      cell(row, new Date(guest.created_at).toLocaleDateString());
+      if (canEdit && !isGuest) {
+      const actions = document.createElement("td");
+      const edit = document.createElement("button");
+      edit.type = "button";
+      edit.className = "button button-outline button-small";
+      edit.textContent = "Edit";
+      edit.addEventListener("click", () => {
+        editingGuestId = guest.id;
+        name.input.value = guest.full_name || "";
+        email.input.value = guest.email || "";
+        phone.input.value = guest.phone || "";
+        address.input.value = guest.address || "";
+        identificationType.input.value = guest.identification_type || "";
+        identificationNumber.input.value = guest.identification_number || "";
+        notes.input.value = guest.notes || "";
+        guestFormButton.textContent = "Save guest";
+        cancelGuestEdit.hidden = false;
+        guestForm.scrollIntoView({ behavior: "smooth", block: "start" });
+      });
+      const history = document.createElement("button");
+      history.type = "button";
+      history.className = "button button-outline button-small";
+      history.textContent = "History";
+      history.addEventListener("click", () => {
+        const stays = reservations.filter((reservation) => reservation.guest_id === guest.id);
+        historyContent.replaceChildren();
+        const heading = document.createElement("p");
+        heading.textContent = `${guest.full_name} · ${stays.length} reservation(s)`;
+        historyContent.appendChild(heading);
+        makeTable(historyContent, ["Reservation ID", "Room", "Check-in", "Check-out", "Status"], stays, (reservation, historyRow) => {
+          cell(historyRow, reservation.id);
+          cell(historyRow, reservation.rooms?.room_number || "—");
+          cell(historyRow, formatDate(reservation.check_in));
+          cell(historyRow, formatDate(reservation.check_out));
+          cell(historyRow, humanize(reservation.status));
+        });
+        historyPanel.scrollIntoView({ behavior: "smooth", block: "start" });
+      });
+      actions.append(edit, history);
+      row.appendChild(actions);
+      } else if (isGuest) {
+        const stays = reservations.filter((reservation) => reservation.guest_id === guest.id);
+        historyContent.replaceChildren();
+        makeTable(historyContent, ["Reservation ID", "Room", "Check-in", "Check-out", "Status"], stays, (reservation, historyRow) => {
+          cell(historyRow, reservation.id);
+          cell(historyRow, reservation.rooms?.room_number || "—");
+          cell(historyRow, formatDate(reservation.check_in));
+          cell(historyRow, formatDate(reservation.check_out));
+          cell(historyRow, humanize(reservation.status));
+        });
+      }
+    });
+  };
+  search.input.addEventListener("input", drawGuests);
+  search.wrapper.hidden = isGuest || limited;
+  drawGuests();
+}
+

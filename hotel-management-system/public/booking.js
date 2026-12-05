@@ -1,0 +1,419 @@
+const bookingState = {
+  user: null,
+  room: null,
+  search: null,
+  contact: null
+};
+
+/* ---------- dates ---------- */
+function localDateOffset(days) {
+  const date = new Date();
+  date.setDate(date.getDate() + days);
+  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
+}
+
+function dateOffsetFrom(value, days) {
+  const date = new Date(`${value}T12:00:00`);
+  date.setDate(date.getDate() + days);
+  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
+}
+
+function currentYearBookingLimits() {
+  const year = new Date().getFullYear();
+  const lastCheckout = `${year}-12-31`;
+  return {
+    year,
+    lastCheckIn: dateOffsetFrom(lastCheckout, -1),
+    lastCheckout
+  };
+}
+
+function isWithinBookingYear(value, maximum) {
+  return /^\d{4}-\d{2}-\d{2}$/.test(value) && value <= maximum;
+}
+
+function nightsBetween(checkIn, checkOut) {
+  const [inYear, inMonth, inDay] = checkIn.split("-").map(Number);
+  const [outYear, outMonth, outDay] = checkOut.split("-").map(Number);
+  return (Date.UTC(outYear, outMonth - 1, outDay) - Date.UTC(inYear, inMonth - 1, inDay)) / 86400000;
+}
+
+function formatBookingDate(value) {
+  const [year, month, day] = value.split("-").map(Number);
+  return new Intl.DateTimeFormat(undefined, { dateStyle: "medium" }).format(new Date(year, month - 1, day));
+}
+
+/* ---------- small helpers ---------- */
+function bookingCurrency(value) {
+  return new Intl.NumberFormat("en-PH", {
+    style: "currency",
+    currency: CURRENCY_CODE
+  }).format(Number(value));
+}
+
+function setText(id, value) {
+  document.getElementById(id).textContent = value;
+}
+
+function showBookingStatus(message, type = "error") {
+  const status = document.getElementById("bookingStatus");
+  status.textContent = message;
+  status.className = `booking-status visible${type === "error" ? " error" : " success"}`;
+}
+
+function clearBookingStatus() {
+  const status = document.getElementById("bookingStatus");
+  status.textContent = "";
+  status.className = "booking-status";
+}
+
+// The steps and the progress list are in the HTML; each carries a data-step name.
+function showBookingStep(name) {
+  document.querySelectorAll(".booking-step").forEach((section) => {
+    section.hidden = section.dataset.step !== name;
+  });
+  document.querySelectorAll(".booking-steps li").forEach((item) => {
+    item.classList.toggle("active", item.dataset.step === name);
+    if (name === "complete") item.classList.add("completed");
+  });
+  clearBookingStatus();
+  window.scrollTo({ top: 0, behavior: "smooth" });
+}
+
+/* ---------- after a booking: back home automatically ---------- */
+// A visitor goes to the home page; a signed-in guest goes to their own dashboard.
+const RETURN_HOME_SECONDS = 8;
+let returnTimer = null;
+
+function stopReturnCountdown() {
+  if (returnTimer) window.clearInterval(returnTimer);
+  returnTimer = null;
+  document.getElementById("redirectNote").hidden = true;
+  document.getElementById("stayHere").hidden = true;
+}
+
+function startReturnCountdown() {
+  const seconds = document.getElementById("redirectSeconds");
+  const unit = document.getElementById("redirectUnit");
+  let left = RETURN_HOME_SECONDS;
+  const showLeft = () => {
+    seconds.textContent = left;
+    unit.textContent = left === 1 ? "second" : "seconds";
+  };
+  setText("redirectWhere", bookingState.user ? "your dashboard" : "the home page");
+  showLeft();
+  document.getElementById("redirectNote").hidden = false;
+  document.getElementById("stayHere").hidden = false;
+  returnTimer = window.setInterval(() => {
+    left -= 1;
+    if (left <= 0) {
+      window.clearInterval(returnTimer);
+      returnTimer = null;
+      window.location.assign(document.getElementById("doneLink").href);
+      return;
+    }
+    showLeft();
+  }, 1000);
+}
+
+/* ---------- confirmation email ---------- */
+// The reservation is already saved when this runs, so an email problem never cancels the booking.
+// The edge function emails the address stored on the reservation; the page only sends the reservation id.
+async function sendConfirmationEmail(reservationId) {
+  const note = document.getElementById("emailNote");
+  note.hidden = false;
+  note.textContent = "Sending your confirmation email…";
+  try {
+    const { data, error } = await sb.functions.invoke("booking-confirmation", { body: { reservation_id: reservationId } });
+    if (error || !data?.sent) throw new Error(error?.message || data?.error || "The email was not sent.");
+    note.textContent = `A confirmation email was sent to ${data.to}. If you don’t see it, check your spam folder.`;
+  } catch (emailError) {
+    console.error("Confirmation email failed:", emailError);
+    note.textContent = "Your reservation is saved, but we couldn’t send the confirmation email. Please keep your reference number.";
+  }
+}
+
+/* ---------- summaries (the layout is in book.html; this only fills in the text) ---------- */
+function fillBookingSummaries() {
+  const { room, search, contact } = bookingState;
+  const nights = `${search.nights} ${search.nights === 1 ? "night" : "nights"}`;
+  const adults = `${search.adults} ${search.adults === 1 ? "adult" : "adults"}`;
+  const children = search.children ? `, ${search.children} ${search.children === 1 ? "child" : "children"}` : "";
+  const subtotal = bookingCurrency(Number(room.nightly_rate) * search.nights);
+
+  setText("sumRoom", `${room.room_type} · Room ${room.room_number}`);
+  setText("sumStay", `${formatBookingDate(search.checkIn)} – ${formatBookingDate(search.checkOut)} (${nights})`);
+  setText("sumArrival", search.checkInTime);
+  setText("sumDeparture", search.checkOutTime);
+  setText("sumGuests", `${adults}${children}`);
+  setText("sumCapacity", `Up to ${room.capacity} guests`);
+  setText("sumGuest", contact.fullName);
+  setText("sumEmail", contact.email || bookingState.user?.email || "—");
+  setText("sumPhone", contact.phone);
+
+  setText("sumRate", `${bookingCurrency(room.nightly_rate)} × ${nights}`);
+  setText("sumSubtotal", subtotal);
+  setText("finalTotalValue", subtotal);
+}
+
+/* ---------- available rooms (the card layout is the <template> in book.html) ---------- */
+function clearRoomResults() {
+  document.getElementById("roomGrid").replaceChildren();
+  document.getElementById("resultsTitle").hidden = true;
+  document.getElementById("resultsEmpty").hidden = true;
+}
+
+function renderAvailableRooms(rooms) {
+  clearRoomResults();
+  const needed = bookingState.search.adults + bookingState.search.children;
+  const suitableRooms = rooms.filter((room) => Number(room.capacity) >= needed);
+  if (!suitableRooms.length) {
+    const empty = document.getElementById("resultsEmpty");
+    empty.textContent = rooms.length
+      ? "Rooms are available, but none have enough capacity for your group. Try a smaller group or a different room type."
+      : "No rooms are available for those dates. Try another date range.";
+    empty.hidden = false;
+    return;
+  }
+
+  const title = document.getElementById("resultsTitle");
+  title.textContent = `${suitableRooms.length} ${suitableRooms.length === 1 ? "room" : "rooms"} available`;
+  title.hidden = false;
+
+  const template = document.getElementById("roomCardTemplate");
+  const grid = document.getElementById("roomGrid");
+  suitableRooms.forEach((room) => {
+    const card = template.content.cloneNode(true);
+    const field = (name) => card.querySelector(`[data-field="${name}"]`);
+    field("type").textContent = room.room_type;
+    field("number").textContent = `Room ${room.room_number}`;
+    field("capacity").textContent = `Up to ${room.capacity} guests`;
+    field("rate").textContent = `${bookingCurrency(room.nightly_rate)} / night`;
+    card.querySelector("[data-choose]").addEventListener("click", () => {
+      bookingState.room = room;
+      const { user, contact } = bookingState;
+      document.getElementById("guestName").value = contact?.fullName || user?.user_metadata?.full_name || "";
+      document.getElementById("guestEmail").value = user?.email || contact?.email || "";
+      document.getElementById("guestPhone").value = contact?.phone || user?.user_metadata?.phone || "";
+      showBookingStep("guest");
+    });
+    grid.appendChild(card);
+  });
+}
+
+/* ---------- page start ---------- */
+async function initBookingPage() {
+  const { data, error } = await sb.auth.getSession();
+  if (error) {
+    document.getElementById("bookingApp").hidden = false;
+    showBookingStatus(`Unable to check your sign-in: ${error.message}`);
+    return;
+  }
+  bookingState.user = data.session?.user || null;
+
+  // Signed-in guests go back to their own dashboard instead of the public home page.
+  // The link texts for that case are written in book.html (data-member-text).
+  const guestEmail = document.getElementById("guestEmail");
+  if (bookingState.user) {
+    const { data: role } = await sb.rpc("current_role");
+    const home = role && role !== "guest" ? "../staff/dashboard.html" : "../guest/guest-dashboard.html";
+    document.querySelectorAll(".brand-booking, .booking-home-link, #doneLink").forEach((link) => { link.href = home; });
+    document.querySelectorAll("[data-member-text]").forEach((link) => { link.textContent = link.dataset.memberText; });
+    // The account's email is used, so the field is hidden and no longer required.
+    guestEmail.readOnly = true;
+    guestEmail.required = false;
+    document.getElementById("guestEmailField").hidden = true;
+    document.getElementById("memberNote").hidden = false;
+  } else {
+    document.getElementById("visitorNote").hidden = false;
+  }
+  document.getElementById("bookingApp").hidden = false;
+
+  document.getElementById("stayHere").addEventListener("click", stopReturnCountdown);
+
+  const checkIn = document.getElementById("checkIn");
+  const checkOut = document.getElementById("checkOut");
+  const yearLimits = currentYearBookingLimits();
+  const today = localDateOffset(0);
+  const tomorrow = localDateOffset(1);
+  checkIn.min = today;
+  checkIn.max = yearLimits.lastCheckIn;
+  checkOut.max = yearLimits.lastCheckout;
+  if (today <= yearLimits.lastCheckIn) {
+    checkIn.value = tomorrow <= yearLimits.lastCheckIn ? tomorrow : today;
+    checkOut.min = dateOffsetFrom(checkIn.value, 1);
+    checkOut.value = checkOut.min;
+  } else {
+    checkIn.value = "";
+    checkOut.value = "";
+    document.getElementById("searchRooms").disabled = true;
+    showBookingStatus(`No one-night stays can start before the end of ${yearLimits.year}.`);
+  }
+  checkIn.addEventListener("change", () => {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(checkIn.value)) return;
+    checkOut.min = dateOffsetFrom(checkIn.value, 1);
+    if (checkOut.value < checkOut.min || checkOut.value > yearLimits.lastCheckout) {
+      checkOut.value = checkOut.min <= yearLimits.lastCheckout ? checkOut.min : "";
+    }
+  });
+
+  const { data: roomTypes, error: roomTypesError } = await sb.rpc("get_active_room_types");
+  if (roomTypesError) {
+    showBookingStatus(`Unable to load room types: ${roomTypesError.message}`);
+    return;
+  }
+  roomTypes.forEach((roomType) => {
+    document.getElementById("roomType").appendChild(new Option(roomType.name, roomType.id));
+  });
+
+  /* ---- step 1: search for rooms ---- */
+  document.getElementById("availabilityForm").addEventListener("submit", async (event) => {
+    event.preventDefault();
+    clearBookingStatus();
+    const form = event.currentTarget;
+    const checkInValue = checkIn.value;
+    const checkOutValue = checkOut.value;
+    const dateError = `Dates must use a four-digit year and stay within ${yearLimits.year}.`;
+    if (checkInValue && !isWithinBookingYear(checkInValue, yearLimits.lastCheckIn)) {
+      showBookingStatus(dateError);
+      checkIn.focus();
+      return;
+    }
+    if (checkOutValue && !isWithinBookingYear(checkOutValue, yearLimits.lastCheckout)) {
+      showBookingStatus(dateError);
+      checkOut.focus();
+      return;
+    }
+    if (!form.reportValidity()) return;
+
+    const adults = Number(document.getElementById("adults").value);
+    const children = Number(document.getElementById("children").value);
+    if (checkOutValue <= checkInValue || checkInValue < localDateOffset(0)) {
+      showBookingStatus("Choose a valid check-in date and a later check-out date.");
+      return;
+    }
+    if (!Number.isInteger(adults) || adults < 1 || !Number.isInteger(children) || children < 0) {
+      showBookingStatus("Enter a valid number of adults and children.");
+      return;
+    }
+
+    const searchButton = document.getElementById("searchRooms");
+    clearRoomResults();
+    searchButton.disabled = true;
+    searchButton.textContent = "Checking rooms…";
+    bookingState.search = {
+      checkIn: checkInValue,
+      checkOut: checkOutValue,
+      checkInTime: document.getElementById("checkInTime").value,
+      checkOutTime: document.getElementById("checkOutTime").value,
+      adults,
+      children,
+      roomTypeId: document.getElementById("roomType").value || null,
+      nights: nightsBetween(checkInValue, checkOutValue)
+    };
+    try {
+      const { data: rooms, error: availabilityError } = await sb.rpc("get_available_rooms", {
+        p_check_in: checkInValue,
+        p_check_out: checkOutValue,
+        p_room_type_id: bookingState.search.roomTypeId
+      });
+      if (availabilityError) throw new Error(availabilityError.message);
+      renderAvailableRooms(rooms || []);
+    } catch (searchError) {
+      showBookingStatus(`Unable to check room availability: ${searchError.message}`);
+    } finally {
+      searchButton.disabled = false;
+      searchButton.textContent = "Search available rooms";
+    }
+  });
+
+  /* ---- step 2: guest details ----
+     The browser checks the name, email and phone before this runs (rules are in book.html). */
+  document.getElementById("guestForm").addEventListener("submit", (event) => {
+    event.preventDefault();
+    bookingState.contact = {
+      fullName: document.getElementById("guestName").value.trim(),
+      email: guestEmail.value.trim(),
+      phone: document.getElementById("guestPhone").value.trim(),
+      specialRequests: document.getElementById("specialRequests").value.trim()
+    };
+    fillBookingSummaries();
+    showBookingStep("room");
+  });
+
+  document.querySelectorAll("[data-back]").forEach((button) => {
+    button.addEventListener("click", () => showBookingStep(button.dataset.back));
+  });
+  document.querySelectorAll("[data-next]").forEach((button) => {
+    button.addEventListener("click", () => showBookingStep(button.dataset.next));
+  });
+
+  /* ---- step 5: complete the booking ---- */
+  document.getElementById("completeBooking").addEventListener("click", async (event) => {
+    const button = event.currentTarget;
+    if (!bookingState.room || !bookingState.search || !bookingState.contact) {
+      showBookingStatus("Complete the room search and guest details before confirming your reservation.");
+      return;
+    }
+    const currentYearLimits = currentYearBookingLimits();
+    if (
+      !isWithinBookingYear(bookingState.search.checkIn, currentYearLimits.lastCheckIn)
+      || !isWithinBookingYear(bookingState.search.checkOut, currentYearLimits.lastCheckout)
+    ) {
+      showBookingStep("search");
+      showBookingStatus(`Dates must use a four-digit year and stay within ${currentYearLimits.year}.`);
+      return;
+    }
+    button.disabled = true;
+    button.textContent = "Completing booking…";
+    clearBookingStatus();
+    try {
+      const rpcName = bookingState.user ? "reserve_room_with_details" : "reserve_room_without_account";
+      const reservationParams = {
+        p_room_id: String(bookingState.room.id),
+        p_check_in: bookingState.search.checkIn,
+        p_check_out: bookingState.search.checkOut,
+        p_check_in_time: bookingState.search.checkInTime,
+        p_check_out_time: bookingState.search.checkOutTime,
+        p_adults: bookingState.search.adults,
+        p_children: bookingState.search.children,
+        p_full_name: bookingState.contact.fullName,
+        p_phone: bookingState.contact.phone,
+        p_special_requests: bookingState.contact.specialRequests || null
+      };
+      if (!bookingState.user) reservationParams.p_email = bookingState.contact.email;
+      const { data: reservationId, error: reservationError } = await sb.rpc(rpcName, reservationParams);
+      if (reservationError) throw new Error(reservationError.message);
+
+      setText("confRef", reservationId);
+      setText("confRoom", `${bookingState.room.room_type} · Room ${bookingState.room.room_number}`);
+      setText("confDates", `${formatBookingDate(bookingState.search.checkIn)} to ${formatBookingDate(bookingState.search.checkOut)}`);
+      sendConfirmationEmail(reservationId);
+      showBookingStep("complete");
+      startReturnCountdown();
+    } catch (bookingError) {
+      const text = bookingError.message || "";
+      button.disabled = false;
+      button.textContent = "Complete booking";
+      // The database checks the details again; send the guest back to the field it rejected.
+      const detailIssues = [
+        [/email/i, "guestEmail", "The booking system could not accept that email address. Please check it and try again."],
+        [/valid guest name/i, "guestName", "Please enter your full name."],
+        [/contact phone/i, "guestPhone", "Please enter a phone number we can reach you on."]
+      ];
+      const issue = detailIssues.find(([pattern]) => pattern.test(text));
+      if (issue) {
+        showBookingStep("guest");
+        showBookingStatus(issue[2]);
+        document.getElementById(issue[1]).focus();
+        return;
+      }
+      showBookingStatus(`We couldn’t complete the booking: ${text}`);
+    }
+  });
+}
+
+initBookingPage().catch((error) => {
+  document.getElementById("bookingApp").hidden = false;
+  showBookingStatus(`Booking page failed to load: ${error.message}`);
+});

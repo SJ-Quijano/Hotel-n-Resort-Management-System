@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="theme-color" content="#122b3a" />
+  <title>LUNARA | Reception</title>
+  <link rel="stylesheet" href="../shared/Base.css" />
+  <link rel="stylesheet" href="../shared/app.css" />
+  <link rel="stylesheet" href="receptionist.css" />
+</head>
+<body>
+  <div class="app-shell receptionist-shell">
+    <aside class="sidebar">
+      <a class="brand" href="receptionist.html">
+        <span class="brand-mark">L</span>
+        <span>LUNARA<small>FRONT DESK</small></span>
+      </a>
+      <p class="nav-label">RECEPTION</p>
+      <nav id="nav" aria-label="Reception navigation"></nav>
+      <div class="sidebar-foot"><span class="status-dot"></span> Front desk operations</div>
+    </aside>
+    <main class="main">
+      <header class="topbar">
+        <div>
+          <p class="eyebrow" id="sectionEyebrow">FRONT DESK</p>
+          <div class="who">Good day, <strong id="userName">...</strong></div>
+        </div>
+        <div class="top-actions"><span class="badge" id="roleBadge">Receptionist</span></div>
+      </header>
+      <section id="content" class="content" aria-live="polite">
+        <div class="panel"><p>Loading your reception workspace…</p></div>
+      </section>
+      <div id="toast" class="toast" role="status" aria-live="polite"></div>
+    </main>
+  </div>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="../shared/config.js"></script>
+  <script src="../shared/role-guard.js"></script>
+  <script src="../shared/staff-ui.js"></script>
+  <script src="../shared/print-documents.js"></script>
+  <script src="../staff/reservations.js"></script>
+  <script src="../staff/property.js"></script>
+  <script src="front-desk.js"></script>
+  <script src="receptionist.js"></script>
+</body>
+</html>
