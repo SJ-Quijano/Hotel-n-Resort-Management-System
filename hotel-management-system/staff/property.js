@@ -361,7 +361,7 @@ async function renderFacilities(content) {
 }
 
 async function renderRoomAssignment(content) {
-  const panel = addPanel(content, "Room assignment & transfers", "Review each active reservation's room, reservation ID, guest, assignment time, and occupancy schedule. Room transfers are checked against overlapping stays in the database.");
+  const panel = addPanel(content, "Room assignment & transfers", "Review each active reservation's room, reservation ID, guest, assignment time, and occupancy schedule.");
   const reservations = await loadRowsByRole("reservations", "id,room_id,check_in,check_out,status,room_assigned_at,guests(full_name),rooms(room_number,status)", "check_in");
   const rooms = await loadRowsByRole("rooms", "id,room_number,status,room_types(name)", "room_number");
   const canTransfer = ["admin", "manager", "receptionist"].includes(activeRole);

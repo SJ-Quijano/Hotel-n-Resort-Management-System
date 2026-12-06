@@ -175,8 +175,8 @@
     content.appendChild(panel);
 
     renderArrivalCheck(content, reservations);
-
-    const arrivalPanel = addPanel(content, "Today's arrivals", "Guests due to check in today. Use Check-in to authorize the arrival.");
+            /*sa baba ng arrival sa dashboard ng front desk */
+    const arrivalPanel = addPanel(content, "Today's arrivals", "Guests due to check in today. ");
     makeTable(
       arrivalPanel,
       ["Guest", "Contact", "Room", "Arrival", "Guests", "Special requests", "Payment", "Status"],
@@ -193,7 +193,7 @@
       }
     );
 
-    const departurePanel = addPanel(content, "Today's departures", "Guests due to leave today. Use Check-out once their balance is settled.");
+    const departurePanel = addPanel(content, "Today's departures", "Guests due to leave today.");
     makeTable(
       departurePanel,
       ["Guest", "Contact", "Room", "Departure", "Special requests", "Payment", "Status"],
@@ -228,7 +228,7 @@
     const panel = addPanel(
       content,
       "Needs arrival check",
-      "Confirmed guests who have not checked in 2 hours after their check-in time. Check them in if they arrived, or mark them as no-show to free the room."
+      "Check in arrived guests or mark them as no-shows 2 hours after their scheduled check-in."
     );
     const change = async (r, status, done) => {
       const { error } = await sb.rpc("transition_reservation", { p_reservation_id: r.id, p_status: status });
@@ -453,7 +453,7 @@
     const recordPanel = addPanel(
       content,
       "Record a payment",
-      "Choose the invoice, confirm the amount received, and record how it was paid. A payment cannot be more than the balance."
+      "Choose the invoice, confirm the amount received, and record how it was paid."
     );
     const outstanding = invoices.filter((invoice) => ["unpaid", "partially_paid"].includes(invoice.status) && balanceOf(invoice) > 0);
     if (!outstanding.length) {
@@ -506,7 +506,7 @@
     const invoicePanel = addPanel(
       content,
       "Issue an invoice",
-      "A reservation needs an invoice before a payment can be recorded. The total comes from the booked rate and any posted services."
+      "Create an invoice before recording a payment. The total includes the room rate and any posted services."
     );
     const candidates = reservations.filter(
       (r) => ["reserved", "checked_in", "checked_out"].includes(r.status) && !invoicedReservations.has(r.id)
@@ -534,7 +534,7 @@
     }
 
     // 3. Recent payments and receipts
-    const listPanel = addPanel(content, "Recent payments", "The latest 50 payments. Print a receipt for any of them.");
+    const listPanel = addPanel(content, "Recent payments", "View the 50 most recent payments and print receipts as needed.");
     makeTable(
       listPanel,
       ["Invoice", "Guest", "Amount", "Method", "Reference", "Status", "Received", "Receipt"],
@@ -666,7 +666,7 @@
     addPanel(
       content,
       "Walk-in guests",
-      "Register the guest first under Guest Registration, then choose their dates and room here. Walk-in bookings are confirmed immediately."
+      "Walk-in bookings are confirmed immediately."
     );
     return renderAvailability(content, true);
   }

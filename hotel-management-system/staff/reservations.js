@@ -14,18 +14,88 @@ async function renderAvailability(content, staffBooking) {
   children.input.min = "0";
   children.input.value = "0";
   children.input.max = "20";
-  const guests = makeSelect("Guest", "guestId", [], true);
+  // Staff find the guest by searching instead of scrolling a long list.
+  let selectedGuest = null;
+  const guestBox = document.createElement("div");
   if (staffBooking) {
-    guests.input.appendChild(new Option("Choose a guest", ""));
-    const guestRows = await loadRowsByRole("guests", "id,full_name,email", "full_name");
-    guestRows.forEach((guest) => guests.input.appendChild(new Option(`${guest.full_name}${guest.email ? ` · ${guest.email}` : ""}`, guest.id)));
+    const guestSearch = makeInput("Find a guest", "guestSearch", "search", false);
+    guestSearch.input.placeholder = "Type at least 2 letters or digits (name, phone or email)";
+    const guestResults = document.createElement("div");
+    const guestChosen = document.createElement("p");
+    guestChosen.className = "muted-note";
+    const showChosen = () => {
+      guestChosen.replaceChildren();
+      guestSearch.wrapper.hidden = Boolean(selectedGuest);
+      if (!selectedGuest) {
+        guestChosen.textContent = "No guest selected yet.";
+        return;
+      }
+      guestChosen.append(`Booking for ${selectedGuest.full_name}${selectedGuest.email ? ` · ${selectedGuest.email}` : ""} `);
+      const change = document.createElement("button");
+      change.type = "button";
+      change.className = "button button-outline button-small";
+      change.textContent = "Change guest";
+      change.addEventListener("click", () => {
+        selectedGuest = null;
+        showChosen();
+        guestSearch.input.focus();
+      });
+      guestChosen.appendChild(change);
+    };
+    let guestTimer = null;
+    let guestRun = 0;
+    const runGuestSearch = async () => {
+      const mine = ++guestRun;
+      const q = guestSearch.input.value.trim().replace(/[,()*%\\"]/g, " ").replace(/\s+/g, " ").trim();
+      guestResults.replaceChildren();
+      if (q.length < 2) return;
+      const { data, error } = await sb
+        .from("guests")
+        .select("id,full_name,email,phone")
+        .or(`full_name.ilike.*${q}*,email.ilike.*${q}*,phone.ilike.*${q}*`)
+        .order("full_name")
+        .limit(8);
+      if (mine !== guestRun) return;
+      if (error) {
+        notify(`Unable to search guests: ${error.message}`, "error");
+        return;
+      }
+      if (!data.length) {
+        const none = document.createElement("p");
+        none.className = "muted-note";
+        none.textContent = "No guest found.";
+        guestResults.appendChild(none);
+        return;
+      }
+      data.forEach((guest) => {
+        const pick = document.createElement("button");
+        pick.type = "button";
+        pick.className = "button button-outline button-small";
+        pick.textContent = `${guest.full_name} · ${[guest.phone, guest.email].filter(Boolean).join(" · ") || "no contact details"}`;
+        pick.addEventListener("click", () => {
+          selectedGuest = guest;
+          guestSearch.input.value = "";
+          guestResults.replaceChildren();
+          showChosen();
+        });
+        const line = document.createElement("div");
+        line.appendChild(pick);
+        guestResults.appendChild(line);
+      });
+    };
+    guestSearch.input.addEventListener("input", () => {
+      clearTimeout(guestTimer);
+      guestTimer = setTimeout(runGuestSearch, 250);
+    });
+    guestBox.append(guestSearch.wrapper, guestResults, guestChosen);
+    showChosen();
   }
   const request = makeInput("Special requests", "specialRequests", "textarea", false);
   const toolbar = document.createElement("div");
   toolbar.className = "toolbar";
   toolbar.append(start.wrapper, end.wrapper, adults.wrapper, children.wrapper);
-  if (staffBooking) toolbar.appendChild(guests.wrapper);
   panel.appendChild(toolbar);
+  if (staffBooking) panel.appendChild(guestBox);
   panel.appendChild(request.wrapper);
   const search = document.createElement("button");
   search.className = "button button-primary";
@@ -72,7 +142,7 @@ async function renderAvailability(content, staffBooking) {
         reserve.className = "button button-primary";
         reserve.textContent = staffBooking ? "Book for guest" : "Reserve this room";
         reserve.addEventListener("click", async () => {
-          if (staffBooking && !guests.input.value) {
+          if (staffBooking && !selectedGuest) {
             notify("Select a guest before placing the reservation.", "error");
             return;
           }
@@ -80,7 +150,7 @@ async function renderAvailability(content, staffBooking) {
           const { data: reservationId, error: bookingError } = await sb.rpc(
             staffBooking ? "reserve_room_for_guest" : "reserve_room",
             staffBooking ? {
-              p_guest_id: guests.input.value,
+              p_guest_id: selectedGuest.id,
               p_room_id: room.id,
               p_check_in: start.input.value,
               p_check_out: end.input.value,
@@ -121,7 +191,7 @@ async function renderReservations(content, mode) {
   const isGuest = activeRole === "guest";
   const isAdmin = activeRole === "admin" && mode === "all";
   const isStayOperation = mode === "checkin" || mode === "checkout";
-  const panel = addPanel(content, isAdmin ? "Reservation history & schedule" : mode === "checkin" ? "Today's arrivals & check-in" : mode === "checkout" ? "Today's departures & check-out" : "Reservations", isGuest ? "View and manage your upcoming and past stays." : isStayOperation ? "Review guest details, assigned rooms, stay schedules, charges, and payment balances before authorizing a stay transition." : "Reservation records and changes are protected by role-based database policies.");
+  const panel = addPanel(content, isAdmin ? "Reservation history & schedule" : mode === "checkin" ? "Today's arrivals & check-in" : mode === "checkout" ? "Today's departures & check-out" : "Reservations", isGuest ? "View and manage your upcoming and past stays." : isStayOperation ? "Review guest details, room assignments, stay dates, charges, and balances before approving a stay status change." : "Reservation records and changes are protected by role-based database policies.");
   const rows = await loadRowsByRole(
     "reservations",
     "id,guest_id,room_id,check_in,check_out,check_in_time,check_out_time,checked_in_at,checked_out_at,status,adults,children,nightly_rate,created_at,guests(full_name,email,phone,address,identification_type,identification_number),rooms(room_number,room_types(name))",
@@ -481,7 +551,7 @@ async function renderReservations(content, mode) {
 async function renderGuestRegistration(content) {
   const isGuest = activeRole === "guest";
   const limited = activeRole === "accountant";
-  const panel = addPanel(content, "Guest registration", isGuest ? "View and update your own guest contact details." : limited ? "Limited guest details associated with invoice records." : "Register and update guest contact and identification details, search the guest register, and review reservation history.");
+  const panel = addPanel(content, "Guest registration", isGuest ? "View and update your own guest contact details." : limited ? "Limited guest details associated with invoice records." : "");
   const selection = limited
     ? "id,full_name,email,phone,created_at"
     : "id,profile_id,full_name,email,phone,address,identification_type,identification_number,notes,created_at";
@@ -490,6 +560,20 @@ async function renderGuestRegistration(content) {
   const guestResult = await guestQuery;
   if (guestResult.error) throw new Error(guestResult.error.message);
   const rows = guestResult.data || [];
+  const guestGroups = new Map();
+  rows.forEach((guest) => {
+    const nameKey = String(guest.full_name || "").normalize("NFKC").trim().replace(/\s+/g, " ").toLowerCase();
+    const email = String(guest.email || "").trim().toLowerCase();
+    const phone = String(guest.phone || "").replace(/\D/g, "");
+    const identity = nameKey ? `name:${nameKey}` : email ? `email:${email}` : phone ? `phone:${phone}` : `id:${guest.id}`;
+    const group = guestGroups.get(identity) || { latest: guest, ids: [] };
+    group.ids.push(guest.id);
+    if (new Date(guest.created_at || 0) > new Date(group.latest.created_at || 0)) group.latest = guest;
+    guestGroups.set(identity, group);
+  });
+  const displayGuests = [...guestGroups.values()]
+    .map(({ latest, ids }) => ({ ...latest, _guestIds: ids }))
+    .sort((a, b) => String(a.full_name || "").localeCompare(String(b.full_name || "")));
   const reservations = !limited ? await loadRowsByRole("reservations", "id,guest_id,room_id,check_in,check_out,status,rooms(room_number)", "check_in") : [];
   const name = makeInput("Full name", "guestName");
   const email = makeInput("Email", "guestEmail", "email", false);
@@ -498,9 +582,9 @@ async function renderGuestRegistration(content) {
   const identificationType = makeInput("Identification type", "guestIdentificationType", "text", false);
   const identificationNumber = makeInput("Identification details", "guestIdentificationNumber", "text", false);
   const notes = makeInput("Guest notes", "guestNotes", "textarea", false);
-  let editingGuestId = isGuest ? rows[0]?.id || null : null;
-  const canEdit = isGuest ? Boolean(editingGuestId) : ["admin", "manager", "receptionist", "reservation_officer"].includes(activeRole);
-  if (isGuest && editingGuestId) {
+  let editingGuestIds = isGuest && rows[0]?.id ? [rows[0].id] : null;
+  const canEdit = isGuest ? Boolean(editingGuestIds) : ["admin", "manager", "receptionist", "reservation_officer"].includes(activeRole);
+  if (isGuest && editingGuestIds) {
     name.input.value = rows[0].full_name || "";
     email.input.value = rows[0].email || "";
     phone.input.value = rows[0].phone || "";
@@ -522,20 +606,25 @@ async function renderGuestRegistration(content) {
       values.identification_number = identificationNumber.input.value.trim() || null;
       values.notes = notes.input.value.trim() || null;
     }
-    const result = editingGuestId
-      ? await sb.from("guests").update(values).eq("id", editingGuestId).select("id").single()
+    const result = editingGuestIds
+      ? await sb.from("guests").update(values).in("id", editingGuestIds).select("id")
       : await sb.from("guests").insert(values).select("id").single();
     const { error } = result;
     if (error) {
       notify(error.message, "error");
       return;
     }
-    notify(editingGuestId ? "Guest information updated." : "Guest registered.");
-    editingGuestId = null;
+    const wasEditing = Boolean(editingGuestIds);
+    if (wasEditing && (!result.data || result.data.length !== editingGuestIds.length)) {
+      notify("Guest details were not updated for every linked guest record. Refresh and try again.", "error");
+      return;
+    }
+    notify(wasEditing ? "Guest information updated." : "Guest registered.");
+    editingGuestIds = null;
     form.reset();
     guestFormButton.textContent = "Register guest";
     cancelGuestEdit.hidden = true;
-    await renderModule("Customers / Guests");
+    await renderModule("Guest Registration");
   });
   const guestFormButton = guestForm.querySelector('button[type="submit"]');
   const cancelGuestEdit = document.createElement("button");
@@ -544,7 +633,7 @@ async function renderGuestRegistration(content) {
   cancelGuestEdit.textContent = "Cancel edit";
   cancelGuestEdit.hidden = true;
   cancelGuestEdit.addEventListener("click", () => {
-    editingGuestId = null;
+    editingGuestIds = null;
     guestForm.reset();
     guestFormButton.textContent = "Register guest";
     cancelGuestEdit.hidden = true;
@@ -555,7 +644,7 @@ async function renderGuestRegistration(content) {
   const searchToolbar = document.createElement("div");
   searchToolbar.className = "toolbar";
   searchToolbar.appendChild(search.wrapper);
-  const listPanel = addPanel(content, "Guest register", `${rows.length} registered guest(s).`);
+  const listPanel = addPanel(content, "Guest register", `${displayGuests.length} registered guest(s).`);
   listPanel.appendChild(searchToolbar);
   const guestTable = document.createElement("div");
   listPanel.appendChild(guestTable);
@@ -565,7 +654,7 @@ async function renderGuestRegistration(content) {
   historyPanel.appendChild(historyContent);
   const drawGuests = () => {
     const query = search.input.value.trim().toLowerCase();
-    const filtered = rows.filter((guest) => [
+    const filtered = displayGuests.filter((guest) => [
       guest.id, guest.full_name, guest.email, guest.phone, guest.address,
       guest.identification_type, guest.identification_number
     ].some((value) => String(value || "").toLowerCase().includes(query)));
@@ -590,7 +679,7 @@ async function renderGuestRegistration(content) {
       edit.className = "button button-outline button-small";
       edit.textContent = "Edit";
       edit.addEventListener("click", () => {
-        editingGuestId = guest.id;
+        editingGuestIds = guest._guestIds;
         name.input.value = guest.full_name || "";
         email.input.value = guest.email || "";
         phone.input.value = guest.phone || "";
@@ -607,7 +696,10 @@ async function renderGuestRegistration(content) {
       history.className = "button button-outline button-small";
       history.textContent = "History";
       history.addEventListener("click", () => {
-        const stays = reservations.filter((reservation) => reservation.guest_id === guest.id);
+        const guestIds = new Set(guest._guestIds);
+        const stays = reservations
+          .filter((reservation) => guestIds.has(reservation.guest_id))
+          .sort((a, b) => String(b.check_in).localeCompare(String(a.check_in)));
         historyContent.replaceChildren();
         const heading = document.createElement("p");
         heading.textContent = `${guest.full_name} · ${stays.length} reservation(s)`;
@@ -640,4 +732,3 @@ async function renderGuestRegistration(content) {
   search.wrapper.hidden = isGuest || limited;
   drawGuests();
 }
-

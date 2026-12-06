@@ -3,7 +3,7 @@
   "use strict";
 
   const core = window.ReservationDeskCore;
-  const { RES_SELECT, guestName, roomLabel, stayOf, guestCountOf, statusLabel, hasOpenRequest,
+  const { RES_SELECT, guestName, roomLabel, contactOf, stayOf, guestCountOf, statusLabel, hasOpenRequest,
     openRequestsOf, isRejected, outcomeLabel, shiftDate, dayOf, smallButton, askReason, runRpc,
     openEditPanel, decisionButtons, matches, emailConfirmation, lastMonths } = core;
 
@@ -176,7 +176,7 @@
     const totalsPanel = addPanel(
       content,
       "Booking totals",
-      "Every booking on record, by status. These reports count bookings only; they do not show money."
+      "View all bookings grouped by status. "
     );
     const totalStats = document.createElement("div");
     totalStats.className = "stat-grid";

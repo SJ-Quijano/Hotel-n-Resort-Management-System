@@ -79,7 +79,7 @@
     const panel = addPanel(
       content,
       "Guest booking details",
-      "Every booking with the guest information needed to process it, plus status and history. Confirm or reject pending bookings, edit or cancel active ones, and send confirmations."
+      "View all bookings, guest details, status, and history. Confirm or reject pending bookings, edit or cancel active ones, and send confirmations."
     );
     const status = makeSelect(
       "Status",

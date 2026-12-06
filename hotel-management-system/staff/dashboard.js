@@ -36,7 +36,6 @@ async function renderOverview() {
   panel.appendChild(stats);
   const note = document.createElement("p");
   note.className = "muted-note";
-  note.textContent = "Available modules are controlled by your assigned role. Database policies enforce access to every record.";
   panel.appendChild(note);
   content.appendChild(panel);
 }
