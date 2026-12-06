@@ -69,7 +69,7 @@
         </div>
         <div class="table-wrap">
           <table>
-            <thead><tr><th>Room</th><th>Room type</th><th>Guest</th><th>Cleaning type</th><th>Housekeeper</th><th>Priority</th><th>Cleaning status</th><th>Action</th></tr></thead>
+            <thead><tr><th>Room</th><th>Room type</th><th>Checkout date</th><th>Guest</th><th>Cleaning type</th><th>Housekeeper</th><th>Priority</th><th>Cleaning status</th><th>Action</th></tr></thead>
             <tbody id="tasksBody"></tbody>
           </table>
         </div>
@@ -82,9 +82,9 @@
         </div>
         <div class="room-grid" id="roomGrid"></div>
         <div class="status-legend" aria-label="Room status legend">
-          <span><i class="legend-clean"></i> Available and clean</span><span><i class="legend-occupied"></i> Occupied</span>
-          <span><i class="legend-dirty"></i> Needs cleaning</span><span><i class="legend-progress"></i> Under cleaning</span>
-          <span><i class="legend-inspection"></i> Ready for inspection</span><span><i class="legend-maintenance"></i> Under maintenance</span>
+          <span><i class="legend-clean"></i> Clean</span><span><i class="legend-occupied"></i> Occupied</span>
+          <span><i class="legend-dirty"></i> Dirty</span><span><i class="legend-progress"></i> Cleaning</span>
+          <span><i class="legend-inspection"></i> Inspected</span><span><i class="legend-maintenance"></i> Under maintenance</span>
         </div>
       </section>
 
@@ -142,7 +142,7 @@
         </div>
         <div class="history-filters">
           <div class="form-field"><label for="historySearch">Search records</label><input id="historySearch" type="search" placeholder="Search room, staff or cleaning type" /></div>
-          <div class="form-field"><label for="historyFilter">Filter by status</label><select id="historyFilter"><option value="">All statuses</option><option>Cleaned</option><option>Inspected</option></select></div>
+          <div class="form-field"><label for="historyFilter">Filter by status</label><select id="historyFilter"><option value="">All statuses</option><option value="clean">Clean</option><option value="inspected">Inspected</option></select></div>
           <div class="form-field"><label for="historyTypeFilter">Filter by cleaning type</label><select id="historyTypeFilter"><option value="">All cleaning types</option><option>Regular Cleaning</option><option>Check-out Cleaning</option><option>Deep Cleaning</option><option>Special Request</option></select></div>
         </div>
         <div class="table-wrap">
@@ -155,6 +155,9 @@
       <footer class="hk-footer">LUNARA Hotel &amp; Resort <span>•</span> Housekeeping workspace</footer>
     </main>
   </div>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="../shared/config.js"></script>
+  <script src="../shared/role-guard.js"></script>
   <script src="housekeeping.js"></script>
 </body>
 </html>

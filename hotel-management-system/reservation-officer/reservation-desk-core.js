@@ -202,10 +202,17 @@
         notify(`Unable to check room availability: ${error.message}`, "error");
         return;
       }
+      let readyRooms;
+      try {
+        readyRooms = await filterRoomsReadyForArrival(data, checkIn.input.value);
+      } catch (readinessError) {
+        notify(`Unable to check room readiness: ${readinessError.message}`, "error");
+        return;
+      }
       const previous = room.input.value;
       room.input.replaceChildren();
       room.input.appendChild(new Option(`${roomLabel(r)} (current)`, String(r.room_id)));
-      (data || [])
+      readyRooms
         .filter((item) => String(item.id) !== String(r.room_id))
         .forEach((item) => {
           room.input.appendChild(
@@ -218,6 +225,24 @@
     [checkIn.input, checkOut.input].forEach((input) => input.addEventListener("change", loadRooms));
 
     const form = makeForm(panel, [checkIn, checkOut, adults, children, room, requests], "Save changes", async () => {
+      if (checkIn.input.value <= todayLocal()) {
+        const { data: roomStates, error: roomStateError } = await sb.rpc("get_room_cleaning_states", {
+          p_room_ids: [String(room.input.value)]
+        });
+        if (roomStateError) {
+          notify(`Unable to verify room readiness: ${roomStateError.message}`, "error");
+          return;
+        }
+        const roomState = (roomStates || []).find((item) => String(item.room_id) === String(room.input.value));
+        if (!roomState) {
+          notify("Unable to verify room readiness. Refresh and try again.", "error");
+          return;
+        }
+        if (!isRoomReadyForCheckIn(roomState)) {
+          notify("This room is not ready for an immediate stay. Housekeeping must mark it clean first.", "error");
+          return;
+        }
+      }
       const { error } = await sb.rpc("officer_update_reservation", {
         p_reservation_id: r.id,
         p_room_id: Number(room.input.value),

@@ -309,9 +309,9 @@ td:first-child { color: var(--hk-navy); font-weight: 700; }
   white-space: nowrap;
 }
 
-.status-pending, .status-needs-cleaning { color: #91611a; background: #fbf2df; }
-.status-in-progress, .status-under-cleaning { color: #286483; background: #eaf3f8; }
-.status-cleaned, .status-available-and-clean { color: #27704f; background: #eaf5ee; }
+.status-pending, .status-needs-cleaning, .status-dirty { color: #91611a; background: #fbf2df; }
+.status-in-progress, .status-under-cleaning, .status-cleaning { color: #286483; background: #eaf3f8; }
+.status-cleaned, .status-available-and-clean, .status-clean { color: #27704f; background: #eaf5ee; }
 .status-inspected, .status-ready-for-inspection { color: #6a5386; background: #f1edf7; }
 .status-occupied { color: #53636b; background: #edf0f1; }
 .status-under-maintenance { color: #a1423d; background: #faecea; }

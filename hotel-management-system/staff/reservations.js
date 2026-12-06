@@ -119,16 +119,19 @@ async function renderAvailability(content, staffBooking) {
         p_room_type_id: null
       });
       if (error) throw new Error(error.message);
-      if (!data || !data.length) {
+      const availableRooms = await filterRoomsReadyForArrival(data, start.input.value);
+      if (!availableRooms.length) {
         const empty = document.createElement("p");
         empty.className = "empty-state";
-        empty.textContent = "No rooms are available for those dates. Try another date range.";
+        empty.textContent = start.input.value === todayLocal()
+          ? "No clean rooms are ready for an immediate stay. Try another date range."
+          : "No rooms are available for those dates. Try another date range.";
         results.appendChild(empty);
         return;
       }
       const cards = document.createElement("div");
       cards.className = "room-cards";
-      data.forEach((room) => {
+      availableRooms.forEach((room) => {
         const card = document.createElement("article");
         card.className = "room-card";
         const heading = document.createElement("h3");
@@ -194,7 +197,7 @@ async function renderReservations(content, mode) {
   const panel = addPanel(content, isAdmin ? "Reservation history & schedule" : mode === "checkin" ? "Today's arrivals & check-in" : mode === "checkout" ? "Today's departures & check-out" : "Reservations", isGuest ? "View and manage your upcoming and past stays." : isStayOperation ? "Review guest details, room assignments, stay dates, charges, and balances before approving a stay status change." : "Reservation records and changes are protected by role-based database policies.");
   const rows = await loadRowsByRole(
     "reservations",
-    "id,guest_id,room_id,check_in,check_out,check_in_time,check_out_time,checked_in_at,checked_out_at,status,adults,children,nightly_rate,created_at,guests(full_name,email,phone,address,identification_type,identification_number),rooms(room_number,room_types(name))",
+    "id,guest_id,room_id,check_in,check_out,check_in_time,check_out_time,checked_in_at,checked_out_at,status,adults,children,nightly_rate,created_at,guests(full_name,email,phone,address,identification_type,identification_number),rooms(room_number,status,cleaning_status,room_types(name))",
     isAdmin ? "created_at" : "check_in"
   );
   const financeVisible = isAdmin || isStayOperation;
@@ -215,7 +218,7 @@ async function renderReservations(content, mode) {
   });
   const guests = isAdmin ? await loadRowsByRole("guests", "id,full_name,email", "full_name") : [];
   const rooms = isAdmin
-    ? await loadRowsByRole("rooms", "id,room_number,status,room_type_id,room_types(name,capacity,nightly_rate,active)", "room_number")
+    ? await loadRowsByRole("rooms", "id,room_number,status,cleaning_status,room_type_id,room_types(name,capacity,nightly_rate,active)", "room_number")
     : [];
   let editingReservation = null;
   let reservationForm;
@@ -258,6 +261,11 @@ async function renderReservations(content, mode) {
       }
       if (!editingReservation && selectedRoom.status !== "available") {
         notify("Choose a room currently marked available.", "error");
+        return;
+      }
+      if (checkInField.input.value <= todayLocal() &&
+          !isRoomReadyForCheckIn(selectedRoom)) {
+        notify("This room is not ready for an immediate stay. Housekeeping must mark it clean first.", "error");
         return;
       }
       if (checkOutField.input.value <= checkInField.input.value) {
@@ -386,7 +394,17 @@ async function renderReservations(content, mode) {
           action.type = "button";
           action.className = "button button-primary button-small";
           action.textContent = mode === "checkin" ? "Authorize check-in" : "Authorize check-out";
+          const roomReady = isRoomReadyForCheckIn(reservation.rooms);
+          if (mode === "checkin" && !roomReady) {
+            action.disabled = true;
+            action.textContent = "Room not ready";
+            action.title = "Housekeeping must mark the room clean before check-in.";
+          }
           action.addEventListener("click", async () => {
+            if (mode === "checkin" && !roomReady) {
+              notify("Housekeeping must mark this room clean before check-in.", "error");
+              return;
+            }
             action.disabled = true;
             const { error } = await sb.rpc("transition_reservation", {
               p_reservation_id: reservation.id,

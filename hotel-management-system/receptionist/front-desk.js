@@ -5,7 +5,7 @@
   const RES_SELECT =
     "id,guest_id,room_id,check_in,check_out,check_in_time,check_out_time,checked_in_at,checked_out_at," +
     "status,adults,children,nightly_rate,special_requests," +
-    "guests(full_name,email,phone),rooms(room_number,room_types(name))";
+    "guests(full_name,email,phone),rooms(room_number,status,cleaning_status,room_types(name))";
 
   const ROUTES = ["Walk-in Booking", "Reservations", "Check-in", "Check-out", "Payment", "Guest Requests"];
 
@@ -135,7 +135,7 @@
       `${formatDate(today)} · today's arrivals, departures, and room status.`
     );
     const [rooms, reservations, lookup] = await Promise.all([
-      loadRowsByRole("rooms", "id,room_number,floor,status,room_types(name)", "room_number"),
+      loadRowsByRole("rooms", "id,room_number,floor,status,cleaning_status,room_types(name)", "room_number"),
       loadRowsByRole("reservations", RES_SELECT, "check_in"),
       loadFinance()
     ]);
@@ -151,11 +151,16 @@
     const arrivingRoomIds = new Set(arrivals.filter((r) => r.status === "reserved").map((r) => r.room_id));
 
     const roomState = (room) => {
-      if (room.status === "cleaning") return "Dirty · being cleaned";
-      if (room.status === "maintenance") return "Under maintenance";
       if (["inactive", "out_of_service"].includes(room.status)) return "Out of service";
+      if (room.status === "maintenance") return "Under maintenance";
       if (room.status === "occupied" || occupiedRoomIds.has(room.id)) return "Occupied";
-      if (arrivingRoomIds.has(room.id)) return "Vacant · arriving today";
+      if (room.cleaning_status === "dirty") return "Dirty · waiting for housekeeping";
+      if (room.cleaning_status === "cleaning" || room.status === "cleaning") return "Dirty · being cleaned";
+      if (arrivingRoomIds.has(room.id) && ["clean", "inspected"].includes(room.cleaning_status)) return "Vacant · arriving today";
+      if (room.status === "available" && room.cleaning_status === "clean") return "Vacant · clean";
+      if (room.status === "available" && room.cleaning_status === "inspected") return "Vacant · inspected";
+      if (room.cleaning_status === "clean") return "Reserved · clean";
+      if (room.cleaning_status === "inspected") return "Reserved · inspected";
       if (room.status === "available") return "Vacant · clean";
       return humanize(room.status);
     };
@@ -245,10 +250,20 @@
       cell(row, roomLabel(r));
       cell(row, `${formatDate(r.check_in)} ${r.check_in_time ? hm(r.check_in_time) : "14:00"}`);
       const td = document.createElement("td");
-      td.appendChild(smallButton("Check in", true, (button) => {
+      const roomReady = isRoomReadyForCheckIn(r.rooms);
+      const checkIn = smallButton(roomReady ? "Check in" : "Room not ready", true, (button) => {
+        if (!roomReady) {
+          notify("Housekeeping must mark this room clean before check-in.", "error");
+          return;
+        }
         button.disabled = true;
         change(r, "checked_in", "Guest checked in.");
-      }));
+      });
+      if (!roomReady) {
+        checkIn.disabled = true;
+        checkIn.title = "Housekeeping must mark the room clean before check-in.";
+      }
+      td.appendChild(checkIn);
       td.appendChild(smallButton("Mark no-show", false, (button) => {
         if (!window.confirm(`Mark ${guestName(r)} as no-show? The room will be released.`)) return;
         button.disabled = true;
@@ -289,8 +304,12 @@
     const actionCell = (r) => {
       const td = document.createElement("td");
       const state = lookup.of(r);
-      td.appendChild(
-        smallButton(isCheckIn ? "Authorize check-in" : "Authorize check-out", true, async (button) => {
+      const roomReady = isRoomReadyForCheckIn(r.rooms);
+      const stayAction = smallButton(isCheckIn ? "Authorize check-in" : "Authorize check-out", true, async (button) => {
+          if (isCheckIn && !roomReady) {
+            notify("Housekeeping must mark this room clean before check-in.", "error");
+            return;
+          }
           if (!isCheckIn && (!state.invoiced || state.balance > 0)) {
             const reason = state.invoiced ? `${currency(state.balance)} is still due` : "no invoice has been issued yet";
             if (!window.confirm(`${guestName(r)}: ${reason}. Check out anyway?`)) return;
@@ -307,8 +326,13 @@
           }
           notify(isCheckIn ? "Guest checked in." : "Guest checked out.");
           await renderModule(isCheckIn ? "Check-in" : "Check-out");
-        })
-      );
+        });
+      if (isCheckIn && !roomReady) {
+        stayAction.disabled = true;
+        stayAction.textContent = "Room not ready";
+        stayAction.title = "Housekeeping must mark the room clean before check-in.";
+      }
+      td.appendChild(stayAction);
       td.appendChild(smallButton("Print confirmation", false, () => printConfirmation(r)));
       return td;
     };

@@ -318,7 +318,22 @@ async function initBookingPage() {
         p_room_type_id: bookingState.search.roomTypeId
       });
       if (availabilityError) throw new Error(availabilityError.message);
-      renderAvailableRooms(rooms || []);
+      let availableRooms = rooms || [];
+      if (availableRooms.length) {
+        const { data: roomStates, error: roomStateError } = await sb.rpc("get_room_cleaning_states", {
+          p_room_ids: availableRooms.map((room) => String(room.id))
+        });
+        if (roomStateError) throw new Error(roomStateError.message);
+        const stateByRoom = new Map((roomStates || []).map((room) => [String(room.room_id), room]));
+        availableRooms = availableRooms.filter((room) => {
+          const state = stateByRoom.get(String(room.id));
+          if (!state || ["maintenance", "out_of_service", "inactive"].includes(state.status)) return false;
+          if (checkInValue > localDateOffset(0)) return true;
+          return ["clean", "inspected"].includes(state.cleaning_status) &&
+            !["cleaning", "occupied"].includes(state.status);
+        });
+      }
+      renderAvailableRooms(availableRooms);
     } catch (searchError) {
       showBookingStatus(`Unable to check room availability: ${searchError.message}`);
     } finally {

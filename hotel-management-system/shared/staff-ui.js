@@ -203,6 +203,27 @@ async function loadRowsByRole(name, selection, orderColumn = "created_at") {
   }
 }
 
+async function filterRoomsReadyForArrival(rooms, checkIn) {
+  const candidates = Array.isArray(rooms) ? rooms : [];
+  if (!candidates.length) return candidates;
+  const { data, error } = await sb.rpc("get_room_cleaning_states", {
+    p_room_ids: candidates.map((room) => String(room.id))
+  });
+  if (error) throw new Error(error.message);
+  const states = new Map((data || []).map((room) => [String(room.room_id), room]));
+  return candidates.filter((room) => {
+    const state = states.get(String(room.id));
+    if (!state || ["maintenance", "out_of_service", "inactive"].includes(state.status)) return false;
+    return checkIn > todayLocal() || isRoomReadyForCheckIn(state);
+  });
+}
+
+function isRoomReadyForCheckIn(room) {
+  return Boolean(room) &&
+    ["clean", "inspected"].includes(room.cleaning_status) &&
+    !["cleaning", "occupied", "maintenance", "out_of_service", "inactive"].includes(room.status);
+}
+
 function isMissingProfileActiveColumn(error) {
   return error?.code === "42703"
     && /column.*(?:profiles|profile)\.active.*does not exist/i.test(error.message || "");

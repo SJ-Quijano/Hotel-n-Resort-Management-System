@@ -434,7 +434,14 @@
         notify(`Availability search failed: ${error.message}`, "error");
         return;
       }
-      const suitable = (data || []).filter((room) => Number(room.capacity) >= adultCount + childCount);
+      let readyRooms;
+      try {
+        readyRooms = await filterRoomsReadyForArrival(data, checkIn.input.value);
+      } catch (readinessError) {
+        notify(`Unable to check room readiness: ${readinessError.message}`, "error");
+        return;
+      }
+      const suitable = readyRooms.filter((room) => Number(room.capacity) >= adultCount + childCount);
       const nights = Math.round(
         (new Date(`${checkOut.input.value}T00:00:00`) - new Date(`${checkIn.input.value}T00:00:00`)) / 86400000
       );

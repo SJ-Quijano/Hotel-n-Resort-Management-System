@@ -27,13 +27,13 @@ body.home-page { background: #eceae5; }
  }
 /* Shared look of the big serif headings on the home page */
 .home-hero h1, .welcome-copy h2, .stay-card h2, .experiences-heading h2 { 
-  margin: 0; font: 500 clamp(2.3rem,4vw,4rem)/1.1 var(--serif); letter-spacing: -.035em; 
+  margin: 0; font: 500 clamp(2.45rem,4.2vw,4.15rem)/1.12 var(--serif); letter-spacing: -.035em; 
 }
 /* Hero heading: extra large, tight spacing */
 .home-hero h1 { 
-  font-size: clamp(3.1rem,4vw,5.3rem); 
-  line-height: .9; 
-  letter-spacing: -.05em;
+  font-size: clamp(3.25rem,5vw,5.4rem); 
+  line-height: 1.02; 
+  letter-spacing: -.045em;
   text-wrap: balance;
   text-shadow: 0 3px 24px rgba(0,0,0,.2);
 }
@@ -45,10 +45,10 @@ body.home-page { background: #eceae5; }
 /* Paragraph under the hero heading */
 .hero-copy {
    max-width: 390px; 
-   margin: 18px 0 28px; 
+   margin: 22px 0 30px; 
    color: rgba(255,255,255,.86); 
-   font-size: 1.02rem; 
-   line-height: 1.65; 
+   font-size: 1.1rem; 
+   line-height: 1.7; 
    text-shadow: 0 2px 14px rgba(0,0,0,.2);
 }
 /* 'SCROLL TO EXPLORE' link at the bottom-left of the banner */
@@ -61,7 +61,7 @@ body.home-page { background: #eceae5; }
    gap: 11px; 
    color: #fff; 
    text-decoration: none; 
-   font-size: .6rem; 
+   font-size: .7rem; 
    letter-spacing: .17em; 
 }
 /* Little gold line before that text */
@@ -76,7 +76,7 @@ body.home-page { background: #eceae5; }
    right: clamp(28px,7vw,110px); 
    bottom: 30px; 
    color: rgba(255,255,255,.72); 
-   font-size: .58rem; 
+   font-size: .68rem; 
    letter-spacing: .16em; 
 }
 
@@ -121,14 +121,14 @@ body.home-page { background: #eceae5; }
 .home-benefit h2 {
   margin: 0 0 6px;
   color: var(--navy);
-  font: 500 1rem/1.3 var(--serif);
+  font: 600 1.08rem/1.3 var(--serif);
 }
 
 .home-benefit p {
   margin: 0;
   color: #66757a;
-  font-size: .73rem;
-  line-height: 1.5;
+  font-size: .86rem;
+  line-height: 1.55;
 }
 
 /* Glass-style date/guest search bar over the banner (not used in your HTML yet) */
@@ -208,8 +208,8 @@ body.home-page { background: #eceae5; }
    max-width: 420px; 
    margin: 0 0 5px; 
    color: #66757a; 
-   font-size: .91rem; 
-   line-height: 1.9; 
+   font-size: 1.02rem; 
+   line-height: 1.8; 
 }
 
 /* Section with big pool photo and an overlapping text card */
@@ -242,8 +242,8 @@ body.home-page { background: #eceae5; }
 .stay-card > p:not(.eyebrow) {
    margin: 18px 0 24px; 
    color: #66757a; 
-   font-size: .88rem; 
-   line-height: 1.8; 
+   font-size: .98rem; 
+   line-height: 1.75; 
 }
 
 .amenities-showcase-section {
@@ -266,7 +266,7 @@ body.home-page { background: #eceae5; }
 .amenities-showcase-heading h2 {
   margin: 0;
   color: var(--navy);
-  font: 500 clamp(2.3rem,4vw,3.55rem)/1.1 var(--serif);
+  font: 500 clamp(2.45rem,4.2vw,3.85rem)/1.12 var(--serif);
   letter-spacing: -.035em;
 }
 
@@ -279,7 +279,7 @@ body.home-page { background: #eceae5; }
   max-width: 620px;
   margin: 14px 0 0;
   color: #66757a;
-  font-size: .9rem;
+  font-size: 1rem;
   line-height: 1.75;
 }
 
@@ -321,19 +321,19 @@ body.home-page { background: #eceae5; }
 
 .amenity-feature-copy .eyebrow {
   margin-bottom: 9px;
-  font-size: .61rem;
+  font-size: .68rem;
 }
 
 .amenity-feature-copy h3 {
   margin: 0 0 8px;
   color: var(--navy);
-  font: 500 1.25rem/1.2 var(--serif);
+  font: 600 1.3rem/1.25 var(--serif);
 }
 
 .amenity-feature-copy > p:last-child {
   margin: 0;
   color: #66757a;
-  font-size: .8rem;
+  font-size: .94rem;
   line-height: 1.65;
 }
 
@@ -409,10 +409,10 @@ body.home-page { background: #eceae5; }
      height: 21px;
   }
   .home-benefit h2 {
-     font-size: .9rem;
+     font-size: .98rem;
   }
   .home-benefit p {
-     font-size: .7rem;
+     font-size: .8rem;
   }
   .amenities-showcase-section {
      padding: 58px 24px 76px;
@@ -420,6 +420,26 @@ body.home-page { background: #eceae5; }
   .amenities-showcase-grid {
      grid-template-columns: 1fr;
 }
+}
+
+@media (max-width: 520px) {
+  .home-hero h1 {
+    font-size: clamp(2.7rem, 10vw, 3.55rem);
+  }
+
+  .welcome-copy h2,
+  .stay-card h2,
+  .amenities-showcase-heading h2 {
+    font-size: clamp(2.1rem, 8vw, 2.8rem);
+  }
+
+  .home-benefit {
+    padding: 16px 11px;
+  }
+
+  .home-benefit p {
+    font-size: .82rem;
+  }
 }
 
 html {
@@ -476,6 +496,39 @@ html {
 .button-light,
 .text-link {
   transition: color .2s ease, background-color .2s ease, transform .2s ease;
+}
+
+.home-page .site-nav a {
+  font-size: .88rem;
+  font-weight: 600;
+}
+
+.home-page .site-action {
+  font-size: .86rem;
+  font-weight: 500;
+}
+
+.home-page .book-button {
+  min-width: 126px;
+  min-height: 40px;
+  font-size: .82rem;
+  font-weight: 700;
+}
+
+.home-page .button-light {
+  min-height: 48px;
+  padding: 0 22px;
+  font-size: .88rem;
+  font-weight: 700;
+}
+
+.home-page .text-link {
+  font-size: .85rem;
+}
+
+.home-page .eyebrow,
+.home-page .hero-kicker {
+  font-size: .74rem;
 }
 
 .site-nav a:hover,

@@ -1,110 +1,17 @@
 (() => {
   "use strict";
 
-  const STORAGE_KEY = "lunara.housekeeping.dashboard.v1";
-  const CLEANING_STATUSES = ["Pending", "In Progress", "Cleaned", "Inspected"];
-  const REQUEST_STATUSES = ["Pending", "In Progress", "Completed"];
-  const CLEANING_TYPES = ["Regular Cleaning", "Check-out Cleaning", "Deep Cleaning", "Special Request"];
-  const ROOM_STATUSES = [
-    "Available and Clean", "Occupied", "Needs Cleaning",
-    "Under Cleaning", "Ready for Inspection", "Under Maintenance"
-  ];
-
-  const today = localDate(new Date());
-  const initialData = {
-    rooms: [
-      { number: "101", type: "Deluxe King", status: "Needs Cleaning", guest: "Olivia Bennett" },
-      { number: "102", type: "Ocean Suite", status: "Under Cleaning", guest: "Daniel Reyes" },
-      { number: "204", type: "Garden Villa", status: "Ready for Inspection", guest: "Mia Thompson" },
-      { number: "205", type: "Deluxe Twin", status: "Available and Clean", guest: "—" },
-      { number: "301", type: "Ocean Suite", status: "Occupied", guest: "Ethan Cruz" },
-      { number: "302", type: "Garden Villa", status: "Under Maintenance", guest: "—" },
-      { number: "318", type: "Deluxe King", status: "Needs Cleaning", guest: "Sofia Martin" },
-      { number: "401", type: "Ocean Suite", status: "Available and Clean", guest: "—" }
-    ],
-    tasks: [
-      { id: "HK-101", room: "101", roomType: "Deluxe King", guest: "Olivia Bennett", type: "Check-out Cleaning", staff: "Amara Lewis", priority: "High", status: "Pending", date: today, time: "08:00 AM" },
-      { id: "HK-102", room: "102", roomType: "Ocean Suite", guest: "Daniel Reyes", type: "Regular Cleaning", staff: "Noah Santos", priority: "Normal", status: "In Progress", date: today, time: "08:30 AM" },
-      { id: "HK-204", room: "204", roomType: "Garden Villa", guest: "Mia Thompson", type: "Special Request", staff: "Amara Lewis", priority: "High", status: "Cleaned", date: today, time: "09:00 AM" },
-      { id: "HK-205", room: "205", roomType: "Deluxe Twin", guest: "—", type: "Regular Cleaning", staff: "Noah Santos", priority: "Low", status: "Inspected", date: today, time: "09:30 AM" },
-      { id: "HK-318", room: "318", roomType: "Deluxe King", guest: "Sofia Martin", type: "Deep Cleaning", staff: "Amara Lewis", priority: "Normal", status: "Pending", date: today, time: "10:00 AM" },
-      { id: "HK-401", room: "401", roomType: "Ocean Suite", guest: "—", type: "Check-out Cleaning", staff: "Noah Santos", priority: "Normal", status: "Inspected", date: today, time: "10:30 AM" }
-    ],
-    requests: [
-      { id: "CR-2601", room: "204", description: "Please bring two extra bath towels", time: new Date().toISOString(), status: "Pending" },
-      { id: "CR-2602", room: "102", description: "Refresh the welcome amenities", time: new Date(Date.now() - 34 * 60000).toISOString(), status: "In Progress" },
-      { id: "CR-2603", room: "301", description: "Additional pillows requested by guest", time: new Date(Date.now() - 92 * 60000).toISOString(), status: "Completed" }
-    ],
-    reports: [],
-    history: [
-      { taskId: "HK-204", room: "204", type: "Special Request", staff: "Amara Lewis", date: today, status: "Cleaned" },
-      { taskId: "HK-205", room: "205", type: "Regular Cleaning", staff: "Noah Santos", date: today, status: "Inspected" },
-      { taskId: "HK-401", room: "401", type: "Check-out Cleaning", staff: "Noah Santos", date: today, status: "Inspected" },
-      { taskId: "HK-188", room: "188", type: "Deep Cleaning", staff: "Amara Lewis", date: previousDate(1), status: "Inspected" },
-      { taskId: "HK-176", room: "176", type: "Regular Cleaning", staff: "Noah Santos", date: previousDate(2), status: "Cleaned" }
-    ]
-  };
-
-  let data;
+  const CLEANING_STATUSES = ["dirty", "cleaning", "clean", "inspected"];
+  const REQUEST_STATUSES = ["pending", "in_progress", "completed"];
+  const data = { rooms: [], tasks: [], requests: [], reports: [], history: [] };
+  let currentUser;
   let toastTimer;
-  let storageWarning = "";
 
   function localDate(date) {
     const year = date.getFullYear();
     const month = String(date.getMonth() + 1).padStart(2, "0");
     const day = String(date.getDate()).padStart(2, "0");
     return `${year}-${month}-${day}`;
-  }
-
-  function previousDate(days) {
-    const date = new Date();
-    date.setDate(date.getDate() - days);
-    return localDate(date);
-  }
-
-  function readData() {
-    try {
-      const saved = localStorage.getItem(STORAGE_KEY);
-      if (!saved) {
-        data = structuredClone(initialData);
-        saveData();
-        return;
-      }
-
-      const parsed = JSON.parse(saved);
-      if (!parsed || !Array.isArray(parsed.rooms) || !Array.isArray(parsed.tasks) ||
-          !Array.isArray(parsed.requests) || !Array.isArray(parsed.reports) ||
-          !Array.isArray(parsed.history)) {
-        throw new Error("Saved housekeeping data has an unexpected format.");
-      }
-      data = parsed;
-    } catch (error) {
-      data = structuredClone(initialData);
-      storageWarning = error instanceof SyntaxError
-        ? "Saved housekeeping data could not be read. Sample data is shown; your browser may not retain updates."
-        : `Housekeeping data could not be loaded: ${error.message}`;
-      console.error("Unable to load housekeeping data:", error);
-    }
-  }
-
-  function saveData() {
-    try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
-      storageWarning = "";
-      updateStorageNotice();
-      return true;
-    } catch (error) {
-      storageWarning = "Changes are visible on this page, but could not be saved in this browser. Check your browser storage settings and try again.";
-      console.error("Unable to save housekeeping data:", error);
-      updateStorageNotice();
-      return false;
-    }
-  }
-
-  function updateStorageNotice() {
-    const notice = document.getElementById("storageNotice");
-    notice.textContent = storageWarning;
-    notice.hidden = !storageWarning;
   }
 
   function notify(message, type) {
@@ -148,35 +55,125 @@
     return element("span", `priority-pill priority-${normalizedStatus(priority)}`, priority);
   }
 
+  function cleaningLabel(status) {
+    return CLEANING_STATUSES.includes(status) ? status.toUpperCase() : "DIRTY";
+  }
+
   function displayDate(value) {
     if (!value) return "—";
-    const parts = value.split("-").map(Number);
-    if (parts.length !== 3 || parts.some(Number.isNaN)) return value;
+    const day = String(value).slice(0, 10);
+    const parts = day.split("-").map(Number);
+    if (parts.length !== 3 || parts.some(Number.isNaN)) return String(value);
     return new Intl.DateTimeFormat(undefined, { month: "short", day: "numeric", year: "numeric" })
       .format(new Date(parts[0], parts[1] - 1, parts[2]));
   }
 
   function displayTime(value) {
+    if (!value) return "—";
     const date = new Date(value);
     return Number.isNaN(date.getTime())
       ? "—"
       : new Intl.DateTimeFormat(undefined, { hour: "numeric", minute: "2-digit" }).format(date);
   }
 
+  function reportError(error, message) {
+    console.error(message, error);
+    notify(`${message} ${error.message || "Please try again."}`, "error");
+  }
+
+  async function loadData() {
+    const [roomsResult, tasksResult, reportsResult] = await Promise.all([
+      sb.from("rooms")
+        .select("id,room_number,status,cleaning_status,room_types(name)")
+        .order("room_number"),
+      sb.from("housekeeping_tasks")
+        .select("id,room_id,task_type,status,cleaning_status,notes,scheduled_for,checkout_date,checkout_reservation_id,assigned_to,cleaned_at,created_at,rooms(room_number,room_types(name))")
+        .order("scheduled_for", { ascending: true, nullsFirst: false }),
+      sb.from("maintenance_requests")
+        .select("id,room_id,title,description,priority,status,reported_on,created_at,rooms(room_number)")
+        .order("created_at", { ascending: false })
+    ]);
+    const failed = [roomsResult, tasksResult, reportsResult].find((result) => result.error);
+    if (failed) throw failed.error;
+
+    data.rooms = (roomsResult.data || []).map((room) => ({
+      id: room.id,
+      number: room.room_number,
+      type: room.room_types?.name || "Room",
+      status: room.status,
+      cleaningStatus: room.cleaning_status || "dirty",
+      guest: "—"
+    }));
+    data.tasks = (tasksResult.data || []).map((task) => {
+      const room = task.rooms || {};
+      const checkout = Boolean(task.checkout_reservation_id);
+      return {
+        id: task.id,
+        roomId: task.room_id,
+        room: room.room_number || "—",
+        roomType: room.room_types?.name || "Room",
+        guest: checkout ? "Checked out" : "—",
+        type: checkout ? "Check-out Cleaning" : String(task.task_type || "Cleaning").replaceAll("_", " "),
+        staff: task.assigned_to ? "Assigned" : "Unassigned",
+        priority: checkout ? "High" : "Normal",
+        status: task.cleaning_status || "dirty",
+        date: task.checkout_date || task.scheduled_for || task.created_at,
+        time: task.scheduled_for || task.created_at,
+        checkoutDate: task.checkout_date,
+        notes: task.notes || "",
+        isCheckout: checkout,
+        isRequest: /^Guest (?:request|complaint)(?: \([^)]*\))?:/i.test(task.notes || ""),
+        completedAt: task.cleaned_at
+      };
+    });
+    data.requests = (tasksResult.data || [])
+      .filter((task) => /^Guest (?:request|complaint)(?: \([^)]*\))?:/i.test(task.notes || ""))
+      .map((task) => ({
+        id: task.id,
+        taskId: task.id,
+        room: task.rooms?.room_number || "—",
+        description: String(task.notes || "").replace(/^Guest (?:request|complaint)(?: \([^)]*\))?:\s*/i, ""),
+        time: task.created_at,
+        status: task.cleaning_status === "clean" || task.cleaning_status === "inspected"
+          ? "completed"
+          : task.cleaning_status === "cleaning" ? "in_progress" : "pending"
+      }));
+    data.reports = (reportsResult.data || []).map((report) => ({
+      id: report.id,
+      room: report.rooms?.room_number || "—",
+      category: String(report.title || "Maintenance report").replace(/ · Housekeeping report$/, ""),
+      description: report.description || "",
+      date: report.reported_on || report.created_at
+    }));
+    data.history = data.tasks
+      .filter((task) => !task.isRequest && ["clean", "inspected"].includes(task.status))
+      .map((task) => ({
+        taskId: task.id,
+        room: task.room,
+        type: task.type,
+        staff: task.staff,
+        date: task.completedAt || task.date,
+        status: task.status
+      }));
+
+    renderAll();
+    document.getElementById("storageNotice").hidden = true;
+  }
+
   function renderStats() {
     const tasks = data.tasks;
-    document.getElementById("statTotal").textContent = String(new Set(tasks.map((task) => task.room)).size);
-    document.getElementById("statToClean").textContent = String(tasks.filter((task) => task.status === "Pending" || task.status === "In Progress").length);
-    document.getElementById("statInProgress").textContent = String(tasks.filter((task) => task.status === "In Progress").length);
-    document.getElementById("statCleaned").textContent = String(tasks.filter((task) => task.status === "Cleaned" || task.status === "Inspected").length);
-    document.getElementById("statInspection").textContent = String(tasks.filter((task) => task.status === "Cleaned").length);
+    document.getElementById("statTotal").textContent = String(new Set(tasks.map((task) => task.roomId)).size);
+    document.getElementById("statToClean").textContent = String(tasks.filter((task) => task.status === "dirty").length);
+    document.getElementById("statInProgress").textContent = String(tasks.filter((task) => task.status === "cleaning").length);
+    document.getElementById("statCleaned").textContent = String(tasks.filter((task) => ["clean", "inspected"].includes(task.status)).length);
+    document.getElementById("statInspection").textContent = String(tasks.filter((task) => task.status === "clean").length);
   }
 
   function renderTasks() {
     const body = document.getElementById("tasksBody");
     body.replaceChildren();
     if (!data.tasks.length) {
-      emptyRow(body, 8, "No room cleaning tasks are assigned.");
+      emptyRow(body, 9, "No room cleaning tasks are assigned.");
       return;
     }
 
@@ -185,6 +182,7 @@
       row.dataset.taskId = task.id;
       appendCell(row, task.room);
       appendCell(row, task.roomType);
+      appendCell(row, displayDate(task.checkoutDate));
       appendCell(row, task.guest);
       appendCell(row, task.type);
       appendCell(row, task.staff);
@@ -192,7 +190,7 @@
       priorityCell.appendChild(priorityBadge(task.priority));
       row.appendChild(priorityCell);
       const statusCell = document.createElement("td");
-      statusCell.appendChild(statusBadge(task.status));
+      statusCell.appendChild(statusBadge(cleaningLabel(task.status)));
       row.appendChild(statusCell);
 
       const actionCell = document.createElement("td");
@@ -200,11 +198,11 @@
       const select = element("select", "status-select");
       select.setAttribute("aria-label", `New cleaning status for room ${task.room}`);
       CLEANING_STATUSES.forEach((status) => {
-        const option = element("option", "", status);
+        const option = element("option", "", status.toUpperCase());
         option.value = status;
         select.appendChild(option);
       });
-      select.value = task.status;
+      select.value = CLEANING_STATUSES.includes(task.status) ? task.status : "dirty";
       const button = element("button", "hk-button hk-button-primary hk-button-small", "Update");
       button.type = "button";
       button.dataset.action = "update-task";
@@ -214,6 +212,12 @@
       row.appendChild(actionCell);
       body.appendChild(row);
     });
+  }
+
+  function roomLabel(room) {
+    if (["maintenance", "out_of_service", "inactive"].includes(room.status)) return "Under Maintenance";
+    if (room.status === "occupied") return "Occupied";
+    return cleaningLabel(room.cleaningStatus);
   }
 
   function renderRooms() {
@@ -226,8 +230,8 @@
       head.append(element("strong", "", `Room ${room.number}`), element("span", "room-type-icon", "⌂"));
       card.appendChild(head);
       card.appendChild(element("p", "", room.type));
-      card.appendChild(element("p", "", `Guest: ${room.guest || "—"}`));
-      card.appendChild(statusBadge(ROOM_STATUSES.includes(room.status) ? room.status : "Needs Cleaning"));
+      card.appendChild(element("p", "", `Guest: ${room.guest}`));
+      card.appendChild(statusBadge(roomLabel(room)));
       grid.appendChild(card);
     });
   }
@@ -235,7 +239,7 @@
   function renderSchedule() {
     const body = document.getElementById("scheduleBody");
     body.replaceChildren();
-    const tasks = [...data.tasks].sort((a, b) => `${a.date} ${a.time}`.localeCompare(`${b.date} ${b.time}`));
+    const tasks = [...data.tasks].sort((a, b) => String(a.date || "").localeCompare(String(b.date || "")));
     if (!tasks.length) {
       emptyRow(body, 5, "Your schedule is clear. No assigned tasks yet.");
       return;
@@ -245,9 +249,9 @@
       appendCell(row, displayDate(task.date));
       appendCell(row, task.room);
       appendCell(row, task.staff);
-      appendCell(row, task.time);
+      appendCell(row, displayTime(task.time));
       const cell = document.createElement("td");
-      cell.appendChild(statusBadge(task.status));
+      cell.appendChild(statusBadge(cleaningLabel(task.status)));
       row.appendChild(cell);
       body.appendChild(row);
     });
@@ -267,14 +271,14 @@
       appendCell(row, request.description);
       appendCell(row, displayTime(request.time));
       const statusCell = document.createElement("td");
-      statusCell.appendChild(statusBadge(request.status));
+      statusCell.appendChild(statusBadge(request.status.replaceAll("_", " ").toUpperCase()));
       row.appendChild(statusCell);
       const actionCell = document.createElement("td");
       const group = element("div", "task-actions");
       const select = element("select", "status-select");
       select.setAttribute("aria-label", `New request status for ${request.id}`);
       REQUEST_STATUSES.forEach((status) => {
-        const option = element("option", "", status);
+        const option = element("option", "", status.replaceAll("_", " "));
         option.value = status;
         select.appendChild(option);
       });
@@ -297,7 +301,7 @@
       emptyRow(body, 4, "No maintenance or damage reports submitted yet.");
       return;
     }
-    [...data.reports].reverse().forEach((report) => {
+    data.reports.forEach((report) => {
       const row = document.createElement("tr");
       appendCell(row, report.room);
       appendCell(row, report.category);
@@ -316,7 +320,7 @@
       const matchesSearch = [record.room, record.type, record.staff, record.status]
         .some((value) => String(value || "").toLowerCase().includes(search));
       return matchesSearch && (!status || record.status === status) && (!type || record.type === type);
-    }).sort((a, b) => b.date.localeCompare(a.date));
+    }).sort((a, b) => String(b.date || "").localeCompare(String(a.date || "")));
 
     body.replaceChildren();
     if (!history.length) {
@@ -330,7 +334,7 @@
       appendCell(row, record.staff);
       appendCell(row, displayDate(record.date));
       const cell = document.createElement("td");
-      cell.appendChild(statusBadge(record.status));
+      cell.appendChild(statusBadge(cleaningLabel(record.status)));
       row.appendChild(cell);
       body.appendChild(row);
     });
@@ -346,133 +350,155 @@
     renderHistory();
   }
 
-  function updateRoomForTask(task) {
-    const room = data.rooms.find((entry) => entry.number === task.room);
-    if (!room) return;
-    const statusByTask = {
-      "Pending": "Needs Cleaning",
-      "In Progress": "Under Cleaning",
-      "Cleaned": "Ready for Inspection",
-      "Inspected": "Available and Clean"
-    };
-    room.status = statusByTask[task.status];
-  }
-
-  function saveCompletion(task) {
-    if (task.status !== "Cleaned" && task.status !== "Inspected") return;
-    const existing = data.history.find((record) => record.taskId === task.id);
-    const record = {
-      taskId: task.id,
-      room: task.room,
-      type: task.type,
-      staff: task.staff,
-      date: localDate(new Date()),
-      status: task.status
-    };
-    if (existing) Object.assign(existing, record);
-    else data.history.push(record);
-  }
-
-  function handleTaskAction(button) {
-    const task = data.tasks.find((entry) => entry.id === button.dataset.taskId);
+  async function updateTask(button) {
+    const task = data.tasks.find((entry) => String(entry.id) === button.dataset.taskId);
     const select = button.closest("tr").querySelector("select");
     if (!task || !select || !CLEANING_STATUSES.includes(select.value)) {
-      notify("That cleaning task could not be updated. Please refresh and try again.", "error");
+      notify("That cleaning task could not be updated. Refresh and try again.", "error");
       return;
     }
-    task.status = select.value;
-    task.completedAt = task.status === "Cleaned" || task.status === "Inspected" ? new Date().toISOString() : null;
-    updateRoomForTask(task);
-    saveCompletion(task);
-    const saved = saveData();
-    renderAll();
-    notify(saved ? `Room ${task.room} updated to ${task.status}.` : "Task updated on this page, but the change was not saved.", saved ? "success" : "error");
+    button.disabled = true;
+    try {
+      const { data: updated, error } = await sb.from("housekeeping_tasks")
+        .update({ cleaning_status: select.value, assigned_to: currentUser.id })
+        .eq("id", task.id)
+        .select("id")
+        .maybeSingle();
+      if (error) throw error;
+      if (!updated) throw new Error("No task was updated. Check your housekeeping access and try again.");
+      await loadData();
+      notify(`Room ${task.room} updated to ${select.value.toUpperCase()}.`);
+    } catch (error) {
+      reportError(error, "Unable to update the cleaning task:");
+      button.disabled = false;
+    }
   }
 
-  function handleRequestAction(button) {
-    const request = data.requests.find((entry) => entry.id === button.dataset.requestId);
+  async function updateRequest(button) {
+    const request = data.requests.find((entry) => String(entry.id) === button.dataset.requestId);
     const select = button.closest("tr").querySelector("select");
-    if (!request || !select || !REQUEST_STATUSES.includes(select.value)) {
-      notify("That request could not be updated. Please refresh and try again.", "error");
+    const cleaningStatus = {
+      pending: "dirty",
+      in_progress: "cleaning",
+      completed: "clean"
+    }[select?.value];
+    if (!request || !cleaningStatus) {
+      notify("That request could not be updated. Refresh and try again.", "error");
       return;
     }
-    request.status = select.value;
-    const saved = saveData();
-    renderRequests();
-    notify(saved ? `${request.id} marked ${request.status.toLowerCase()}.` : "Request updated on this page, but the change was not saved.", saved ? "success" : "error");
+    button.disabled = true;
+    try {
+      const { data: updated, error } = await sb.from("housekeeping_tasks")
+        .update({ cleaning_status: cleaningStatus, assigned_to: currentUser.id })
+        .eq("id", request.taskId)
+        .select("id")
+        .maybeSingle();
+      if (error) throw error;
+      if (!updated) throw new Error("No request was updated. Check your housekeeping access and try again.");
+      await loadData();
+      notify(`Request ${request.id} updated.`);
+    } catch (error) {
+      reportError(error, "Unable to update the cleaning request:");
+      button.disabled = false;
+    }
   }
 
-  function handleRequestSubmit(event) {
+  async function handleRequestSubmit(event) {
     event.preventDefault();
     const form = event.currentTarget;
     const formData = new FormData(form);
-    const room = String(formData.get("room") || "").trim();
+    const roomNumber = String(formData.get("room") || "").trim();
     const description = String(formData.get("description") || "").trim();
+    const room = data.rooms.find((entry) => entry.number === roomNumber);
     if (!room || !description) {
-      notify("Enter both a room number and a request description.", "error");
+      notify("Choose a room and enter a request description.", "error");
       return;
     }
-    const request = {
-      id: `CR-${String(Date.now()).slice(-6)}`,
-      room,
-      description,
-      time: new Date().toISOString(),
-      status: "Pending"
-    };
-    data.requests.push(request);
-    const saved = saveData();
-    renderRequests();
-    form.reset();
-    notify(saved ? `Cleaning request ${request.id} added.` : "Request added on this page, but it was not saved.", saved ? "success" : "error");
+
+    try {
+      const { error } = await sb.from("housekeeping_tasks").insert({
+        room_id: room.id,
+        task_type: "cleaning",
+        notes: `Guest request: ${description}`,
+        cleaning_status: "dirty"
+      });
+      if (error) throw error;
+      await loadData();
+      form.reset();
+      notify(`Cleaning request for room ${room.number} added.`);
+    } catch (error) {
+      reportError(error, "Unable to save the cleaning request:");
+    }
   }
 
-  function handleReportSubmit(event) {
+  async function handleReportSubmit(event) {
     event.preventDefault();
     const form = event.currentTarget;
     const formData = new FormData(form);
-    const room = String(formData.get("room") || "").trim();
+    const roomNumber = String(formData.get("room") || "").trim();
     const category = String(formData.get("category") || "");
     const description = String(formData.get("description") || "").trim();
     const date = String(formData.get("date") || "");
+    const room = data.rooms.find((entry) => entry.number === roomNumber);
     if (!room || !category || !description || !date) {
-      notify("Complete all report fields before submitting.", "error");
+      notify("Choose a room and complete all report fields.", "error");
       return;
     }
-    const report = { id: `MR-${Date.now()}`, room, category, description, date };
-    data.reports.push(report);
-    const saved = saveData();
-    renderReports();
-    form.reset();
-    document.getElementById("reportDate").value = localDate(new Date());
-    notify(saved ? `Room ${room} report submitted.` : "Report added on this page, but it was not saved.", saved ? "success" : "error");
+
+    try {
+      const { error } = await sb.from("maintenance_requests").insert({
+        title: `${category} · Housekeeping report`,
+        description,
+        priority: "normal",
+        room_id: room.id,
+        reported_by: currentUser.id,
+        reported_on: date
+      });
+      if (error) throw error;
+      await loadData();
+      form.reset();
+      document.getElementById("reportDate").value = localDate(new Date());
+      notify(`Room ${room.number} report submitted.`);
+    } catch (error) {
+      reportError(error, "Unable to submit the maintenance report:");
+    }
   }
 
   function bindEvents() {
     document.getElementById("tasksBody").addEventListener("click", (event) => {
       const button = event.target.closest("[data-action='update-task']");
-      if (button) handleTaskAction(button);
+      if (button) void updateTask(button);
     });
     document.getElementById("requestsBody").addEventListener("click", (event) => {
       const button = event.target.closest("[data-action='update-request']");
-      if (button) handleRequestAction(button);
+      if (button) void updateRequest(button);
     });
-    document.getElementById("requestForm").addEventListener("submit", handleRequestSubmit);
-    document.getElementById("reportForm").addEventListener("submit", handleReportSubmit);
+    document.getElementById("requestForm").addEventListener("submit", (event) => void handleRequestSubmit(event));
+    document.getElementById("reportForm").addEventListener("submit", (event) => void handleReportSubmit(event));
     ["historySearch", "historyFilter", "historyTypeFilter"].forEach((id) => {
       document.getElementById(id).addEventListener(id === "historySearch" ? "input" : "change", renderHistory);
     });
   }
 
-  function initialize() {
-    readData();
+  async function initialize() {
+    if (!(await RoleGuard.require("staff", ["housekeeping", "manager", "admin"]))) return;
+    const { data: userData, error: userError } = await sb.auth.getUser();
+    if (userError) throw userError;
+    if (!userData.user) throw new Error("Your session has expired. Sign in again.");
+    currentUser = userData.user;
+
     document.getElementById("todayLabel").textContent = new Intl.DateTimeFormat(undefined, {
       weekday: "long", month: "long", day: "numeric"
     }).format(new Date());
     document.getElementById("reportDate").value = localDate(new Date());
     bindEvents();
-    renderAll();
-    updateStorageNotice();
+    await loadData();
   }
 
-  initialize();
+  initialize().catch((error) => {
+    console.error("Unable to initialize the housekeeping dashboard:", error);
+    const notice = document.getElementById("storageNotice");
+    notice.textContent = `Unable to load synchronized housekeeping data: ${error.message}`;
+    notice.hidden = false;
+  });
 })();

@@ -1,3 +1,15 @@
+function roomReadinessLabel(room) {
+  if (["maintenance", "out_of_service", "inactive"].includes(room.status)) return humanize(room.status);
+  if (room.status === "occupied") return "Occupied";
+  const cleaningStatus = room.cleaning_status;
+  const cleanliness = ["dirty", "cleaning", "clean", "inspected"].includes(cleaningStatus)
+    ? cleaningStatus.toUpperCase()
+    : null;
+  if (room.status === "cleaning" && !["dirty", "cleaning"].includes(cleaningStatus)) return "CLEANING";
+  if (room.status === "reserved") return `Reserved${cleanliness ? ` · ${cleanliness}` : ""}`;
+  return cleanliness || humanize(room.status);
+}
+
 async function renderRooms(content, title = "Room Management") {
   const { content: page } = setContentTitle(title, "Add, update, and deactivate rooms; manage room types, rates, capacity, and inventory details.");
   const canManage = ["admin", "manager"].includes(activeRole);
@@ -229,7 +241,7 @@ async function renderRooms(content, title = "Room Management") {
     const roomRowsPanel = addPanel(page, "Room inventory", "");
     const rooms = await loadRowsByRole(
       "rooms",
-      "id,room_number,floor,status,notes,amenities,image_path,room_type_id,room_types(name,description,capacity,nightly_rate,active)",
+      "id,room_number,floor,status,cleaning_status,notes,amenities,image_path,room_type_id,room_types(name,description,capacity,nightly_rate,active)",
       "room_number"
     );
     const roomCount = document.createElement("p");
@@ -256,12 +268,7 @@ async function renderRooms(content, title = "Room Management") {
       cell(row, room.room_types?.capacity);
       cell(row, room.notes || room.room_types?.description);
       cell(row, (room.amenities || []).join(", "));
-      cell(row, ({
-        cleaning: "Under Cleaning",
-        maintenance: "Under Maintenance",
-        out_of_service: "Out of Service",
-        inactive: "Deactivated"
-      })[room.status] || humanize(room.status));
+      cell(row, roomReadinessLabel(room));
       const actions = document.createElement("td");
       const edit = document.createElement("button");
       edit.type = "button";
@@ -307,7 +314,7 @@ async function renderRooms(content, title = "Room Management") {
   } else {
     const rooms = await loadRowsByRole(
       "rooms",
-      "id,room_number,floor,status,notes,amenities,image_path,room_type_id,room_types(name,description,capacity,nightly_rate,active)",
+      "id,room_number,floor,status,cleaning_status,notes,amenities,image_path,room_type_id,room_types(name,description,capacity,nightly_rate,active)",
       "room_number"
     );
     const panel = addPanel(page, "Room inventory", `${rooms.length} room(s)`);
@@ -329,7 +336,7 @@ async function renderRooms(content, title = "Room Management") {
       cell(row, room.room_types?.capacity);
       cell(row, room.notes || room.room_types?.description);
       cell(row, (room.amenities || []).join(", "));
-      cell(row, humanize(room.status));
+      cell(row, roomReadinessLabel(room));
     });
   }
 }
@@ -362,21 +369,25 @@ async function renderFacilities(content) {
 
 async function renderRoomAssignment(content) {
   const panel = addPanel(content, "Room assignment & transfers", "Review each active reservation's room, reservation ID, guest, assignment time, and occupancy schedule.");
-  const reservations = await loadRowsByRole("reservations", "id,room_id,check_in,check_out,status,room_assigned_at,guests(full_name),rooms(room_number,status)", "check_in");
-  const rooms = await loadRowsByRole("rooms", "id,room_number,status,room_types(name)", "room_number");
+  const reservations = await loadRowsByRole("reservations", "id,room_id,check_in,check_out,status,room_assigned_at,guests(full_name),rooms(room_number,status,cleaning_status)", "check_in");
+  const rooms = await loadRowsByRole("rooms", "id,room_number,status,cleaning_status,room_types(name)", "room_number");
   const canTransfer = ["admin", "manager", "receptionist"].includes(activeRole);
   makeTable(panel, ["Reservation ID", "Guest", "Stay schedule", "Assigned room", "Room status", "Reservation status", "Assignment date", "Transfer room"], reservations.filter((item) => ["reserved", "checked_in"].includes(item.status)), (reservation, row) => {
     cell(row, reservation.id);
     cell(row, reservation.guests?.full_name);
     cell(row, `${formatDate(reservation.check_in)} – ${formatDate(reservation.check_out)}`);
     cell(row, reservation.rooms?.room_number);
-    cell(row, reservation.status === "checked_in" ? "Occupied (current stay)" : reservation.status === "reserved" ? "Reserved" : humanize(reservation.rooms?.status || "unknown"));
+    cell(row, reservation.status === "checked_in" ? "Occupied (current stay)" : roomReadinessLabel(reservation.rooms || { status: "unknown" }));
     cell(row, humanize(reservation.status));
     cell(row, reservation.room_assigned_at ? new Date(reservation.room_assigned_at).toLocaleString() : "—");
     if (canTransfer) {
       const td = document.createElement("td");
       const select = document.createElement("select");
-      rooms.filter((room) => room.status === "available" || room.id === reservation.room_id).forEach((room) => {
+      rooms.filter((room) =>
+        (room.status === "available" &&
+          (reservation.check_in > todayLocal() || isRoomReadyForCheckIn(room)))
+        || String(room.id) === String(reservation.room_id)
+      ).forEach((room) => {
         select.appendChild(new Option(`${room.room_number} · ${room.room_types?.name || ""}`, room.id, false, room.id === reservation.room_id));
       });
       select.addEventListener("change", async () => {

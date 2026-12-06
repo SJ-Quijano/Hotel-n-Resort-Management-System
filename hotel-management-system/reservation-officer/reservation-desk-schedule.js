@@ -158,12 +158,19 @@
         notify(`Availability search failed: ${error.message}`, "error");
         return;
       }
+      let readyRooms;
+      try {
+        readyRooms = await filterRoomsReadyForArrival(data, checkIn.input.value);
+      } catch (readinessError) {
+        notify(`Unable to check room readiness: ${readinessError.message}`, "error");
+        return;
+      }
       const nights = Math.round((new Date(`${checkOut.input.value}T00:00:00`) - new Date(`${checkIn.input.value}T00:00:00`)) / 86400000);
       const heading = document.createElement("p");
       heading.className = "muted-note";
-      heading.textContent = `${(data || []).length} room(s) free for ${nights} night(s).`;
+      heading.textContent = `${readyRooms.length} room(s) free for ${nights} night(s).`;
       results.appendChild(heading);
-      makeTable(results, ["Room", "Type", "Capacity", "Rate / night", "Total for stay"], data || [], (room, row) => {
+      makeTable(results, ["Room", "Type", "Capacity", "Rate / night", "Total for stay"], readyRooms, (room, row) => {
         cell(row, room.room_number);
         cell(row, room.room_type);
         cell(row, `Up to ${room.capacity} guests`);
