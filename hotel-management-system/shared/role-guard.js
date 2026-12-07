@@ -42,6 +42,8 @@ const RoleGuard = (() => {
   function homeFor(role) {
     if (role === "guest") return GUEST_HOME;
     if (role === "receptionist") return RECEPTIONIST_HOME;
+    if (role === "housekeeping") return "../housekeeping/housekeeping.html";
+    if (role === "maintenance") return "../maintenance/maintenance.html";
     return role === "admin" ? ADMIN_HOME : STAFF_HOME;
   }
 
@@ -122,5 +124,15 @@ const RoleGuard = (() => {
     }
   }
 
-  return { getRole, mustChangePassword, redirectByRole, redirectIfLoggedIn, require };
+  async function signOutWithConfirmation(redirectTo) {
+    if (!window.confirm("Are you sure you want to log out?")) return false;
+    const auditError = typeof recordAuthEvent === "function" ? await recordAuthEvent("logout") : null;
+    const { error } = await sb.auth.signOut();
+    if (error) throw error;
+    if (auditError) window.alert(`You were signed out, but the activity event could not be recorded: ${auditError.message}`);
+    window.location.replace(redirectTo);
+    return true;
+  }
+
+  return { getRole, mustChangePassword, redirectByRole, redirectIfLoggedIn, require, signOutWithConfirmation };
 })();

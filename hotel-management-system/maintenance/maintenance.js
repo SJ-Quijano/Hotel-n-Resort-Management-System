@@ -13,65 +13,67 @@
     "General Facility Repairs"
   ];
   const PRIORITIES = ["Low", "Medium", "High", "Urgent"];
-  const STATUSES = ["Pending", "Assigned", "In Progress", "Completed", "Cancelled"];
-
+  const STATUSES = ["Pending", "Assigned", "In Progress", "Completed"];
+  const EQUIPMENT_CATEGORIES = new Set([
+    "Air Conditioning",
+    "Electrical Problems",
+    "Appliance Problems",
+    "General Facility Repairs"
+  ]);
+  const VIEWS = new Map([
+    ["dashboard", "Dashboard"],
+    ["maintenance-requests", "Maintenance Requests"],
+    ["work-orders", "Work Orders"],
+    ["maintenance-staff", "Maintenance Staff"],
+    ["facilities-equipment", "Facilities & Equipment"],
+    ["preventive-maintenance", "Preventive Maintenance"],
+    ["spare-parts", "Spare Parts & Inventory"],
+    ["repair-history", "Repair History"],
+    ["reports", "Maintenance Reports"],
+    ["settings", "Settings"]
+  ]);
+  const LEGACY_SAMPLE_SCHEDULE_IDS = new Set(["MS-2601", "MS-2602", "MS-2603"]);
   const today = localDate(new Date());
-  const seed = {
-    requests: [
-      {
-        id: "MR-2601", title: "Guest room AC not cooling", description: "The air conditioning unit runs but does not cool the room. Guest has been moved temporarily.",
-        location: "East Wing, Room 204", room: "204", category: "Air Conditioning", priority: "Urgent",
-        dateReported: dateOffset(-1), reportedBy: "Front Desk", technician: "Marco Santos", dueDate: today,
-        status: "In Progress", completedAt: ""
-      },
-      {
-        id: "MR-2602", title: "Leaking tap under vanity", description: "Slow water leak from the cold-water connection; cabinet base is damp.",
-        location: "West Wing, Room 118", room: "118", category: "Plumbing and Water Leakage", priority: "High",
-        dateReported: today, reportedBy: "Elena Cruz", technician: "Ana Reyes", dueDate: dateOffset(1),
-        status: "Assigned", completedAt: ""
-      },
-      {
-        id: "MR-2603", title: "Pool pump vibration check", description: "Inspect pump vibration and confirm the equipment room mounts are secure.",
-        location: "Main pool plant room", room: "", category: "Swimming Pool Maintenance", priority: "Medium",
-        dateReported: dateOffset(-1), reportedBy: "Pool Operations", technician: "Luis Mendoza", dueDate: dateOffset(2),
-        status: "Assigned", completedAt: ""
-      },
-      {
-        id: "MR-2604", title: "Loose wardrobe hinge", description: "The upper hinge is loose and the wardrobe door does not close evenly.",
-        location: "Garden Villa, Room 302", room: "302", category: "Furniture Damage", priority: "Low",
-        dateReported: dateOffset(-3), reportedBy: "Housekeeping", technician: "Ana Reyes", dueDate: dateOffset(-1),
-        status: "Completed", completedAt: dateOffset(-1)
-      },
-      {
-        id: "MR-2605", title: "Garden pathway lighting out", description: "Two pathway lights are not illuminating after dusk; check the circuit and fixtures.",
-        location: "North garden walkway", room: "", category: "Electrical Problems", priority: "High",
-        dateReported: dateOffset(-2), reportedBy: "Security", technician: "", dueDate: "",
-        status: "Pending", completedAt: ""
-      },
-      {
-        id: "MR-2606", title: "Replace minibar refrigerator", description: "The minibar refrigerator is not maintaining temperature. Replacement unit installed and tested.",
-        location: "Ocean Suite, Room 401", room: "401", category: "Appliance Problems", priority: "Medium",
-        dateReported: dateOffset(-6), reportedBy: "Front Desk", technician: "Marco Santos", dueDate: dateOffset(-4),
-        status: "Completed", completedAt: dateOffset(-4)
-      }
-    ],
-    schedule: [
-      { id: "MS-2601", title: "Quarterly pool pump inspection", type: "Inspection", location: "Main pool plant room", technician: "Luis Mendoza", date: dateOffset(2) },
-      { id: "MS-2602", title: "Preventive AC filter service", type: "Preventive maintenance", location: "East Wing", technician: "Marco Santos", date: dateOffset(4) },
-      { id: "MS-2603", title: "Garden irrigation line check", type: "Inspection", location: "North garden", technician: "", date: dateOffset(7) }
-    ],
-    activities: [
-      { id: "A-1", action: "completed", title: "Wardrobe hinge repair", detail: "Garden Villa, Room 302", time: dateOffsetTime(-1, 15) },
-      { id: "A-2", action: "assigned", title: "Leaking tap under vanity", detail: "Assigned to Ana Reyes", time: dateOffsetTime(0, -55) },
-      { id: "A-3", action: "reported", title: "Garden pathway lighting out", detail: "North garden walkway", time: dateOffsetTime(0, -125) }
-    ]
-  };
 
-  let data;
+  let data = {
+    requests: [],
+    schedule: [],
+    activities: [],
+    rooms: [],
+    spareParts: [],
+    inventoryTransactions: [],
+    inventoryError: null
+  };
+  let currentUser;
+  let currentUserName = "";
   let storageWarning = "";
   let toastTimer;
   let viewedRequestId = "";
   const $ = (id) => document.getElementById(id);
+
+  function requestedView() {
+    const view = window.location.hash.slice(1);
+    return VIEWS.has(view) ? view : "dashboard";
+  }
+
+  function activateView(view, addHistory) {
+    const page = VIEWS.has(view) ? view : "dashboard";
+    if (addHistory && window.location.hash !== `#${page}`) {
+      window.history.pushState(null, "", `#${page}`);
+    }
+    document.querySelectorAll("[data-page]").forEach((section) => {
+      section.hidden = section.dataset.page !== page;
+    });
+    document.querySelectorAll("[data-page-link]").forEach((link) => {
+      const active = link.dataset.pageLink === page;
+      link.classList.toggle("active", active);
+      if (active) link.setAttribute("aria-current", "page");
+      else link.removeAttribute("aria-current");
+    });
+    $("activeViewLabel").textContent = `MAINTENANCE · ${VIEWS.get(page).toUpperCase()}`;
+    document.title = `LUNARA | ${VIEWS.get(page)}`;
+    if (addHistory) window.scrollTo(0, 0);
+  }
 
   function localDate(date) {
     const year = date.getFullYear();
@@ -80,58 +82,39 @@
     return `${year}-${month}-${day}`;
   }
 
-  function dateOffset(days) {
-    const date = new Date();
-    date.setDate(date.getDate() + days);
-    return localDate(date);
-  }
-
-  function dateOffsetTime(days, minutes) {
-    const date = new Date();
-    date.setDate(date.getDate() + days);
-    date.setMinutes(date.getMinutes() + minutes);
-    return date.toISOString();
-  }
-
-  function clone(value) {
-    return JSON.parse(JSON.stringify(value));
-  }
-
   function readData() {
     try {
       const saved = localStorage.getItem(STORAGE_KEY);
-      if (!saved) {
-        data = clone(seed);
-        saveData();
-        return;
+      const parsed = saved ? JSON.parse(saved) : {};
+      if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+        throw new Error("Saved maintenance schedule has an unexpected format.");
       }
-      const parsed = JSON.parse(saved);
-      if (!parsed || !Array.isArray(parsed.requests) || !Array.isArray(parsed.schedule)) {
-        throw new Error("Saved maintenance data has an unexpected format.");
-      }
-      data = {
-        requests: parsed.requests,
-        schedule: parsed.schedule,
-        activities: Array.isArray(parsed.activities) ? parsed.activities : []
-      };
+      data.schedule = Array.isArray(parsed.schedule)
+        ? parsed.schedule.filter((task) => !LEGACY_SAMPLE_SCHEDULE_IDS.has(task.id))
+        : [];
+      storageWarning = "";
     } catch (error) {
-      data = clone(seed);
-      storageWarning = error instanceof SyntaxError
-        ? "Saved maintenance data could not be read. Sample records are shown; new changes may replace the unreadable data."
-        : `Maintenance data could not be loaded: ${error.message}`;
-      console.error("Unable to load maintenance data:", error);
+      data.schedule = [];
+      storageWarning = `Saved maintenance schedule could not be loaded: ${error.message}`;
+      console.error("Unable to load the maintenance schedule:", error);
     }
   }
 
   function saveData() {
     try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
+      const saved = localStorage.getItem(STORAGE_KEY);
+      const stored = saved ? JSON.parse(saved) : {};
+      if (!stored || typeof stored !== "object" || Array.isArray(stored)) {
+        throw new Error("Saved maintenance data has an unexpected format.");
+      }
+      stored.schedule = data.schedule;
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(stored));
       storageWarning = "";
       updateStorageNotice();
       return true;
     } catch (error) {
-      storageWarning = "Changes are visible on this page, but could not be saved in this browser. Check browser storage settings and try again.";
-      console.error("Unable to save maintenance data:", error);
+      storageWarning = `Schedule changes could not be saved in this browser: ${error.message}`;
+      console.error("Unable to save the maintenance schedule:", error);
       updateStorageNotice();
       return false;
     }
@@ -149,6 +132,29 @@
     toast.className = `mt-toast visible${type === "error" ? " error" : ""}`;
     window.clearTimeout(toastTimer);
     toastTimer = window.setTimeout(() => { toast.className = "mt-toast"; }, 4000);
+  }
+
+  function bindNavigation() {
+    document.querySelector(".mt-nav").addEventListener("click", (event) => {
+      const link = event.target.closest("a[data-page-link]");
+      if (!link) return;
+      event.preventDefault();
+      activateView(link.dataset.pageLink, true);
+    });
+    window.addEventListener("popstate", () => activateView(requestedView()));
+    window.addEventListener("hashchange", () => activateView(requestedView()));
+    const logoutButton = $("logoutButton");
+    logoutButton.addEventListener("click", async () => {
+      logoutButton.disabled = true;
+      try {
+        const signedOut = await RoleGuard.signOutWithConfirmation("../auth/index.html");
+        if (!signedOut) logoutButton.disabled = false;
+      } catch (error) {
+        console.error("Unable to sign out:", error);
+        notify(`Unable to log out: ${error.message}`, "error");
+        logoutButton.disabled = false;
+      }
+    });
   }
 
   function node(tag, className, text) {
@@ -182,7 +188,7 @@
 
   function formatDate(value) {
     if (!value) return "—";
-    const parts = value.split("-").map(Number);
+    const parts = String(value).slice(0, 10).split("-").map(Number);
     if (parts.length !== 3 || parts.some(Number.isNaN)) return value;
     return new Intl.DateTimeFormat(undefined, { month: "short", day: "numeric", year: "numeric" })
       .format(new Date(parts[0], parts[1] - 1, parts[2]));
@@ -193,6 +199,84 @@
     return Number.isNaN(date.getTime())
       ? "Recently"
       : new Intl.DateTimeFormat(undefined, { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }).format(date);
+  }
+
+  function parseRequestTitle(value) {
+    const category = CATEGORIES.find((item) => value.startsWith(`${item} · `));
+    return category
+      ? { category, title: value.slice(category.length + 3) }
+      : { category: "General Facility Repairs", title: value };
+  }
+
+  function encodeRequestTitle(category, title) {
+    return `${category} · ${title}`;
+  }
+
+  function parseRequestDescription(value, roomNumber) {
+    const details = /^Location: ([^\r\n]*)\r?\nDue date: ([^\r\n]*)\r?\n\r?\n([\s\S]*)$/.exec(value || "");
+    return {
+      location: details?.[1] || (roomNumber ? `Room ${roomNumber}` : "Common area"),
+      dueDate: details?.[2] || "",
+      description: details?.[3] || value || ""
+    };
+  }
+
+  function encodeRequestDescription(location, dueDate, description) {
+    return `Location: ${location}\nDue date: ${dueDate}\n\n${description}`;
+  }
+
+  function displayStatus(status, assignedTo) {
+    switch (String(status || "").toLowerCase()) {
+      case "in_progress": return "In Progress";
+      case "resolved":
+      case "completed": return "Completed";
+      case "cancelled": return "Cancelled";
+      case "assigned": return "Assigned";
+      default: return assignedTo ? "Assigned" : "Pending";
+    }
+  }
+
+  function databaseStatus(status) {
+    if (status === "In Progress") return "in_progress";
+    if (status === "Completed") return "resolved";
+    if (status === "Cancelled") return "cancelled";
+    return "open";
+  }
+
+  function displayPriority(priority) {
+    const value = String(priority || "").toLowerCase();
+    if (value === "normal" || value === "medium") return "Medium";
+    return PRIORITIES.find((item) => item.toLowerCase() === value) || "Medium";
+  }
+
+  function databasePriority(priority) {
+    return priority === "Medium" ? "normal" : priority.toLowerCase();
+  }
+
+  function mapRequest(record) {
+    const roomNumber = record.rooms?.room_number || "";
+    const details = parseRequestDescription(record.description, roomNumber);
+    const parsedTitle = parseRequestTitle(record.title || "Maintenance request");
+    const status = displayStatus(record.status, record.assigned_to);
+    return {
+      id: record.id,
+      title: parsedTitle.title,
+      description: details.description,
+      location: details.location,
+      room: roomNumber,
+      category: parsedTitle.category,
+      priority: displayPriority(record.priority),
+      dateReported: String(record.created_at || "").slice(0, 10),
+      reportedBy: record.reported_by === currentUser.id ? currentUserName : "Staff",
+      assignedTo: record.assigned_to || "",
+      technician: record.assigned_to
+        ? record.assigned_to === currentUser.id ? currentUserName : "Assigned staff"
+        : "",
+      dueDate: details.dueDate,
+      status,
+      completedAt: record.resolved_at || "",
+      createdAt: record.created_at || ""
+    };
   }
 
   function populateSelect(select, options, placeholder) {
@@ -232,14 +316,343 @@
     data.activities = data.activities.slice(0, 12);
   }
 
+  async function loadData() {
+    const [requestsResult, roomsResult] = await Promise.all([
+      sb.from("maintenance_requests")
+        .select("id,title,priority,status,description,created_at,reported_by,assigned_to,room_id,resolved_at,rooms(room_number)")
+        .order("created_at", { ascending: false }),
+      sb.from("rooms")
+        .select("id,room_number")
+        .order("room_number")
+    ]);
+    const failed = [requestsResult, roomsResult].find((result) => result.error);
+    if (failed) throw failed.error;
+
+    data.rooms = roomsResult.data || [];
+    $("roomOptions").replaceChildren(...data.rooms.map((room) => {
+      const option = document.createElement("option");
+      option.value = room.room_number;
+      return option;
+    }));
+    data.requests = (requestsResult.data || []).map(mapRequest);
+    data.activities = data.requests.slice(0, 12).map((request) => ({
+      id: request.id,
+      action: request.status === "Completed" ? "completed" : request.assignedTo ? "assigned" : "reported",
+      title: request.title,
+      detail: request.location,
+      time: request.completedAt || request.createdAt
+    }));
+    renderAll();
+    await loadInventoryData();
+  }
+
+  function setInventoryState(message, isError = false) {
+    const state = $("inventoryState");
+    state.hidden = !message;
+    state.textContent = message || "";
+    state.classList.toggle("error", isError);
+  }
+
+  async function loadInventoryData() {
+    setInventoryState("Loading spare-parts inventory...");
+    const [partsResult, transactionsResult] = await Promise.all([
+      sb.from("maintenance_spare_parts")
+        .select("id,part_name,category,description,quantity_available,unit_of_measure,minimum_stock_level,supplier,unit_cost,storage_location,date_added,last_updated")
+        .order("part_name"),
+      sb.from("maintenance_inventory_transactions")
+        .select("id,spare_part_id,movement_type,quantity,maintenance_request_id,notes,performed_by,created_at")
+        .order("created_at", { ascending: false })
+        .limit(250)
+    ]);
+
+    const failed = partsResult.error || transactionsResult.error;
+    if (failed) {
+      data.inventoryError = failed;
+      data.spareParts = [];
+      data.inventoryTransactions = [];
+      console.error("Unable to load Maintenance spare-parts inventory:", failed);
+      setInventoryState(`Unable to load spare-parts inventory. Apply the Maintenance inventory migration in Supabase. Details: ${failed.message}`, true);
+    } else {
+      data.inventoryError = null;
+      data.spareParts = partsResult.data || [];
+      data.inventoryTransactions = transactionsResult.data || [];
+      setInventoryState("");
+    }
+
+    populateInventoryControls();
+    renderSpareParts();
+    renderInventoryHistory();
+    renderLowStockParts();
+    return !failed;
+  }
+
   function renderStats() {
     const requests = data.requests;
     $("statTotal").textContent = String(requests.length);
-    $("statPending").textContent = String(requests.filter((request) => request.status === "Pending").length);
+    $("statPending").textContent = String(requests.filter((request) => ["Pending", "Assigned"].includes(request.status)).length);
     $("statInProgress").textContent = String(requests.filter((request) => request.status === "In Progress").length);
     $("statCompleted").textContent = String(requests.filter((request) => request.status === "Completed").length);
     $("statUrgent").textContent = String(requests.filter((request) =>
       request.priority === "Urgent" && request.status !== "Completed" && request.status !== "Cancelled").length);
+  }
+
+  function isOpenRequest(request) {
+    return request.status !== "Completed" && request.status !== "Cancelled";
+  }
+
+  function appendDashboardItem(list, title, detail, time) {
+    const item = document.createElement("li");
+    const copy = node("div", "mt-dashboard-list-copy");
+    copy.append(node("strong", "", title), node("small", "", detail));
+    item.append(copy, node("span", "mt-dashboard-time", time));
+    list.appendChild(item);
+  }
+
+  function renderDashboardDetails() {
+    const today = localDate(new Date());
+    const upcoming = data.schedule.filter((task) => String(task.date || "") >= today)
+      .sort((a, b) => String(a.date).localeCompare(String(b.date)));
+    $("upcomingPreviewCount").textContent = `${upcoming.length} scheduled`;
+    const upcomingList = $("upcomingPreview");
+    upcomingList.replaceChildren();
+    if (!upcoming.length) {
+      upcomingList.appendChild(node("li", "mt-empty-note", "No preventive maintenance is scheduled."));
+    } else {
+      upcoming.slice(0, 5).forEach((task) => appendDashboardItem(
+        upcomingList,
+        task.title,
+        `${task.type} · ${task.location}`,
+        formatDate(task.date)
+      ));
+    }
+
+    const active = data.requests.filter(isOpenRequest);
+    const staffIds = new Set(active.map((request) => request.assignedTo).filter(Boolean));
+    $("staffOnDutyCount").textContent = String(staffIds.size);
+    const equipmentRequests = active.filter((request) => EQUIPMENT_CATEGORIES.has(request.category));
+    $("equipmentAttentionCount").textContent = `${equipmentRequests.length} open`;
+    const equipmentList = $("equipmentAttentionList");
+    equipmentList.replaceChildren();
+    if (!equipmentRequests.length) {
+      equipmentList.appendChild(node("li", "mt-empty-note", "No open equipment or facility requests."));
+    } else {
+      equipmentRequests.slice(0, 5).forEach((request) => appendDashboardItem(
+        equipmentList,
+        request.title,
+        `${request.location} · ${request.priority}`,
+        request.status
+      ));
+    }
+  }
+
+  function populateInventoryControls() {
+    const categoryFilter = $("partCategoryFilter");
+    const selectedCategory = categoryFilter.value;
+    const categories = [...new Set(data.spareParts.map((part) => part.category).filter(Boolean))].sort();
+    populateSelect(categoryFilter, categories, "All categories");
+    categoryFilter.value = categories.includes(selectedCategory) ? selectedCategory : "";
+
+    const movementPart = $("movementPart");
+    const selectedPart = movementPart.value;
+    movementPart.replaceChildren();
+    const partPlaceholder = node("option", "", data.spareParts.length ? "Choose a spare part" : "No spare parts available");
+    partPlaceholder.value = "";
+    movementPart.appendChild(partPlaceholder);
+    data.spareParts.forEach((part) => {
+      const option = node("option", "", `${part.part_name} · ${part.quantity_available} ${part.unit_of_measure}`);
+      option.value = part.id;
+      movementPart.appendChild(option);
+    });
+    movementPart.value = data.spareParts.some((part) => String(part.id) === selectedPart) ? selectedPart : "";
+
+    const movementRequest = $("movementRequest");
+    const selectedRequest = movementRequest.value;
+    movementRequest.replaceChildren();
+    const requestPlaceholder = node("option", "", "Choose an open request");
+    requestPlaceholder.value = "";
+    movementRequest.appendChild(requestPlaceholder);
+    data.requests.filter(isOpenRequest).forEach((request) => {
+      const option = node("option", "", `${request.id} · ${request.title} · ${request.location}`);
+      option.value = request.id;
+      movementRequest.appendChild(option);
+    });
+    movementRequest.value = data.requests.some((request) => String(request.id) === selectedRequest && isOpenRequest(request))
+      ? selectedRequest
+      : "";
+    updateMovementRequestVisibility();
+  }
+
+  function updateMovementRequestVisibility() {
+    const needsRequest = $("movementType").value === "out";
+    $("movementRequestField").hidden = !needsRequest;
+    $("movementRequest").required = needsRequest;
+  }
+
+  function renderLowStockParts() {
+    const list = $("lowStockPartsList");
+    const state = $("inventoryDashboardState");
+    list.replaceChildren();
+    state.hidden = !data.inventoryError;
+    state.textContent = data.inventoryError
+      ? "Spare-parts data is unavailable. Open Spare Parts & Inventory for database details."
+      : "";
+    if (data.inventoryError) return;
+
+    const lowStock = data.spareParts.filter((part) =>
+      Number(part.quantity_available) <= Number(part.minimum_stock_level));
+    if (!lowStock.length) {
+      list.appendChild(node("li", "mt-empty-note", "No spare parts are currently at or below minimum stock."));
+      return;
+    }
+    lowStock.slice(0, 6).forEach((part) => appendDashboardItem(
+      list,
+      part.part_name,
+      `${part.quantity_available} ${part.unit_of_measure} available · minimum ${part.minimum_stock_level}`,
+      "LOW STOCK"
+    ));
+  }
+
+  function getSparePartMatches() {
+    const term = $("partSearch").value.trim().toLowerCase();
+    const category = $("partCategoryFilter").value;
+    const stockFilter = $("partStockFilter").value;
+    return data.spareParts.filter((part) => {
+      const searchable = [
+        part.id, part.part_name, part.category, part.description,
+        part.supplier, part.storage_location, part.unit_of_measure
+      ].join(" ").toLowerCase();
+      const low = Number(part.quantity_available) <= Number(part.minimum_stock_level);
+      return (!term || searchable.includes(term)) &&
+        (!category || part.category === category) &&
+        (!stockFilter || (stockFilter === "low" ? low : !low));
+    }).sort((a, b) => String(a.part_name).localeCompare(String(b.part_name)));
+  }
+
+  function formatCost(value) {
+    return new Intl.NumberFormat(undefined, {
+      style: "currency",
+      currency: typeof CURRENCY_CODE !== "undefined" ? CURRENCY_CODE : "PHP"
+    }).format(Number(value || 0));
+  }
+
+  function renderSpareParts() {
+    const body = $("sparePartsBody");
+    body.replaceChildren();
+    const parts = getSparePartMatches();
+    if (!parts.length) {
+      emptyRow(body, 12, data.spareParts.length
+        ? "No spare parts match these filters."
+        : "No spare parts have been recorded.");
+      return;
+    }
+    parts.forEach((part) => {
+      const row = document.createElement("tr");
+      appendCell(row, part.id);
+      const nameCell = document.createElement("td");
+      nameCell.className = "request-cell";
+      nameCell.appendChild(node("strong", "", part.part_name));
+      nameCell.appendChild(node("small", "", part.description || "No description"));
+      row.appendChild(nameCell);
+      appendCell(row, part.category);
+      appendCell(row, `${part.quantity_available}`);
+      appendCell(row, `${part.minimum_stock_level}`);
+      const statusCell = document.createElement("td");
+      statusCell.appendChild(badge(
+        Number(part.quantity_available) <= Number(part.minimum_stock_level) ? "Low stock" : "In stock",
+        "status"
+      ));
+      row.appendChild(statusCell);
+      appendCell(row, part.supplier);
+      appendCell(row, formatCost(part.unit_cost));
+      appendCell(row, part.storage_location);
+      appendCell(row, formatDate(part.date_added));
+      appendCell(row, formatDate(part.last_updated));
+      const actionCell = document.createElement("td");
+      const actions = node("div", "mt-row-actions");
+      [["edit-part", "Edit"], ["delete-part", "Delete"]].forEach(([action, label]) => {
+        const button = node("button", `mt-icon-button${action === "delete-part" ? " delete" : ""}`, label);
+        button.type = "button";
+        button.dataset.action = action;
+        button.dataset.partId = part.id;
+        actions.appendChild(button);
+      });
+      actionCell.appendChild(actions);
+      row.appendChild(actionCell);
+      body.appendChild(row);
+    });
+  }
+
+  function renderInventoryHistory() {
+    const body = $("inventoryHistoryBody");
+    body.replaceChildren();
+    if (!data.inventoryTransactions.length) {
+      emptyRow(body, 7, "No spare-parts inventory transactions have been recorded.");
+      return;
+    }
+    data.inventoryTransactions.forEach((transaction) => {
+      const part = data.spareParts.find((item) => String(item.id) === String(transaction.spare_part_id));
+      const request = data.requests.find((item) => String(item.id) === String(transaction.maintenance_request_id));
+      const row = document.createElement("tr");
+      appendCell(row, formatDateTime(transaction.created_at));
+      appendCell(row, part?.part_name || "Deleted part");
+      appendCell(row, transaction.movement_type === "in" ? "Stock in" : "Stock out for repair");
+      appendCell(row, `${transaction.quantity}${part?.unit_of_measure ? ` ${part.unit_of_measure}` : ""}`);
+      appendCell(row, request ? `${request.id} · ${request.title}` : transaction.maintenance_request_id || "—");
+      appendCell(row, transaction.performed_by === currentUser.id ? currentUserName : "Maintenance staff");
+      appendCell(row, transaction.notes);
+      body.appendChild(row);
+    });
+  }
+
+  function renderMaintenanceStaff() {
+    const body = $("maintenanceStaffBody");
+    body.replaceChildren();
+    const assignments = new Map();
+    data.requests.filter(isOpenRequest).filter((request) => request.assignedTo).forEach((request) => {
+      if (!assignments.has(request.assignedTo)) assignments.set(request.assignedTo, []);
+      assignments.get(request.assignedTo).push(request);
+    });
+    const staff = Array.from(assignments.entries()).sort(([a], [b]) => a.localeCompare(b));
+    $("maintenanceStaffCount").textContent = `${staff.length} assigned staff`;
+    if (!staff.length) {
+      emptyRow(body, 4, "No staff are assigned to open maintenance work.");
+      return;
+    }
+    const priorityRank = { Urgent: 0, High: 1, Medium: 2, Low: 3 };
+    staff.forEach(([userId, requests]) => {
+      const row = document.createElement("tr");
+      appendCell(row, userId === currentUser.id ? currentUserName : "Assigned staff (profile name unavailable)");
+      appendCell(row, String(requests.length));
+      const highestPriority = requests.slice().sort((a, b) => priorityRank[a.priority] - priorityRank[b.priority])[0].priority;
+      appendCell(row, highestPriority);
+      const dueDates = requests.map((request) => request.dueDate).filter(Boolean).sort();
+      appendCell(row, formatDate(dueDates[0]));
+      body.appendChild(row);
+    });
+  }
+
+  function renderEquipmentRequests() {
+    const body = $("equipmentRequestsBody");
+    body.replaceChildren();
+    const requests = data.requests.filter(isOpenRequest)
+      .filter((request) => EQUIPMENT_CATEGORIES.has(request.category));
+    if (!requests.length) {
+      emptyRow(body, 5, "No open equipment or facility requests.");
+      return;
+    }
+    requests.forEach((request) => {
+      const row = document.createElement("tr");
+      appendCell(row, request.title);
+      appendCell(row, request.location);
+      appendCell(row, request.category);
+      const priorityCell = document.createElement("td");
+      priorityCell.appendChild(badge(request.priority, "priority"));
+      row.appendChild(priorityCell);
+      const statusCell = document.createElement("td");
+      statusCell.appendChild(badge(request.status, "status"));
+      row.appendChild(statusCell);
+      body.appendChild(row);
+    });
   }
 
   function getRequestMatches() {
@@ -301,7 +714,7 @@
     const body = $("workOrdersBody");
     body.replaceChildren();
     const orders = data.requests.filter((request) =>
-      request.status !== "Cancelled" &&
+      isOpenRequest(request) &&
       (Boolean(request.technician) || request.status === "Assigned" || request.status === "In Progress"));
     $("workOrderCount").textContent = `${orders.length} ${orders.length === 1 ? "active or assigned order" : "active or assigned orders"}`;
     if (!orders.length) {
@@ -442,9 +855,15 @@
 
   function renderAll() {
     renderStats();
+    renderDashboardDetails();
+    renderLowStockParts();
     renderRequests();
     renderWorkOrders();
+    renderMaintenanceStaff();
+    renderEquipmentRequests();
     renderSchedule();
+    renderSpareParts();
+    renderInventoryHistory();
     renderHistory();
     renderReport();
     renderActivities();
@@ -464,8 +883,21 @@
     $("requestDescription").value = request ? request.description : "";
     $("requestPriority").value = request ? request.priority : "Medium";
     $("requestDate").value = request ? request.dateReported : today;
-    $("requestReporter").value = request ? request.reportedBy : "";
-    $("requestTechnician").value = request ? request.technician || "" : "";
+    $("requestReporter").value = currentUserName;
+    const technician = $("requestTechnician");
+    technician.replaceChildren();
+    const unassigned = node("option", "", "Unassigned");
+    unassigned.value = "";
+    technician.appendChild(unassigned);
+    if (request?.assignedTo && request.assignedTo !== currentUser.id) {
+      const currentAssignee = node("option", "", request.technician || "Assigned staff");
+      currentAssignee.value = request.assignedTo;
+      technician.appendChild(currentAssignee);
+    }
+    const assignToSelf = node("option", "", `Assign to me (${currentUserName})`);
+    assignToSelf.value = currentUser.id;
+    technician.appendChild(assignToSelf);
+    technician.value = request ? request.assignedTo : "";
     $("requestDueDate").value = request ? request.dueDate || "" : "";
     $("requestStatus").value = request ? request.status : "Pending";
     $("requestDialog").showModal();
@@ -504,77 +936,113 @@
     if (dialog.open) dialog.close();
   }
 
-  function handleRequestSubmit(event) {
+  async function handleRequestSubmit(event) {
     event.preventDefault();
-    const formData = new FormData(event.currentTarget);
-    const id = String(formData.get("id") || "");
-    const technician = String(formData.get("technician") || "").trim();
-    let status = String(formData.get("status"));
-    if (technician && status === "Pending") status = "Assigned";
-    if (status === "Assigned" && !technician) {
-      notify("Enter an assigned technician before setting the request to Assigned.", "error");
-      $("requestTechnician").focus();
-      return;
-    }
-    const existing = id ? data.requests.find((item) => item.id === id) : null;
-    const request = {
-      id: existing ? existing.id : `MR-${Date.now().toString().slice(-8)}`,
-      title: String(formData.get("title")).trim(),
-      description: String(formData.get("description")).trim(),
-      location: String(formData.get("location")).trim(),
-      room: String(formData.get("room") || "").trim(),
-      category: String(formData.get("category")),
-      priority: String(formData.get("priority")),
-      dateReported: String(formData.get("dateReported")),
-      reportedBy: String(formData.get("reportedBy")).trim(),
-      technician,
-      dueDate: String(formData.get("dueDate") || ""),
-      status,
-      completedAt: status === "Completed" ? (existing && existing.completedAt) || today : ""
-    };
+    try {
+      const formData = new FormData(event.currentTarget);
+      const id = String(formData.get("id") || "");
+      const assignedTo = String(formData.get("technician") || "");
+      const status = String(formData.get("status") || "Pending");
+      if (status === "Assigned" && !assignedTo) {
+        notify("Assign the request to a staff member before setting it to Assigned.", "error");
+        $("requestTechnician").focus();
+        return;
+      }
+      const existing = id ? data.requests.find((item) => String(item.id) === id) : null;
+      const roomNumber = String(formData.get("room") || "").trim();
+      const room = data.rooms.find((item) => String(item.room_number) === roomNumber);
+      if (roomNumber && !room) {
+        notify("Choose a room from the list or clear the room number.", "error");
+        $("requestRoom").focus();
+        return;
+      }
 
-    if (existing) {
-      const assignedChanged = request.technician && request.technician !== existing.technician;
-      const completedNow = request.status === "Completed" && existing.status !== "Completed";
-      data.requests = data.requests.map((item) => item.id === id ? request : item);
-      addActivity(completedNow ? "completed" : assignedChanged ? "assigned" : "edited", request.title,
-        completedNow ? request.location : assignedChanged ? `Assigned to ${request.technician}` : request.location);
-    } else {
-      data.requests.unshift(request);
-      addActivity(technician ? "assigned" : "reported", request.title, technician ? `Assigned to ${technician}` : request.location);
+      const location = String(formData.get("location") || "").trim();
+      const description = String(formData.get("description") || "").trim();
+      const category = String(formData.get("category") || "");
+      const dueDate = String(formData.get("dueDate") || "");
+      const requestPayload = {
+        title: encodeRequestTitle(category, String(formData.get("title") || "").trim()),
+        description: encodeRequestDescription(location, dueDate, description),
+        room_id: room ? room.id : null,
+        priority: databasePriority(String(formData.get("priority") || "Medium")),
+        status: databaseStatus(status),
+        assigned_to: assignedTo || null,
+        resolved_at: status === "Completed"
+          ? (existing && existing.completedAt) || new Date().toISOString()
+          : null
+      };
+
+      const result = existing
+        ? await sb.from("maintenance_requests").update(requestPayload).eq("id", existing.id).select("id").maybeSingle()
+        : await sb.from("maintenance_requests").insert({ ...requestPayload, reported_by: currentUser.id }).select("id").single();
+      if (result.error) {
+        notify(`Unable to save the maintenance request: ${result.error.message}`, "error");
+        return;
+      }
+      if (!result.data) {
+        notify("No maintenance request was saved. Check your access and try again.", "error");
+        return;
+      }
+      await loadData();
+      closeDialog($("requestDialog"));
+      notify(existing ? "Maintenance request updated." : "Maintenance request added.");
+    } catch (error) {
+      console.error("Unable to save the maintenance request:", error);
+      notify(`Unable to save the maintenance request: ${error.message}`, "error");
     }
-    const saved = saveData();
-    renderAll();
-    closeDialog($("requestDialog"));
-    notify(saved ? (existing ? "Maintenance request updated." : "Maintenance request added.") : "Request updated, but this browser could not save it.", saved ? "" : "error");
   }
 
-  function removeRequest(id) {
-    const request = data.requests.find((item) => item.id === id);
+  async function removeRequest(id) {
+    const request = data.requests.find((item) => String(item.id) === String(id));
     if (!request) return;
     if (!window.confirm(`Delete "${request.title}"? This will also remove its work order and history record.`)) return;
-    data.requests = data.requests.filter((item) => item.id !== id);
-    addActivity("deleted", request.title, request.location);
-    const saved = saveData();
-    renderAll();
-    notify(saved ? "Maintenance request deleted." : "Request deleted, but this browser could not save the change.", saved ? "" : "error");
+    try {
+      const { data: deleted, error } = await sb.from("maintenance_requests")
+        .delete()
+        .eq("id", request.id)
+        .select("id")
+        .maybeSingle();
+      if (error) throw error;
+      if (!deleted) {
+        notify("The maintenance request was not deleted. Check your access and try again.", "error");
+        return;
+      }
+      await loadData();
+      notify("Maintenance request deleted.");
+    } catch (error) {
+      console.error("Unable to delete the maintenance request:", error);
+      notify(`Unable to delete the maintenance request: ${error.message}`, "error");
+    }
   }
 
-  function updateStatus(id, status) {
-    const request = data.requests.find((item) => item.id === id);
+  async function updateStatus(id, status) {
+    const request = data.requests.find((item) => String(item.id) === String(id));
     if (!request || !STATUSES.includes(status) || request.status === status) return;
-    if (status === "Assigned" && !request.technician) {
+    if (status === "Assigned" && !request.assignedTo) {
       notify("Assign a technician using Edit before marking this request as assigned.", "error");
       renderAll();
       return;
     }
-    const wasCompleted = request.status === "Completed";
-    request.status = status;
-    request.completedAt = status === "Completed" ? today : "";
-    addActivity(status === "Completed" ? "completed" : "status", request.title, `${wasCompleted ? "Reopened as" : "Changed to"} ${status}`);
-    const saved = saveData();
-    renderAll();
-    notify(saved ? `Status updated to ${status}.` : "Status changed, but this browser could not save it.", saved ? "" : "error");
+    try {
+      const { data: updated, error } = await sb.from("maintenance_requests").update({
+        status: databaseStatus(status),
+        assigned_to: status === "Pending" ? null : request.assignedTo || null,
+        resolved_at: status === "Completed" ? request.completedAt || new Date().toISOString() : null
+      }).eq("id", request.id).select("id").maybeSingle();
+      if (error) throw error;
+      if (!updated) {
+        notify("The repair status was not updated. Check your access and try again.", "error");
+        renderAll();
+        return;
+      }
+      await loadData();
+      notify(`Status updated to ${status}.`);
+    } catch (error) {
+      console.error("Unable to update the repair status:", error);
+      notify(`Unable to update the repair status: ${error.message}`, "error");
+      renderAll();
+    }
   }
 
   function openScheduleForm(show) {
@@ -617,8 +1085,180 @@
     notify(saved ? "Scheduled maintenance removed." : "Schedule changed, but this browser could not save it.", saved ? "" : "error");
   }
 
+  function resetSparePartForm() {
+    const form = $("sparePartForm");
+    form.reset();
+    form.elements.namedItem("id").value = "";
+    form.elements.namedItem("partOpeningQuantity").disabled = false;
+    $("sparePartFormTitle").textContent = "Add a spare part";
+    $("savePartButton").textContent = "＋ Add part";
+    $("cancelPartEdit").hidden = true;
+  }
+
+  function editSparePart(partId) {
+    const part = data.spareParts.find((item) => String(item.id) === String(partId));
+    if (!part) return;
+    const form = $("sparePartForm");
+    form.elements.namedItem("id").value = part.id;
+    form.elements.namedItem("part_name").value = part.part_name;
+    const category = form.elements.namedItem("category");
+    if (![...category.options].some((option) => option.value === part.category)) {
+      const option = node("option", "", part.category);
+      option.value = part.category;
+      category.appendChild(option);
+    }
+    category.value = part.category;
+    form.elements.namedItem("description").value = part.description || "";
+    form.elements.namedItem("unit_of_measure").value = part.unit_of_measure;
+    form.elements.namedItem("opening_quantity").value = 0;
+    form.elements.namedItem("opening_quantity").disabled = true;
+    form.elements.namedItem("minimum_stock_level").value = part.minimum_stock_level;
+    form.elements.namedItem("supplier").value = part.supplier || "";
+    form.elements.namedItem("unit_cost").value = part.unit_cost;
+    form.elements.namedItem("storage_location").value = part.storage_location || "";
+    $("sparePartFormTitle").textContent = "Edit spare part";
+    $("savePartButton").textContent = "Save changes";
+    $("cancelPartEdit").hidden = false;
+    form.scrollIntoView({ behavior: "smooth", block: "start" });
+  }
+
+  async function handleSparePartSubmit(event) {
+    event.preventDefault();
+    const form = event.currentTarget;
+    const values = new FormData(form);
+    const id = String(values.get("id") || "");
+    const partName = String(values.get("part_name") || "").trim();
+    const category = String(values.get("category") || "").trim();
+    const unit = String(values.get("unit_of_measure") || "").trim();
+    const minimum = Number(values.get("minimum_stock_level"));
+    const cost = Number(values.get("unit_cost"));
+    const openingQuantity = Number(values.get("opening_quantity"));
+    if (!partName || !category || !unit || !Number.isInteger(minimum) || minimum < 0 ||
+        !Number.isFinite(cost) || cost < 0 ||
+        (!id && (!Number.isInteger(openingQuantity) || openingQuantity < 0))) {
+      notify("Enter valid part details, a non-negative stock level, and a valid cost.", "error");
+      return;
+    }
+
+    const button = $("savePartButton");
+    button.disabled = true;
+    try {
+      if (id) {
+        const { data: updated, error } = await sb.from("maintenance_spare_parts")
+          .update({
+            part_name: partName,
+            category,
+            description: String(values.get("description") || "").trim() || null,
+            unit_of_measure: unit,
+            minimum_stock_level: minimum,
+            supplier: String(values.get("supplier") || "").trim() || null,
+            unit_cost: cost,
+            storage_location: String(values.get("storage_location") || "").trim() || null,
+            last_updated: new Date().toISOString()
+          })
+          .eq("id", id)
+          .select("id")
+          .maybeSingle();
+        if (error) throw error;
+        if (!updated) throw new Error("No spare part was updated. Check your access and try again.");
+      } else {
+        const { error } = await sb.rpc("create_maintenance_spare_part", {
+          p_part_name: partName,
+          p_category: category,
+          p_description: String(values.get("description") || "").trim() || null,
+          p_unit_of_measure: unit,
+          p_minimum_stock_level: minimum,
+          p_supplier: String(values.get("supplier") || "").trim() || null,
+          p_unit_cost: cost,
+          p_storage_location: String(values.get("storage_location") || "").trim() || null,
+          p_opening_quantity: openingQuantity
+        });
+        if (error) throw error;
+      }
+      const refreshed = await loadInventoryData();
+      resetSparePartForm();
+      notify(refreshed
+        ? (id ? "Spare part updated." : "Spare part added.")
+        : "Spare part saved, but inventory could not be refreshed. See the inventory error above.",
+      refreshed ? "" : "error");
+    } catch (error) {
+      console.error("Unable to save the spare part:", error);
+      notify(`Unable to save the spare part: ${error.message}`, "error");
+    } finally {
+      button.disabled = false;
+    }
+  }
+
+  async function deleteSparePart(partId) {
+    const part = data.spareParts.find((item) => String(item.id) === String(partId));
+    if (!part || !window.confirm(`Delete "${part.part_name}"? Parts with transaction history cannot be deleted.`)) return;
+    try {
+      const { data: deleted, error } = await sb.from("maintenance_spare_parts")
+        .delete()
+        .eq("id", partId)
+        .select("id")
+        .maybeSingle();
+      if (error) throw error;
+      if (!deleted) throw new Error("The spare part was not deleted. Check your access and try again.");
+      const refreshed = await loadInventoryData();
+      notify(refreshed ? "Spare part deleted." : "Spare part deleted, but inventory could not be refreshed.", refreshed ? "" : "error");
+    } catch (error) {
+      console.error("Unable to delete the spare part:", error);
+      notify(`Unable to delete the spare part: ${error.message}`, "error");
+    }
+  }
+
+  async function handleStockMovementSubmit(event) {
+    event.preventDefault();
+    const form = event.currentTarget;
+    const values = new FormData(form);
+    const partId = String(values.get("part_id") || "");
+    const movementType = String(values.get("movement_type") || "");
+    const quantity = Number(values.get("quantity"));
+    const requestId = String(values.get("maintenance_request_id") || "");
+    if (!partId || !["in", "out"].includes(movementType) || !Number.isInteger(quantity) || quantity <= 0) {
+      notify("Choose a part and movement type, then enter a whole quantity greater than zero.", "error");
+      return;
+    }
+    if (movementType === "out" && !requestId) {
+      notify("Select an open maintenance request before using spare parts.", "error");
+      $("movementRequest").focus();
+      return;
+    }
+
+    const button = $("recordMovementButton");
+    button.disabled = true;
+    try {
+      const { error } = await sb.rpc("record_maintenance_inventory_transaction", {
+        p_spare_part_id: partId,
+        p_movement_type: movementType,
+        p_quantity: quantity,
+        p_maintenance_request_id: requestId || null,
+        p_notes: String(values.get("notes") || "").trim() || null
+      });
+      if (error) throw error;
+      const refreshed = await loadInventoryData();
+      form.reset();
+      updateMovementRequestVisibility();
+      const part = data.spareParts.find((item) => String(item.id) === partId);
+      if (!refreshed) {
+        notify("Stock movement saved, but inventory could not be refreshed. See the inventory error above.", "error");
+      } else if (part && Number(part.quantity_available) <= Number(part.minimum_stock_level)) {
+        notify(`Low-stock alert: ${part.part_name} has ${part.quantity_available} ${part.unit_of_measure} remaining.`, "error");
+      } else {
+        notify("Inventory transaction recorded.");
+      }
+    } catch (error) {
+      console.error("Unable to record the Maintenance inventory transaction:", error);
+      notify(`Unable to record the stock movement: ${error.message}`, "error");
+    } finally {
+      button.disabled = false;
+    }
+  }
+
   function bindEvents() {
     $("newRequestButton").addEventListener("click", () => openRequestDialog(null));
+    $("newRequestFromListButton").addEventListener("click", () => openRequestDialog(null));
     $("requestForm").addEventListener("submit", handleRequestSubmit);
     ["closeRequestDialog", "cancelRequestDialog"].forEach((id) =>
       $(id).addEventListener("click", () => closeDialog($("requestDialog"))));
@@ -671,6 +1311,18 @@
     $("newScheduleButton").addEventListener("click", () => openScheduleForm(true));
     $("cancelScheduleButton").addEventListener("click", () => openScheduleForm(false));
     $("scheduleForm").addEventListener("submit", handleScheduleSubmit);
+    $("sparePartForm").addEventListener("submit", handleSparePartSubmit);
+    $("cancelPartEdit").addEventListener("click", resetSparePartForm);
+    $("sparePartsBody").addEventListener("click", (event) => {
+      const button = event.target.closest("button[data-action]");
+      if (!button) return;
+      if (button.dataset.action === "edit-part") editSparePart(button.dataset.partId);
+      if (button.dataset.action === "delete-part") void deleteSparePart(button.dataset.partId);
+    });
+    $("stockMovementForm").addEventListener("submit", handleStockMovementSubmit);
+    $("movementType").addEventListener("change", updateMovementRequestVisibility);
+    ["partSearch", "partCategoryFilter", "partStockFilter"].forEach((id) =>
+      $(id).addEventListener(id === "partSearch" ? "input" : "change", renderSpareParts));
     window.addEventListener("storage", (event) => {
       if (event.key !== STORAGE_KEY) return;
       readData();
@@ -680,13 +1332,48 @@
   }
 
   function initialize() {
-    $("todayLabel").textContent = new Intl.DateTimeFormat(undefined, {
-      weekday: "long", month: "long", day: "numeric", year: "numeric"
-    }).format(new Date());
-    initializeSelects();
-    readData();
-    bindEvents();
-    renderAll();
+    return initializeWorkspace();
+  }
+
+  async function initializeWorkspace() {
+    activateView(requestedView(), false);
+    try {
+      if (!(await RoleGuard.require("staff", ["maintenance", "manager", "admin"]))) return;
+      const [{ data: sessionData, error: sessionError }, role] = await Promise.all([
+        sb.auth.getSession(),
+        RoleGuard.getRole()
+      ]);
+      if (sessionError) throw sessionError;
+      currentUser = sessionData.session?.user;
+      if (!currentUser || !["maintenance", "manager", "admin"].includes(role)) {
+        window.location.replace("../auth/index.html");
+        return;
+      }
+
+      const { data: profile, error: profileError } = await sb
+        .from("profiles")
+        .select("full_name,email")
+        .eq("id", currentUser.id)
+        .maybeSingle();
+      if (profileError) throw profileError;
+      currentUserName = profile?.full_name || profile?.email || currentUser.email || "Maintenance Team";
+      document.querySelector(".mt-greeting strong").textContent = currentUserName;
+      bindNavigation();
+
+      $("todayLabel").textContent = new Intl.DateTimeFormat(undefined, {
+        weekday: "long", month: "long", day: "numeric", year: "numeric"
+      }).format(new Date());
+      initializeSelects();
+      readData();
+      bindEvents();
+      renderAll();
+      await loadData();
+    } catch (error) {
+      console.error("Unable to initialize the maintenance workspace:", error);
+      notify(`Unable to load maintenance workspace: ${error.message}`, "error");
+      storageWarning = `Maintenance data could not be loaded: ${error.message}`;
+      updateStorageNotice();
+    }
   }
 
   initialize();

@@ -354,7 +354,7 @@ CREATE POLICY housekeeping_workflow_rooms_select
   ON public.rooms
   FOR SELECT
   TO authenticated
-  USING (public.current_role() IN ('housekeeping', 'manager', 'admin'));
+  USING (public.current_role() IN ('housekeeping', 'maintenance', 'manager', 'admin'));
 
 DROP POLICY IF EXISTS housekeeping_workflow_room_types_select ON public.room_types;
 CREATE POLICY housekeeping_workflow_room_types_select
@@ -363,12 +363,14 @@ CREATE POLICY housekeeping_workflow_room_types_select
   TO authenticated
   USING (public.current_role() IN ('housekeeping', 'manager', 'admin'));
 
+ALTER TABLE public.maintenance_requests ENABLE ROW LEVEL SECURITY;
+
 DROP POLICY IF EXISTS housekeeping_workflow_reports_select ON public.maintenance_requests;
 CREATE POLICY housekeeping_workflow_reports_select
   ON public.maintenance_requests
   FOR SELECT
   TO authenticated
-  USING (public.current_role() IN ('housekeeping', 'manager', 'admin'));
+  USING (public.current_role() IN ('housekeeping', 'receptionist', 'maintenance', 'manager', 'admin'));
 
 DROP POLICY IF EXISTS housekeeping_workflow_reports_insert ON public.maintenance_requests;
 CREATE POLICY housekeeping_workflow_reports_insert
@@ -376,8 +378,61 @@ CREATE POLICY housekeeping_workflow_reports_insert
   FOR INSERT
   TO authenticated
   WITH CHECK (
-    public.current_role() IN ('housekeeping', 'manager', 'admin')
+    public.current_role() IN ('housekeeping', 'receptionist', 'maintenance', 'manager', 'admin')
     AND reported_by = auth.uid()
   );
 
+DROP POLICY IF EXISTS maintenance_workflow_select_role_guard ON public.maintenance_requests;
+CREATE POLICY maintenance_workflow_select_role_guard
+  ON public.maintenance_requests
+  AS RESTRICTIVE
+  FOR SELECT
+  TO authenticated
+  USING (public.current_role() IN ('housekeeping', 'receptionist', 'maintenance', 'manager', 'admin'));
+
+DROP POLICY IF EXISTS maintenance_workflow_insert_role_guard ON public.maintenance_requests;
+CREATE POLICY maintenance_workflow_insert_role_guard
+  ON public.maintenance_requests
+  AS RESTRICTIVE
+  FOR INSERT
+  TO authenticated
+  WITH CHECK (
+    public.current_role() IN ('housekeeping', 'receptionist', 'maintenance', 'manager', 'admin')
+    AND reported_by = auth.uid()
+  );
+
+DROP POLICY IF EXISTS maintenance_workflow_update ON public.maintenance_requests;
+CREATE POLICY maintenance_workflow_update
+  ON public.maintenance_requests
+  FOR UPDATE
+  TO authenticated
+  USING (public.current_role() IN ('maintenance', 'manager', 'admin'))
+  WITH CHECK (public.current_role() IN ('maintenance', 'manager', 'admin'));
+
+DROP POLICY IF EXISTS maintenance_workflow_update_role_guard ON public.maintenance_requests;
+CREATE POLICY maintenance_workflow_update_role_guard
+  ON public.maintenance_requests
+  AS RESTRICTIVE
+  FOR UPDATE
+  TO authenticated
+  USING (public.current_role() IN ('maintenance', 'manager', 'admin'))
+  WITH CHECK (public.current_role() IN ('maintenance', 'manager', 'admin'));
+
+DROP POLICY IF EXISTS maintenance_workflow_delete ON public.maintenance_requests;
+CREATE POLICY maintenance_workflow_delete
+  ON public.maintenance_requests
+  FOR DELETE
+  TO authenticated
+  USING (public.current_role() IN ('maintenance', 'manager', 'admin'));
+
+DROP POLICY IF EXISTS maintenance_workflow_delete_role_guard ON public.maintenance_requests;
+CREATE POLICY maintenance_workflow_delete_role_guard
+  ON public.maintenance_requests
+  AS RESTRICTIVE
+  FOR DELETE
+  TO authenticated
+  USING (public.current_role() IN ('maintenance', 'manager', 'admin'));
+
 GRANT SELECT, INSERT, UPDATE ON public.housekeeping_tasks TO authenticated;
+GRANT SELECT, INSERT, UPDATE, DELETE ON public.maintenance_requests TO authenticated;
+

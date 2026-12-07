@@ -81,6 +81,10 @@ async function renderModule(name) {
       return;
     }
     if (name === "Dashboard") return await renderOverview();
+    if (name === "Maintenance Requests") {
+      window.location.href = "../maintenance/maintenance.html";
+      return;
+    }
 
     if (activeRole === "reservation_officer" && window.ReservationDesk && ReservationDesk.handles(name)) {
       const { content } = setContentTitle(name, "");
@@ -97,7 +101,6 @@ async function renderModule(name) {
     if (name === "Cancellation") return await renderReservations(content, "cancel");
     if (name === "Online Reservation") return await renderAvailability(content, activeRole !== "guest");
     if (name === "Facilities & Amenities") return await renderFacilities(content);
-    if (name === "Maintenance Requests") return await renderMaintenance(content);
     if (name === "Billing") return await renderBilling(content);
     if (name === "Payment") return await renderBilling(content, true);
     if (name === "Customer Feedback") return await renderFeedback(content);
@@ -153,11 +156,19 @@ async function initDashboard() {
     return;
   }
   activeRole = profile.roles.name;
+  const initialModule = new URLSearchParams(window.location.search).get("module");
+  if (["housekeeping", "maintenance"].includes(activeRole) && initialModule !== "Reports") {
+    window.location.replace(activeRole === "housekeeping"
+      ? "../housekeeping/housekeeping.html"
+      : "../maintenance/maintenance.html");
+    return;
+  }
   await applyRoleModuleOverrides(activeRole);
   document.getElementById("userName").textContent = profile.full_name || profile.email;
   document.getElementById("roleBadge").textContent = ROLE_TITLES[activeRole] || humanize(activeRole);
   addNavigation(activeRole);
-  await renderOverview();
+  if (initialModule) await renderModule(initialModule);
+  else await renderOverview();
   if (legacyProfileSchema) {
     notify("Signed in, but this database uses an older schema. Ask an administrator to review the database upgrade before using hotel operations.", "error");
   }

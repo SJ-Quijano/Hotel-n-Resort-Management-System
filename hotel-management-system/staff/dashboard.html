@@ -33,8 +33,13 @@
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
    <script src="../shared/config.js"></script>
    <script src="../shared/role-guard.js"></script>
-   <!-- Staff who use the shared workspace. Reception has its own page. -->
-   <script>RoleGuard.require("staff", ["reservation_officer", "housekeeping", "maintenance", "manager", "accountant"]);</script>
+   <!-- Housekeeping and maintenance use their own dashboards; Reports remain role-authorized here. -->
+   <script>
+     const reportsOnly = new URLSearchParams(window.location.search).get("module") === "Reports";
+     const dashboardRoles = ["reservation_officer", "manager", "accountant"];
+     if (reportsOnly) dashboardRoles.push("housekeeping", "maintenance");
+     RoleGuard.require("staff", dashboardRoles);
+   </script>
    <script src="../shared/staff-ui.js"></script>
    <script src="reservations.js"></script>
    <script src="property.js"></script>

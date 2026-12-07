@@ -9,28 +9,43 @@
   <link rel="stylesheet" href="../shared/Base.css" />
   <link rel="stylesheet" href="housekeeping.css" />
 </head>
-<body>
-  <a class="skip-link" href="#mainContent">Skip to dashboard</a>
+<body class="housekeeping-page">
+  <a class="hk-skip-link" href="#mainContent">Skip to dashboard</a>
   <div class="hk-shell">
     <aside class="hk-sidebar" aria-label="Main sidebar">
-      <a class="hk-brand" href="../staff/dashboard.html">
+      <a class="hk-brand" href="housekeeping.html">
         <span class="hk-brand-mark" aria-hidden="true">L</span>
         <span>LUNARA<small>HOTEL OPERATIONS</small></span>
       </a>
-      <p class="hk-nav-label">WORKSPACE</p>
       <nav class="hk-nav" aria-label="Main navigation">
-        <a href="../staff/dashboard.html"><span aria-hidden="true">⌂</span> Dashboard</a>
-        <a href="housekeeping.html" class="active" aria-current="page"><span aria-hidden="true">✦</span> Housekeeping</a>
-        <a href="../maintenance/maintenance.html"><span aria-hidden="true">⚒</span> Maintenance</a>
-        <a href="../staff/dashboard.html"><span aria-hidden="true">▤</span> Staff workspace</a>
+        <div class="hk-nav-group">
+          <p class="hk-nav-label">WORKSPACE</p>
+          <a href="#dashboard" data-page-link="dashboard" class="active" aria-current="page"><span aria-hidden="true">⌂</span> Dashboard</a>
+          <a href="#room-status" data-page-link="room-status"><span aria-hidden="true">▦</span> Room Status</a>
+          <a href="#cleaning-tasks" data-page-link="cleaning-tasks"><span aria-hidden="true">✦</span> Cleaning Tasks</a>
+          <a href="#staff-assignments" data-page-link="staff-assignments"><span aria-hidden="true">♙</span> Staff Assignments</a>
+          <a href="#cleaning-checklist" data-page-link="cleaning-checklist"><span aria-hidden="true">☷</span> Cleaning Checklist</a>
+          <a href="#room-inspection" data-page-link="room-inspection"><span aria-hidden="true">✓</span> Room Inspection</a>
+          <a href="#linen-supplies" data-page-link="linen-supplies"><span aria-hidden="true">▤</span> Linen &amp; Supplies</a>
+          <a href="#lost-found" data-page-link="lost-found"><span aria-hidden="true">⌕</span> Lost &amp; Found</a>
+        </div>
+        <div class="hk-nav-group">
+          <p class="hk-nav-label">ANALYTICS</p>
+          <a href="#reports" data-page-link="reports"><span aria-hidden="true">▥</span> Housekeeping Reports</a>
+        </div>
+        <div class="hk-nav-group">
+          <p class="hk-nav-label">SYSTEM</p>
+          <a href="#settings" data-page-link="settings"><span aria-hidden="true">⚙</span> Settings</a>
+          <button class="hk-nav-logout" type="button" id="logoutButton"><span aria-hidden="true">↪</span> Log Out</button>
+        </div>
       </nav>
-      <div class="hk-sidebar-foot"><span class="status-dot"></span> Property operations</div>
+      <div class="hk-sidebar-foot"><span class="hk-status-dot"></span> Property operations</div>
     </aside>
 
     <main class="hk-main" id="mainContent">
       <header class="hk-topbar">
         <div>
-          <p class="hk-eyebrow">HOUSEKEEPING TEAM</p>
+          <p class="hk-eyebrow" id="activeViewLabel">HOUSEKEEPING · DASHBOARD</p>
           <p class="hk-greeting">Good day, <strong>Housekeeping</strong></p>
         </div>
         <span class="hk-role-badge"><span aria-hidden="true">✦</span> Staff workspace</span>
@@ -39,30 +54,47 @@
       <div id="toast" class="hk-toast" role="status" aria-live="polite"></div>
       <div id="storageNotice" class="hk-storage-notice" role="alert" hidden></div>
 
-      <section class="page-intro" aria-labelledby="pageTitle">
+      <section class="page-intro" aria-labelledby="pageTitle" data-page="dashboard">
         <div>
           <p class="hk-eyebrow">LUNARA HOTEL &amp; RESORT</p>
           <h1 id="pageTitle">Housekeeping dashboard</h1>
           <p>Everything you need to keep each room guest-ready, all in one place.</p>
         </div>
-        <a class="hk-button hk-button-light" href="#cleaningSchedule">View my schedule <span aria-hidden="true">↓</span></a>
+        <a class="hk-button hk-button-light" href="#staff-assignments">View my schedule <span aria-hidden="true">↓</span></a>
       </section>
 
-      <section aria-labelledby="overviewTitle">
+      <section aria-labelledby="overviewTitle" data-page="dashboard">
         <div class="section-title">
           <div><h2 id="overviewTitle">Today at a glance</h2><p>Your room assignments and progress for today.</p></div>
           <span class="today-label" id="todayLabel"></span>
         </div>
         <div class="stat-grid">
-          <article class="stat-card"><span class="stat-icon icon-navy" aria-hidden="true">▦</span><div><p>Total assigned rooms</p><strong id="statTotal">0</strong><small>Rooms on your list</small></div></article>
-          <article class="stat-card"><span class="stat-icon icon-amber" aria-hidden="true">◷</span><div><p>Rooms to clean</p><strong id="statToClean">0</strong><small>Pending or in progress</small></div></article>
-          <article class="stat-card"><span class="stat-icon icon-blue" aria-hidden="true">✦</span><div><p>Being cleaned</p><strong id="statInProgress">0</strong><small>Currently underway</small></div></article>
-          <article class="stat-card"><span class="stat-icon icon-green" aria-hidden="true">✓</span><div><p>Rooms cleaned</p><strong id="statCleaned">0</strong><small>Ready or inspected</small></div></article>
-          <article class="stat-card"><span class="stat-icon icon-purple" aria-hidden="true">◎</span><div><p>Needs inspection</p><strong id="statInspection">0</strong><small>Waiting for a final check</small></div></article>
+          <article class="stat-card"><span class="stat-icon hk-icon-navy" aria-hidden="true">▦</span><div><p>Total rooms</p><strong id="statTotal">0</strong><small>Rooms in the property</small></div></article>
+          <article class="stat-card"><span class="stat-icon hk-icon-green" aria-hidden="true">✓</span><div><p>Clean rooms</p><strong id="statCleaned">0</strong><small>Clean or inspected</small></div></article>
+          <article class="stat-card"><span class="stat-icon hk-icon-amber" aria-hidden="true">◷</span><div><p>Dirty rooms</p><strong id="statToClean">0</strong><small>Waiting for cleaning</small></div></article>
+          <article class="stat-card"><span class="stat-icon hk-icon-blue" aria-hidden="true">✦</span><div><p>Cleaning in progress</p><strong id="statInProgress">0</strong><small>Currently being cleaned</small></div></article>
+          <article class="stat-card"><span class="stat-icon hk-icon-purple" aria-hidden="true">◎</span><div><p>Pending cleaning tasks</p><strong id="statPendingTasks">0</strong><small>Open room tasks</small></div></article>
+          <article class="stat-card"><span class="stat-icon hk-icon-purple" aria-hidden="true">⌕</span><div><p>Waiting for inspection</p><strong id="statInspection">0</strong><small>Clean, not yet inspected</small></div></article>
+          <article class="stat-card"><span class="stat-icon hk-icon-blue" aria-hidden="true">♙</span><div><p>Staff on duty</p><strong id="statStaffOnDuty">0</strong><small>Assigned to today's tasks</small></div></article>
         </div>
       </section>
 
-      <section class="hk-panel" id="cleaningTasks" aria-labelledby="tasksTitle">
+      <section class="hk-dashboard-grid" aria-label="Today's housekeeping overview" data-page="dashboard">
+        <article class="hk-panel">
+          <div class="section-title"><div><p class="panel-kicker">TODAY</p><h2>Today's Cleaning Schedule</h2><p>Tasks scheduled for the current day.</p></div></div>
+          <ul class="hk-activity-list" id="todayScheduleList"></ul>
+        </article>
+        <article class="hk-panel">
+          <div class="section-title"><div><p class="panel-kicker">TEAM PULSE</p><h2>Recent Cleaning Activities</h2><p>Latest updates from housekeeping tasks.</p></div></div>
+          <ul class="hk-activity-list" id="cleaningActivityList"></ul>
+        </article>
+        <article class="hk-panel hk-empty-panel">
+          <div class="section-title"><div><p class="panel-kicker">INVENTORY</p><h2>Low Stock Housekeeping Supplies</h2><p>Items at or below their minimum stock levels.</p></div></div>
+          <ul class="hk-activity-list" id="lowStockList"></ul>
+        </article>
+      </section>
+
+      <section class="hk-panel" id="cleaningTasks" aria-labelledby="tasksTitle" data-page="cleaning-tasks">
         <div class="section-title">
           <div><p class="panel-kicker">YOUR ASSIGNMENTS</p><h2 id="tasksTitle">Room cleaning tasks</h2><p>Update each room as you work through your shift.</p></div>
           <span class="live-label"><span></span> Live task list</span>
@@ -75,7 +107,7 @@
         </div>
       </section>
 
-      <section class="hk-panel" id="roomMonitoring" aria-labelledby="roomsTitle">
+      <section class="hk-panel" id="roomMonitoring" aria-labelledby="roomsTitle" data-page="room-status">
         <div class="section-title">
           <div><p class="panel-kicker">ROOM READINESS</p><h2 id="roomsTitle">Room status monitoring</h2><p>See the latest condition of every assigned room.</p></div>
           <span class="room-count" id="roomCount"></span>
@@ -88,10 +120,10 @@
         </div>
       </section>
 
-      <section class="hk-panel" id="cleaningSchedule" aria-labelledby="scheduleTitle">
+      <section class="hk-panel" id="cleaningSchedule" aria-labelledby="scheduleTitle" data-page="staff-assignments">
         <div class="section-title">
           <div><p class="panel-kicker">YOUR SHIFT</p><h2 id="scheduleTitle">Housekeeping schedule</h2><p>Assigned tasks arranged by date and room.</p></div>
-          <a class="text-link" href="#cleaningTasks">Go to tasks <span aria-hidden="true">→</span></a>
+          <a class="text-link" href="#cleaning-tasks">Go to tasks <span aria-hidden="true">→</span></a>
         </div>
         <div class="table-wrap">
           <table>
@@ -101,7 +133,7 @@
         </div>
       </section>
 
-      <section class="hk-panel" id="guestRequests" aria-labelledby="requestsTitle">
+      <section class="hk-panel" id="guestRequests" aria-labelledby="requestsTitle" data-page="cleaning-tasks">
         <div class="section-title">
           <div><p class="panel-kicker">GUEST CARE</p><h2 id="requestsTitle">Cleaning requests</h2><p>Special requests from guests and the front desk.</p></div>
         </div>
@@ -119,24 +151,119 @@
         </div>
       </section>
 
-      <section class="hk-panel" id="maintenanceReports" aria-labelledby="reportTitle">
+      <section class="hk-panel" id="roomInspection" aria-labelledby="inspectionTitle" data-page="room-inspection">
         <div class="section-title">
-          <div><p class="panel-kicker">PROPERTY CARE</p><h2 id="reportTitle">Maintenance &amp; damage reports</h2><p>Report a room problem so the right team can follow up.</p></div>
+          <div><p class="panel-kicker">QUALITY CONTROL</p><h2 id="inspectionTitle">Rooms Waiting for Inspection</h2><p>Approve completed cleaning tasks to mark rooms inspected and ready.</p></div>
         </div>
-        <form class="hk-form report-form" id="reportForm">
-          <div class="form-field"><label for="reportRoom">Room number</label><input id="reportRoom" name="room" required maxlength="12" placeholder="e.g. 318" /></div>
-          <div class="form-field"><label for="reportCategory">Problem category</label><select id="reportCategory" name="category" required><option value="">Choose a category</option><option>Electrical</option><option>Plumbing</option><option>Furniture</option><option>Air Conditioning</option><option>Other</option></select></div>
-          <div class="form-field report-description"><label for="reportDescription">Description</label><textarea id="reportDescription" name="description" required maxlength="500" rows="3" placeholder="Describe the issue and where it is in the room"></textarea></div>
-          <div class="form-field"><label for="reportDate">Date reported</label><input id="reportDate" name="date" type="date" required /></div>
-          <div class="form-actions"><button class="hk-button hk-button-primary" type="submit">Submit report</button><span>Urgent safety issue? Contact your supervisor directly.</span></div>
-        </form>
-        <div class="report-list">
-          <h3>Recently reported</h3>
-          <div class="table-wrap"><table><thead><tr><th>Room</th><th>Category</th><th>Problem</th><th>Date reported</th></tr></thead><tbody id="reportsBody"></tbody></table></div>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>Room</th><th>Room type</th><th>Checkout date</th><th>Housekeeper</th><th>Action</th></tr></thead>
+            <tbody id="inspectionBody"></tbody>
+          </table>
         </div>
       </section>
 
-      <section class="hk-panel" id="cleaningHistory" aria-labelledby="historyTitle">
+      <section class="hk-panel" aria-labelledby="checklistTitle" data-page="cleaning-checklist">
+        <div class="section-title">
+          <div><p class="panel-kicker">ROOM STANDARD</p><h2 id="checklistTitle">Cleaning Checklist</h2><p>Create a room checklist from the reusable turnover template and record each completed item.</p></div>
+        </div>
+        <div class="hk-feature-state" id="checklistState" role="status" hidden></div>
+        <form class="hk-form hk-feature-form" id="checklistForm">
+          <div class="form-intro"><strong>Start a room checklist</strong><span>Assigned to you as the signed-in housekeeping staff member.</span></div>
+          <div class="form-field"><label for="checklistRoom">Room</label><select id="checklistRoom" name="room" required></select></div>
+          <div class="form-field"><label for="checklistTask">Cleaning task</label><select id="checklistTask" name="task"></select></div>
+          <div class="form-field"><label for="checklistTemplate">Checklist template</label><select id="checklistTemplate" name="template" required></select></div>
+          <div class="form-field checklist-remarks"><label for="checklistRemarks">Remarks</label><input id="checklistRemarks" name="remarks" maxlength="500" placeholder="Optional notes for this room" /></div>
+          <button class="hk-button hk-button-primary" type="submit">＋ Start checklist</button>
+        </form>
+        <div class="hk-checklist-list" id="checklistList" aria-live="polite"></div>
+      </section>
+
+      <section class="hk-panel" aria-labelledby="suppliesTitle" data-page="linen-supplies">
+        <div class="section-title">
+          <div><p class="panel-kicker">INVENTORY</p><h2 id="suppliesTitle">Linen &amp; Supplies</h2><p>Track housekeeping stock and record each stock-in or stock-out movement.</p></div>
+        </div>
+        <div class="hk-feature-state" id="inventoryState" role="status" hidden></div>
+        <form class="hk-form hk-feature-form" id="inventoryForm">
+          <div class="form-intro"><strong id="inventoryFormTitle">Add an inventory item</strong><span>Initial stock is recorded as a stock-in transaction.</span></div>
+          <div class="form-field"><label for="inventoryName">Item name</label><input id="inventoryName" name="item_name" required maxlength="120" /></div>
+          <div class="form-field"><label for="inventoryCategory">Category</label><input id="inventoryCategory" name="category" list="inventoryCategories" required maxlength="80" />
+            <datalist id="inventoryCategories"><option value="Bedsheets"></option><option value="Pillowcases"></option><option value="Towels"></option><option value="Blankets"></option><option value="Toiletries"></option><option value="Cleaning Supplies"></option></datalist>
+          </div>
+          <div class="form-field"><label for="inventoryUnit">Unit</label><input id="inventoryUnit" name="unit" required maxlength="32" placeholder="e.g. pieces, bottles" /></div>
+          <div class="form-field"><label for="inventoryOpeningStock">Opening stock</label><input id="inventoryOpeningStock" name="opening_stock" type="number" min="0" step="1" value="0" required /></div>
+          <div class="form-field"><label for="inventoryMinimum">Minimum stock level</label><input id="inventoryMinimum" name="minimum_stock" type="number" min="0" step="1" value="0" required /></div>
+          <div class="hk-form-actions"><button class="hk-button hk-button-primary" id="inventorySubmit" type="submit">＋ Add item</button><button class="hk-button hk-button-secondary" id="inventoryCancel" type="button" hidden>Cancel edit</button></div>
+        </form>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>Item</th><th>Category</th><th>Current stock</th><th>Minimum</th><th>Stock status</th><th>Movement</th><th>Actions</th></tr></thead>
+            <tbody id="inventoryBody"></tbody>
+          </table>
+        </div>
+        <div class="section-title hk-subsection-title"><div><p class="panel-kicker">AUDIT TRAIL</p><h3>Inventory history</h3></div></div>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>Date</th><th>Item</th><th>Movement</th><th>Quantity</th><th>Recorded by</th><th>Notes</th></tr></thead>
+            <tbody id="inventoryHistoryBody"></tbody>
+          </table>
+        </div>
+      </section>
+
+      <section class="hk-panel" aria-labelledby="lostFoundTitle" data-page="lost-found">
+        <div class="section-title">
+          <div><p class="panel-kicker">GUEST CARE</p><h2 id="lostFoundTitle">Lost &amp; Found</h2><p>Record found items and maintain a searchable claim and return history.</p></div>
+        </div>
+        <div class="hk-feature-state" id="lostFoundState" role="status" hidden></div>
+        <form class="hk-form hk-feature-form" id="lostFoundForm">
+          <input type="hidden" name="id" />
+          <div class="form-intro"><strong id="lostFoundFormTitle">Record a found item</strong><span>New items start with Unclaimed status.</span></div>
+          <div class="form-field"><label for="lostItemName">Item name</label><input id="lostItemName" name="item_name" required maxlength="120" /></div>
+          <div class="form-field"><label for="lostRoom">Room number, if known</label><select id="lostRoom" name="room"><option value="">Not linked to a room</option></select></div>
+          <div class="form-field"><label for="lostLocation">Found location</label><input id="lostLocation" name="found_location" required maxlength="160" placeholder="e.g. Lobby, Room 204" /></div>
+          <div class="form-field"><label for="lostDateFound">Date found</label><input id="lostDateFound" name="date_found" type="date" required /></div>
+          <div class="form-field"><label for="lostDescription">Description</label><input id="lostDescription" name="description" maxlength="500" /></div>
+          <div class="form-field"><label for="lostStatus">Item status</label><select id="lostStatus" name="item_status"><option value="unclaimed">Unclaimed</option><option value="claimed">Claimed</option><option value="returned">Returned</option></select></div>
+          <div class="form-field"><label for="lostClaimant">Claimant name</label><input id="lostClaimant" name="claimant_name" maxlength="120" /></div>
+          <div class="form-field"><label for="lostContact">Claimant contact</label><input id="lostContact" name="claimant_contact" maxlength="160" /></div>
+          <div class="form-field"><label for="lostDateReturned">Date returned</label><input id="lostDateReturned" name="date_returned" type="date" /></div>
+          <div class="hk-form-actions"><button class="hk-button hk-button-primary" id="lostFoundSubmit" type="submit">＋ Add found item</button><button class="hk-button hk-button-secondary" id="lostFoundCancel" type="button" hidden>Cancel edit</button></div>
+        </form>
+        <div class="history-filters">
+          <div class="form-field"><label for="lostFoundSearch">Search items</label><input id="lostFoundSearch" type="search" placeholder="Search name, location or claimant" /></div>
+          <div class="form-field"><label for="lostFoundFilter">Filter by status</label><select id="lostFoundFilter"><option value="">All statuses</option><option value="unclaimed">Unclaimed</option><option value="claimed">Claimed</option><option value="returned">Returned</option></select></div>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>Item</th><th>Description</th><th>Found location</th><th>Date found</th><th>Reported by</th><th>Status</th><th>Claimant</th><th>Date returned</th><th>Actions</th></tr></thead>
+            <tbody id="lostFoundBody"></tbody>
+          </table>
+        </div>
+      </section>
+
+      <section class="hk-panel" aria-labelledby="settingsTitle" data-page="settings">
+        <div class="section-title">
+          <div><p class="panel-kicker">SYSTEM</p><h2 id="settingsTitle">Property Settings</h2><p>Housekeeping-specific settings are not currently defined in the Property Administration schema.</p></div>
+        </div>
+        <div class="hk-empty-note">
+          <p>Property Administration currently manages global settings only: hotel support email, default check-in and check-out times, and online booking availability. No cleaning schedule, inspection rules, linen thresholds, or other housekeeping-specific setting keys are defined.</p>
+          <p>To avoid a duplicate settings system, add housekeeping options to Property Administration when those settings are approved. No separate housekeeping settings are stored here.</p>
+        </div>
+      </section>
+
+      <section class="hk-panel" aria-labelledby="reportsTitle" data-page="reports">
+        <div class="section-title">
+          <div><p class="panel-kicker">ANALYTICS</p><h2 id="reportsTitle">Housekeeping Reports</h2><p>Live totals calculated from room and cleaning-task records.</p></div>
+        </div>
+        <div class="hk-report-summary">
+          <article><span>Total rooms</span><strong id="reportRooms">0</strong></article>
+          <article><span>Open cleaning tasks</span><strong id="reportOpenTasks">0</strong></article>
+          <article><span>Completed tasks</span><strong id="reportCompletedTasks">0</strong></article>
+          <article><span>Inspected rooms</span><strong id="reportInspectedRooms">0</strong></article>
+        </div>
+      </section>
+
+      <section class="hk-panel" id="cleaningHistory" aria-labelledby="historyTitle" data-page="reports">
         <div class="section-title">
           <div><p class="panel-kicker">COMPLETED WORK</p><h2 id="historyTitle">Cleaning history</h2><p>Find recently completed housekeeping tasks.</p></div>
         </div>

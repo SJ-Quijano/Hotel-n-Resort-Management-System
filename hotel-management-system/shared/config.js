@@ -42,8 +42,8 @@ async function recordAuthEvent(action) {
 const ROLE_MENUS = {
   receptionist: ["Guest Registration", "Walk-in Booking", "Reservations", "Check-in", "Check-out", "Room Assignment", "Payment", "Guest Requests"],
   reservation_officer: ["Booking Calendar", "Room Availability", "Guest Booking Details", "Reservation Requests", "Booking Changes", "Cancellation Records", "Reservation Reports", "New Reservation"],
-  housekeeping: ["Housekeeping", "Maintenance Requests", "Reports"],
-  maintenance: ["Maintenance Requests", "Reports"],
+  housekeeping: ["Reports"],
+  maintenance: ["Reports"],
   manager: ["Room Management", "Online Reservation", "Guest Registration", "Check-in", "Check-out", "Room Assignment", "Housekeeping", "Maintenance Requests", "Billing", "Payment", "Cancellation", "Customer Feedback", "Reports"],
   accountant: ["Guest Registration", "Check-out", "Billing", "Payment", "Cancellation", "Reports", "Audit Logs"],
   

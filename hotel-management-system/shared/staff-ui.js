@@ -251,7 +251,11 @@ async function applyRoleModuleOverrides(role) {
 function addNavigation(role) {
   const nav = document.getElementById("nav");
   nav.replaceChildren();
-  const items = ["Dashboard", ...(ROLE_MENUS[role] || []), "Logout"];
+  const items = [
+    ...( ["housekeeping", "maintenance"].includes(role) ? [] : ["Dashboard"]),
+    ...(ROLE_MENUS[role] || []),
+    "Logout"
+  ];
   items.forEach((name, index) => {
     if (name.startsWith("## ")) {
       const heading = document.createElement("div");
