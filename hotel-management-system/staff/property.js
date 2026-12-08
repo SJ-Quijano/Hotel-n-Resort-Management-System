@@ -1,5 +1,6 @@
 function roomReadinessLabel(room) {
-  if (["maintenance", "out_of_service", "inactive"].includes(room.status)) return humanize(room.status);
+  const staffStatus = { maintenance: "Under Maintenance", out_of_service: "Out of Service", inactive: "Deactivated" };
+  if (staffStatus[room.status]) return staffStatus[room.status];
   if (room.status === "occupied") return "Occupied";
   const cleaningStatus = room.cleaning_status;
   const cleanliness = ["dirty", "cleaning", "clean", "inspected"].includes(cleaningStatus)
@@ -11,14 +12,18 @@ function roomReadinessLabel(room) {
 }
 
 async function renderRooms(content, title = "Room Management") {
-  const { content: page } = setContentTitle(title, "Add, update, and deactivate rooms; manage room types, rates, capacity, and inventory details.");
+  // "Room Types" is its own page for the manager; "Room Management" keeps the rooms.
+  const section = title === "Room Types" ? "types" : "rooms";
+  const { content: page } = setContentTitle(title, section === "types"
+    ? "Manage room types: description, maximum occupancy and the nightly rate that applies to every room of that type."
+    : "Add, update, and deactivate rooms and manage their inventory details.");
   const canManage = ["admin", "manager"].includes(activeRole);
   const types = await loadRowsByRole("room_types", "id,name,description,capacity,nightly_rate,active", "name");
   const typeOptions = [["", "Choose a room type"], ...types
     .map((type) => [type.id, `${type.name}${type.active ? "" : " · Deactivated"} · ${currency(type.nightly_rate)}`])];
 
   if (canManage) {
-    if (activeRole === "manager") {
+    if (activeRole === "manager" && section === "types") {
     const typePanel = addPanel(page, "Room types", "Room type descriptions, occupancy limits, and rates apply to every room in that type.");
     const typeName = makeInput("Type name", "typeName");
     const typeDescription = makeInput("Description", "typeDescription", "textarea", false);
@@ -95,6 +100,7 @@ async function renderRooms(content, title = "Room Management") {
     });
 
     }
+    if (section === "types") return;
 
     const roomPanel = addPanel(page, "Add a room", "Room descriptions and amenities are specific to each room. Image uploads are limited to 5 MB.");
     const roomNumber = makeInput("Room number", "roomNumber");
@@ -212,31 +218,6 @@ async function renderRooms(content, title = "Room Management") {
       imagePreview.replaceChildren();
     });
     roomForm.querySelector(".form-actions").appendChild(cancelRoomEdit);
-
-    if (activeRole === "manager") {
-    const servicePanel = addPanel(page, "Guest services", "Configure charges available for posting to a guest reservation.");
-    const serviceName = makeInput("Service name", "serviceName");
-    const serviceDescription = makeInput("Description", "serviceDescription", "textarea", false);
-    const servicePrice = makeInput("Unit price", "servicePrice", "number");
-    servicePrice.input.min = "0";
-    servicePrice.input.step = "0.01";
-    makeForm(servicePanel, [serviceName, serviceDescription, servicePrice], "Add service", async (form) => {
-      const { error } = await sb.from("services").insert({
-        name: serviceName.input.value.trim(),
-        description: serviceDescription.input.value.trim() || null,
-        unit_price: Number(servicePrice.input.value)
-      });
-      if (error) notify(error.message, "error");
-      else { notify("Service added."); form.reset(); renderModule(title); }
-    });
-    const services = await loadRowsByRole("services", "id,name,description,unit_price", "name");
-    makeTable(servicePanel, ["Service", "Description", "Unit price"], services, (service, row) => {
-      cell(row, service.name);
-      cell(row, service.description);
-      cell(row, currency(service.unit_price));
-    });
-
-    }
 
     const roomRowsPanel = addPanel(page, "Room inventory", "");
     const rooms = await loadRowsByRole(
@@ -359,11 +340,81 @@ async function renderFacilities(content) {
     else { notify("Service added."); form.reset(); renderModule("Facilities & Amenities"); }
   });
   const services = await loadRowsByRole("services", "id,name,description,unit_price,active", "name");
-  makeTable(panel, ["Service", "Description", "Unit price", "Status"], services, (service, row) => {
-    cell(row, service.name);
-    cell(row, service.description);
-    cell(row, currency(service.unit_price));
-    cell(row, service.active ? "Active" : "Inactive");
+  const canEdit = ["manager", "admin"].includes(activeRole);
+  const headers = canEdit ? ["Service", "Description", "Unit price", "Status", "Actions"] : ["Service", "Description", "Unit price", "Status"];
+  makeTable(panel, headers, services, (service, row) => {
+    const showRow = () => {
+      row.replaceChildren();
+      cell(row, service.name);
+      cell(row, service.description);
+      cell(row, currency(service.unit_price));
+      cell(row, service.active ? "Active" : "Inactive");
+      if (!canEdit) return;
+      const td = document.createElement("td");
+      td.style.cssText = "display:flex;gap:6px;flex-wrap:wrap";
+      const editBtn = document.createElement("button");
+      editBtn.type = "button";
+      editBtn.className = "btn btn-small";
+      editBtn.textContent = "Edit";
+      editBtn.addEventListener("click", editRow);
+      const toggleBtn = document.createElement("button");
+      toggleBtn.type = "button";
+      toggleBtn.className = "btn btn-small";
+      toggleBtn.textContent = service.active ? "Deactivate" : "Activate";
+      toggleBtn.addEventListener("click", async () => {
+        const { error } = await sb.from("services").update({ active: !service.active }).eq("id", service.id);
+        if (error) { notify(error.message, "error"); return; }
+        notify(service.active ? "Service deactivated. It can no longer be charged." : "Service activated.");
+        renderModule("Facilities & Amenities");
+      });
+      td.append(editBtn, toggleBtn);
+      row.appendChild(td);
+    };
+    const editRow = () => {
+      row.replaceChildren();
+      const mk = (value, type) => {
+        const input = document.createElement("input");
+        input.type = type || "text";
+        input.value = value ?? "";
+        const td = document.createElement("td");
+        td.appendChild(input);
+        row.appendChild(td);
+        return input;
+      };
+      const nameIn = mk(service.name);
+      const descIn = mk(service.description);
+      const priceIn = mk(service.unit_price, "number");
+      priceIn.min = "0";
+      priceIn.step = "0.01";
+      cell(row, service.active ? "Active" : "Inactive");
+      const td = document.createElement("td");
+      td.style.cssText = "display:flex;gap:6px;flex-wrap:wrap";
+      const saveBtn = document.createElement("button");
+      saveBtn.type = "button";
+      saveBtn.className = "btn btn-small";
+      saveBtn.textContent = "Save";
+      saveBtn.addEventListener("click", async () => {
+        const name = nameIn.value.trim();
+        const price = Number(priceIn.value);
+        if (!name || !Number.isFinite(price) || price < 0) { notify("Enter a name and a price of 0 or more.", "error"); return; }
+        const { error } = await sb.from("services").update({
+          name,
+          description: descIn.value.trim() || null,
+          unit_price: price
+        }).eq("id", service.id);
+        if (error) { notify(error.message, "error"); return; }
+        notify("Service updated. New charges use the new price; charges already posted keep theirs.");
+        renderModule("Facilities & Amenities");
+      });
+      const cancelBtn = document.createElement("button");
+      cancelBtn.type = "button";
+      cancelBtn.className = "btn btn-small";
+      cancelBtn.textContent = "Cancel";
+      cancelBtn.addEventListener("click", showRow);
+      td.append(saveBtn, cancelBtn);
+      row.appendChild(td);
+    };
+    showRow();
   });
 }
 
@@ -411,3 +462,47 @@ async function renderRoomAssignment(content) {
   });
 }
 
+async function renderMaintenance(content) {
+  const canReport = ["guest", "receptionist", "housekeeping", "maintenance", "manager", "admin"].includes(activeRole);
+  const canManage = ["maintenance", "manager", "admin"].includes(activeRole);
+  const rooms = canReport ? await loadRowsByRole("rooms", "id,room_number", "room_number") : [];
+  const panel = addPanel(content, "Maintenance requests", "Report and track property repairs. Financial records are not available in this workspace.");
+  if (canReport) {
+    const title = makeInput("Issue", "maintenanceTitle");
+    const room = makeSelect("Room", "maintenanceRoom", [["", "Common area / not room-specific"], ...rooms.map((item) => [item.id, item.room_number])], false);
+    const priority = makeSelect("Priority", "maintenancePriority", [["low", "Low"], ["normal", "Normal"], ["high", "High"], ["urgent", "Urgent"]]);
+    const description = makeInput("Description", "maintenanceDescription", "textarea", false);
+    makeForm(panel, [title, room, priority, description], "Submit request", async (form) => {
+      const { error } = await sb.from("maintenance_requests").insert({
+        title: title.input.value.trim(), room_id: room.input.value || null,
+        priority: priority.input.value, description: description.input.value.trim() || null,
+        reported_by: currentUser.id
+      });
+      if (error) notify(error.message, "error");
+      else { notify("Maintenance request submitted."); form.reset(); renderModule("Maintenance Requests"); }
+    });
+  }
+  const rows = await loadRowsByRole("maintenance_requests", "id,title,priority,status,description,created_at,assigned_to,rooms(room_number)", "created_at");
+  makeTable(panel, ["Issue", "Room", "Priority", "Reported", "Description", "Status", ...(canManage ? ["Update"] : [])], rows, (request, row) => {
+    cell(row, request.title);
+    cell(row, request.rooms?.room_number || "Common area");
+    cell(row, humanize(request.priority));
+    cell(row, new Date(request.created_at).toLocaleDateString());
+    cell(row, request.description);
+    cell(row, humanize(request.status));
+    if (canManage) {
+      const td = document.createElement("td");
+      const select = makeSelect("", `maintenance-${request.id}`, [["open", "Open"], ["in_progress", "In progress"], ["resolved", "Resolved"]]).input;
+      select.value = request.status;
+      select.addEventListener("change", async () => {
+        const { error } = await sb.from("maintenance_requests").update({
+          status: select.value, resolved_at: select.value === "resolved" ? new Date().toISOString() : null
+        }).eq("id", request.id);
+        if (error) notify(error.message, "error");
+        else { notify("Request updated."); renderModule("Maintenance Requests"); }
+      });
+      td.appendChild(select);
+      row.appendChild(td);
+    }
+  });
+}

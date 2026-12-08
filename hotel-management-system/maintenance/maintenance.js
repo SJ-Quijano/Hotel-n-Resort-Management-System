@@ -1271,14 +1271,14 @@
       if (event.target === $("viewDialog")) closeDialog($("viewDialog"));
     });
     $("editFromViewButton").addEventListener("click", () => {
-      const request = data.requests.find((item) => item.id === viewedRequestId);
+      const request = data.requests.find((item) => String(item.id) === String(viewedRequestId));
       closeDialog($("viewDialog"));
       if (request) openRequestDialog(request);
     });
     $("requestsBody").addEventListener("click", (event) => {
       const button = event.target.closest("button[data-action]");
       if (!button) return;
-      const request = data.requests.find((item) => item.id === button.dataset.requestId);
+      const request = data.requests.find((item) => String(item.id) === String(button.dataset.requestId));
       if (!request) return;
       if (button.dataset.action === "view") openViewDialog(request);
       if (button.dataset.action === "edit") openRequestDialog(request);

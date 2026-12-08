@@ -406,3 +406,34 @@ tbody tr:last-child td {
     gap: 7px; 
   }
 }
+
+/* Manager menu: small icon in front of each main item */
+.nav-icon {
+   display: inline-block;
+   width: 22px;
+   margin-right: 6px;
+   text-align: center;
+   opacity: .85;
+}
+/* Row of tabs above the page (manager) */
+.subnav {
+   display: flex;
+   flex-wrap: wrap;
+   gap: 8px;
+   margin: 0 0 18px;
+}
+.subnav-item {
+   padding: 8px 14px;
+   border: 1px solid var(--line);
+   border-radius: 99px;
+   color: var(--navy);
+   background: var(--white);
+   font-size: .82rem;
+   cursor: pointer;
+}
+.subnav-item:hover { background: #f1f3ef; }
+.subnav-item.active {
+   border-color: var(--navy);
+   color: #fff;
+   background: var(--navy);
+}

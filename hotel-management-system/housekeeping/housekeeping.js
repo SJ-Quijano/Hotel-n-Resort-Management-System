@@ -21,6 +21,7 @@
     requests: [],
     history: [],
     lostFound: [],
+    reports: [],
     inventory: [],
     inventoryHistory: [],
     checklistTemplates: [],
@@ -63,16 +64,26 @@
     return String(value).toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
   }
 
-  function statusBadge(status) {
-    return element("span", `status-pill status-${normalizedStatus(status)}`, status);
+  function statusBadge(status, styleKey) {
+    return element("span", `status-pill status-${normalizedStatus(styleKey || status)}`, status);
+  }
+
+  // Colours follow the meaning: "inspected" (shown as Clean) is the ready colour,
+  // "clean" (shown as Awaiting inspection) uses the inspection colour.
+  function cleaningBadge(status) {
+    const key = { clean: "inspected", inspected: "clean" }[status] || (CLEANING_STATUSES.includes(status) ? status : "dirty");
+    return statusBadge(cleaningLabel(status), key);
   }
 
   function priorityBadge(priority) {
     return element("span", `priority-pill priority-${normalizedStatus(priority)}`, priority);
   }
 
+  // What people see. Stored values stay: dirty, cleaning, clean, inspected.
+  // Flow: Dirty -> Cleaning -> Awaiting inspection -> Clean (only Clean can be booked).
+  const CLEANING_LABELS = { dirty: "DIRTY", cleaning: "CLEANING", clean: "AWAITING INSPECTION", inspected: "CLEAN" };
   function cleaningLabel(status) {
-    return CLEANING_STATUSES.includes(status) ? status.toUpperCase() : "DIRTY";
+    return CLEANING_LABELS[status] || "DIRTY";
   }
 
   function displayDate(value) {
@@ -155,13 +166,16 @@
   }
 
   async function loadData() {
-    const [roomsResult, tasksResult] = await Promise.all([
+    const [roomsResult, tasksResult, reportsResult] = await Promise.all([
       sb.from("rooms")
         .select("id,room_number,status,cleaning_status,room_types(name)")
         .order("room_number"),
       sb.from("housekeeping_tasks")
         .select("id,room_id,task_type,status,cleaning_status,notes,scheduled_for,checkout_date,checkout_reservation_id,assigned_to,cleaned_at,created_at,rooms(room_number,room_types(name))")
         .order("scheduled_for", { ascending: true, nullsFirst: false }),
+      sb.from("maintenance_requests")
+        .select("id,room_id,title,description,priority,status,reported_on,created_at,rooms(room_number)")
+        .order("created_at", { ascending: false })
     ]);
     const failed = [roomsResult, tasksResult].find((result) => result.error);
     if (failed) throw failed.error;
@@ -209,6 +223,14 @@
           ? "completed"
           : task.cleaning_status === "cleaning" ? "in_progress" : "pending"
       }));
+    if (reportsResult.error) console.error("Unable to load maintenance reports:", reportsResult.error);
+    data.reports = (reportsResult.data || []).map((report) => ({
+      id: report.id,
+      room: report.rooms?.room_number || "—",
+      category: String(report.title || "Maintenance report").replace(/ · Housekeeping report$/, ""),
+      description: report.description || "",
+      date: report.reported_on || report.created_at
+    }));
     data.history = data.tasks
       .filter((task) => !task.isRequest && ["clean", "inspected"].includes(task.status))
       .map((task) => ({
@@ -393,7 +415,23 @@
     });
   }
 
+  const BASE_CATEGORIES = ["Bedsheets", "Pillowcases", "Towels", "Blankets", "Toiletries", "Cleaning Supplies"];
+
+  function ensureCategoryOption(name) {
+    const select = document.getElementById("inventoryCategory");
+    if (!name || [...select.options].some((option) => option.value === name)) return;
+    const option = element("option", "", name);
+    option.value = name;
+    select.insertBefore(option, select.querySelector("option[value='__other__']"));
+  }
+
+  function refreshCategoryOptions() {
+    BASE_CATEGORIES.forEach(ensureCategoryOption);
+    data.inventory.forEach((item) => ensureCategoryOption(item.category));
+  }
+
   function renderInventory() {
+    refreshCategoryOptions();
     const body = document.getElementById("inventoryBody");
     body.replaceChildren();
     if (!data.inventory.length) {
@@ -547,7 +585,7 @@
     document.getElementById("statTotal").textContent = String(data.rooms.length);
     document.getElementById("statToClean").textContent = String(data.rooms.filter((room) => room.cleaningStatus === "dirty").length);
     document.getElementById("statInProgress").textContent = String(data.rooms.filter((room) => room.cleaningStatus === "cleaning").length);
-    document.getElementById("statCleaned").textContent = String(data.rooms.filter((room) => ["clean", "inspected"].includes(room.cleaningStatus)).length);
+    document.getElementById("statCleaned").textContent = String(data.rooms.filter((room) => room.cleaningStatus === "inspected").length);
     document.getElementById("statPendingTasks").textContent = String(tasks.filter((task) => task.status === "dirty").length);
     document.getElementById("statInspection").textContent = String(distinctRooms(waitingInspection));
     document.getElementById("statStaffOnDuty").textContent = String(new Set(todaysTasks.map((task) => task.assignedTo).filter(Boolean)).size);
@@ -615,7 +653,7 @@
       appendCell(row, displayDate(task.checkoutDate));
       appendCell(row, task.staff);
       const action = document.createElement("td");
-      const button = element("button", "hk-button hk-button-primary hk-button-small", "Mark inspected");
+      const button = element("button", "hk-button hk-button-primary hk-button-small", "Approve · mark Clean");
       button.type = "button";
       button.dataset.action = "inspect-task";
       button.dataset.taskId = task.id;
@@ -647,7 +685,7 @@
       priorityCell.appendChild(priorityBadge(task.priority));
       row.appendChild(priorityCell);
       const statusCell = document.createElement("td");
-      statusCell.appendChild(statusBadge(cleaningLabel(task.status)));
+      statusCell.appendChild(cleaningBadge(task.status));
       row.appendChild(statusCell);
 
       const actionCell = document.createElement("td");
@@ -655,7 +693,7 @@
       const select = element("select", "status-select");
       select.setAttribute("aria-label", `New cleaning status for room ${task.room}`);
       CLEANING_STATUSES.forEach((status) => {
-        const option = element("option", "", status.toUpperCase());
+        const option = element("option", "", cleaningLabel(status));
         option.value = status;
         select.appendChild(option);
       });
@@ -688,7 +726,8 @@
       card.appendChild(head);
       card.appendChild(element("p", "", room.type));
       card.appendChild(element("p", "", `Guest: ${room.guest}`));
-      card.appendChild(statusBadge(roomLabel(room)));
+      const specialState = ["maintenance", "out_of_service", "inactive"].includes(room.status) || room.status === "occupied";
+      card.appendChild(specialState ? statusBadge(roomLabel(room)) : cleaningBadge(room.cleaningStatus));
       grid.appendChild(card);
     });
   }
@@ -709,7 +748,7 @@
       appendCell(row, task.staff);
       appendCell(row, displayTime(task.time));
       const cell = document.createElement("td");
-      cell.appendChild(statusBadge(cleaningLabel(task.status)));
+      cell.appendChild(cleaningBadge(task.status));
       row.appendChild(cell);
       body.appendChild(row);
     });
@@ -752,6 +791,23 @@
     });
   }
 
+  function renderReports() {
+    const body = document.getElementById("reportsBody");
+    body.replaceChildren();
+    if (!data.reports.length) {
+      emptyRow(body, 4, "No maintenance or damage reports submitted yet.");
+      return;
+    }
+    data.reports.forEach((report) => {
+      const row = document.createElement("tr");
+      appendCell(row, report.room);
+      appendCell(row, report.category);
+      appendCell(row, report.description);
+      appendCell(row, displayDate(report.date));
+      body.appendChild(row);
+    });
+  }
+
   function renderHistory() {
     const body = document.getElementById("historyBody");
     const search = document.getElementById("historySearch").value.trim().toLowerCase();
@@ -775,7 +831,7 @@
       appendCell(row, record.staff);
       appendCell(row, displayDate(record.date));
       const cell = document.createElement("td");
-      cell.appendChild(statusBadge(cleaningLabel(record.status)));
+      cell.appendChild(cleaningBadge(record.status));
       row.appendChild(cell);
       body.appendChild(row);
     });
@@ -788,6 +844,7 @@
     renderRooms();
     renderSchedule();
     renderRequests();
+    renderReports();
     renderHistory();
   }
 
@@ -808,7 +865,7 @@
       if (error) throw error;
       if (!updated) throw new Error("No task was updated. Check your housekeeping access and try again.");
       await loadData();
-      notify(`Room ${task.room} updated to ${select.value.toUpperCase()}.`);
+      notify(`Room ${task.room} updated to ${cleaningLabel(select.value)}.`);
     } catch (error) {
       reportError(error, "Unable to update the cleaning task:");
       button.disabled = false;
@@ -831,7 +888,7 @@
       if (error) throw error;
       if (!updated) throw new Error("No task was updated. Check your housekeeping access and try again.");
       await loadData();
-      notify(`Room ${task.room} inspection completed.`);
+      notify(`Room ${task.room} passed inspection and is now Clean. It can be booked.`);
     } catch (error) {
       reportError(error, "Unable to inspect the room:");
       button.disabled = false;
@@ -892,6 +949,39 @@
       notify(`Cleaning request for room ${room.number} added.`);
     } catch (error) {
       reportError(error, "Unable to save the cleaning request:");
+    }
+  }
+
+  async function handleReportSubmit(event) {
+    event.preventDefault();
+    const form = event.currentTarget;
+    const formData = new FormData(form);
+    const roomNumber = String(formData.get("room") || "").trim();
+    const category = String(formData.get("category") || "");
+    const description = String(formData.get("description") || "").trim();
+    const date = String(formData.get("date") || "");
+    const room = data.rooms.find((entry) => entry.number === roomNumber);
+    if (!room || !category || !description || !date) {
+      notify("Choose a room and complete all report fields.", "error");
+      return;
+    }
+
+    try {
+      const { error } = await sb.from("maintenance_requests").insert({
+        title: `${category} · Housekeeping report`,
+        description,
+        priority: "normal",
+        room_id: room.id,
+        reported_by: currentUser.id,
+        reported_on: date
+      });
+      if (error) throw error;
+      await loadData();
+      form.reset();
+      document.getElementById("reportDate").value = localDate();
+      notify(`Room ${room.number} report submitted.`);
+    } catch (error) {
+      reportError(error, "Unable to submit the maintenance report:");
     }
   }
 
@@ -999,6 +1089,7 @@
     const form = document.getElementById("inventoryForm");
     form.dataset.editingId = item.id;
     form.elements.namedItem("item_name").value = item.item_name;
+    ensureCategoryOption(item.category);
     form.elements.namedItem("category").value = item.category;
     form.elements.namedItem("unit").value = item.unit;
     form.elements.namedItem("opening_stock").value = 0;
@@ -1149,7 +1240,7 @@
       if (error) throw error;
       await loadData();
       notify(nextStatus === "completed"
-        ? "Checklist completed and cleaning task marked clean."
+        ? "Checklist completed. The room is now awaiting inspection."
         : "Checklist progress saved.");
     } catch (error) {
       reportError(error, "Unable to save checklist progress:");
@@ -1171,6 +1262,7 @@
       if (button) void inspectTask(button);
     });
     document.getElementById("requestForm").addEventListener("submit", (event) => void handleRequestSubmit(event));
+    document.getElementById("reportForm").addEventListener("submit", (event) => void handleReportSubmit(event));
     document.getElementById("lostFoundForm").addEventListener("submit", (event) => void handleLostFoundSubmit(event));
     document.getElementById("lostFoundCancel").addEventListener("click", resetLostFoundForm);
     document.getElementById("lostFoundSearch").addEventListener("input", renderLostFound);
@@ -1184,6 +1276,19 @@
 
     document.getElementById("inventoryForm").addEventListener("submit", (event) => void handleInventorySubmit(event));
     document.getElementById("inventoryCancel").addEventListener("click", resetInventoryForm);
+    const categorySelect = document.getElementById("inventoryCategory");
+    let lastCategory = "";
+    categorySelect.addEventListener("focus", () => { lastCategory = categorySelect.value; });
+    categorySelect.addEventListener("change", () => {
+      if (categorySelect.value !== "__other__") return;
+      const name = (window.prompt("New category name:") || "").trim().slice(0, 80);
+      if (!name) {
+        categorySelect.value = lastCategory;
+        return;
+      }
+      ensureCategoryOption(name);
+      categorySelect.value = name;
+    });
     document.getElementById("inventoryBody").addEventListener("click", (event) => {
       const button = event.target.closest("button[data-action]");
       if (!button) return;
@@ -1221,6 +1326,7 @@
     document.getElementById("todayLabel").textContent = new Intl.DateTimeFormat(undefined, {
       weekday: "long", month: "long", day: "numeric"
     }).format(new Date());
+    document.getElementById("reportDate").value = localDate();
     bindEvents();
     await loadData();
   }

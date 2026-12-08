@@ -1,4 +1,3 @@
-
 const ROLE_TITLES = {
   guest: "Guest", receptionist: "Receptionist", reservation_officer: "Reservation Officer",
   housekeeping: "Housekeeping", maintenance: "Maintenance", manager: "Manager",
@@ -248,46 +247,121 @@ async function applyRoleModuleOverrides(role) {
   }
 }
 
+/* ---------- Manager menu: a few main sections, each opening a row of tabs for its pages ---------- */
+const MANAGER_GROUPS = [
+  { label: "Room Management", icon: "▤", modules: ["Room Management", "Room Types"] },
+  { label: "Reservations", icon: "◷", modules: ["Online Reservation", "Guest Registration", "Check-in", "Check-out", "Room Assignment", "Cancellation", "Cancellation Records"] },
+  { label: "Payment Management", icon: "◈", modules: ["Billing", "Payment"] },
+  { label: "Guest Services", icon: "✦", modules: ["Facilities & Amenities", "Housekeeping", "Maintenance Requests", "Customer Feedback"] },
+  { label: "Reports & Analytics", icon: "▲", modules: ["Reports"] }
+];
+
+// Only the pages the role is allowed to open (ROLE_MENUS) are shown.
+function navGroupsFor(role) {
+  if (role !== "manager") return null;
+  const allowed = new Set(ROLE_MENUS[role] || []);
+  return MANAGER_GROUPS
+    .map((group) => ({ ...group, modules: group.modules.filter((module) => allowed.has(module)) }))
+    .filter((group) => group.modules.length);
+}
+
+function openModule(name) {
+  if (name === "User Management") {
+    window.location.href = "../admin/admin-users.html";
+    return;
+  }
+  if (name === "Housekeeping") {
+    window.location.href = "../housekeeping/housekeeping.html";
+    return;
+  }
+  if (name === "Maintenance Requests") {
+    window.location.href = "../maintenance/maintenance.html";
+    return;
+  }
+  renderModule(name);
+}
+
+function highlightNav(name) {
+  const groups = navGroupsFor(activeRole);
+  if (!groups) return;
+  const group = groups.find((item) => item.modules.includes(name));
+  document.querySelectorAll("#nav .nav-item").forEach((item) => {
+    item.classList.toggle("active", item.dataset.group === (group ? group.label : "Dashboard"));
+  });
+}
+
+// The row of tabs above the page. Called by renderModule every time a page opens.
+function updateSubnav(name) {
+  const groups = navGroupsFor(activeRole);
+  let bar = document.getElementById("subnav");
+  const group = groups && groups.find((item) => item.modules.includes(name));
+  if (!group || group.modules.length < 2) {
+    if (bar) bar.remove();
+    highlightNav(name);
+    return;
+  }
+  if (!bar) {
+    bar = document.createElement("div");
+    bar.id = "subnav";
+    bar.className = "subnav";
+    document.getElementById("content").before(bar);
+  }
+  bar.replaceChildren();
+  group.modules.forEach((module) => {
+    const tab = document.createElement("button");
+    tab.type = "button";
+    tab.className = `subnav-item${module === name ? " active" : ""}`;
+    tab.textContent = module;
+    tab.addEventListener("click", () => openModule(module));
+    bar.appendChild(tab);
+  });
+  highlightNav(name);
+}
+
 function addNavigation(role) {
   const nav = document.getElementById("nav");
   nav.replaceChildren();
-  const items = [
-    ...( ["housekeeping", "maintenance"].includes(role) ? [] : ["Dashboard"]),
-    ...(ROLE_MENUS[role] || []),
-    "Logout"
-  ];
-  items.forEach((name, index) => {
-    if (name.startsWith("## ")) {
+  const groups = navGroupsFor(role);
+  const entries = groups
+    ? [
+        { label: "Dashboard", icon: "⌂", go: "Dashboard" },
+        ...groups.map((group) => ({ label: group.label, icon: group.icon, go: group.modules[0] })),
+        { label: "Logout", icon: "↩", go: "Logout" }
+      ]
+    : [
+        ...(["housekeeping", "maintenance"].includes(role) ? [] : ["Dashboard"]),
+        ...(ROLE_MENUS[role] || []),
+        "Logout"
+      ].map((name) => ({ label: name, go: name }));
+  entries.forEach((entry, index) => {
+    if (entry.label.startsWith("## ")) {
       const heading = document.createElement("div");
       heading.className = "nav-heading";
-      heading.textContent = name.slice(3);
+      heading.textContent = entry.label.slice(3);
       nav.appendChild(heading);
       return;
     }
     const button = document.createElement("button");
     button.type = "button";
     button.className = `nav-item${index === 0 ? " active" : ""}`;
-    button.textContent = name;
+    button.dataset.group = entry.label;
+    if (entry.icon) {
+      const icon = document.createElement("span");
+      icon.className = "nav-icon";
+      icon.setAttribute("aria-hidden", "true");
+      icon.textContent = entry.icon;
+      button.append(icon, entry.label);
+    } else {
+      button.textContent = entry.label;
+    }
     button.addEventListener("click", () => {
-      if (name === "Logout") {
+      if (entry.go === "Logout") {
         signOut();
         return;
       }
       document.querySelectorAll(".nav-item").forEach((item) => item.classList.remove("active"));
       button.classList.add("active");
-      if (name === "User Management") {
-        window.location.href = "../admin/admin-users.html";
-        return;
-      }
-      if (name === "Housekeeping") {
-        window.location.href = "../housekeeping/housekeeping.html";
-        return;
-      }
-      if (name === "Maintenance Requests") {
-        window.location.href = "../maintenance/maintenance.html";
-        return;
-      }
-      renderModule(name);
+      openModule(entry.go);
     });
     nav.appendChild(button);
   });
@@ -337,4 +411,3 @@ function addOverviewBarChart(panel, items, formatValue = (value) => String(value
   });
   panel.appendChild(chart);
 }
-

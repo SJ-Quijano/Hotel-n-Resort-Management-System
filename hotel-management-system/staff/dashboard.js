@@ -1,3 +1,82 @@
+async function renderManagerOverview() {
+  const { content, panel } = setContentTitle("At a glance", "Today's snapshot of the hotel.");
+  const today = todayLocal();
+  const safe = async (task) => {
+    try { return await task(); } catch (error) { notify(error.message, "error"); return null; }
+  };
+
+  const totalRooms = await safe(() => countRecords("rooms"));
+  const inHouse = await safe(() => countRecords("reservations", (q) => q.eq("status", "checked_in")));
+  const arrivals = await safe(() => countRecords("reservations", (q) => q.eq("check_in", today).not("status", "in", "(cancelled,no_show)")));
+  const departures = await safe(() => countRecords("reservations", (q) => q.eq("check_out", today).in("status", ["checked_in", "checked_out"])));
+  const revenue = await safe(async () => {
+    const rows = await loadAllRows("payments", "amount",
+      (q) => q.eq("status", "completed").gte("paid_at", localDayStart(today)).lt("paid_at", nextLocalDayStart(today)), "paid_at");
+    return rows.reduce((sum, row) => sum + Number(row.amount || 0), 0);
+  });
+  const unpaid = await safe(async () => {
+    const invoices = await loadAllRows("invoices", "id,total", (q) => q.neq("status", "void"), "issued_at");
+    const payments = await loadAllRows("payments", "invoice_id,amount", (q) => q.eq("status", "completed"), "paid_at");
+    const paid = new Map();
+    payments.forEach((p) => paid.set(p.invoice_id, (paid.get(p.invoice_id) || 0) + Number(p.amount || 0)));
+    return invoices.reduce((sum, inv) => sum + Math.max(Number(inv.total || 0) - (paid.get(inv.id) || 0), 0), 0);
+  });
+
+  const stats = document.createElement("div");
+  stats.className = "stat-grid";
+  const occupancy = totalRooms ? `${Math.round((inHouse / totalRooms) * 100)}% occupancy` : "";
+  addOverviewStat(stats, "Rooms occupied", inHouse === null ? "—" : `${inHouse} of ${totalRooms ?? "—"}`, occupancy);
+  addOverviewStat(stats, "Arrivals today", arrivals ?? "—", "Bookings with check-in today");
+  addOverviewStat(stats, "Departures today", departures ?? "—", "Guests checking out today");
+  addOverviewStat(stats, "Revenue today", revenue === null ? "—" : currency(revenue), "Payments received today");
+  addOverviewStat(stats, "Unpaid balance", unpaid === null ? "—" : currency(unpaid), "Open invoices, all dates");
+  panel.appendChild(stats);
+  content.appendChild(panel);
+}
+
+async function renderAccountantOverview() {
+  const { content, panel } = setContentTitle("At a glance", "Money in and money still owed.");
+  const today = todayLocal();
+  const monthStart = `${today.slice(0, 7)}-01`;
+  const nextMonth = new Date(`${monthStart}T00:00:00`);
+  nextMonth.setMonth(nextMonth.getMonth() + 1);
+  const safe = async (task) => {
+    try { return await task(); } catch (error) { notify(error.message, "error"); return null; }
+  };
+  const collected = (from, to) => safe(async () => {
+    const rows = await loadAllRows("payments", "amount",
+      (q) => q.eq("status", "completed").gte("paid_at", from).lt("paid_at", to), "paid_at");
+    return rows.reduce((sum, row) => sum + Number(row.amount || 0), 0);
+  });
+  const paidToday = await collected(localDayStart(today), nextLocalDayStart(today));
+  const paidMonth = await collected(localDayStart(monthStart), nextMonth.toISOString());
+  const owed = await safe(async () => {
+    const invoices = await loadAllRows("invoices", "id,total", (q) => q.neq("status", "void"), "issued_at");
+    const payments = await loadAllRows("payments", "invoice_id,amount", (q) => q.eq("status", "completed"), "paid_at");
+    const paid = new Map();
+    payments.forEach((p) => paid.set(p.invoice_id, (paid.get(p.invoice_id) || 0) + Number(p.amount || 0)));
+    const open = invoices.filter((inv) => Number(inv.total || 0) - (paid.get(inv.id) || 0) > 0);
+    return {
+      balance: open.reduce((sum, inv) => sum + Number(inv.total || 0) - (paid.get(inv.id) || 0), 0),
+      count: open.length
+    };
+  });
+  const unbilled = await safe(async () => {
+    const rows = await loadAllRows("service_usage", "quantity,unit_price,invoice_id", (q) => q.is("invoice_id", null), "used_at");
+    return rows.reduce((sum, row) => sum + Number(row.quantity || 0) * Number(row.unit_price || 0), 0);
+  });
+
+  const stats = document.createElement("div");
+  stats.className = "stat-grid";
+  addOverviewStat(stats, "Collected today", paidToday === null ? "—" : currency(paidToday), "Payments received today");
+  addOverviewStat(stats, "Collected this month", paidMonth === null ? "—" : currency(paidMonth), "Payments received since the 1st");
+  addOverviewStat(stats, "Unpaid balance", owed === null ? "—" : currency(owed.balance), "Open invoices, all dates");
+  addOverviewStat(stats, "Unpaid invoices", owed === null ? "—" : owed.count, "Invoices with a balance");
+  addOverviewStat(stats, "Extras not yet invoiced", unbilled === null ? "—" : currency(unbilled), "Services posted but not billed");
+  panel.appendChild(stats);
+  content.appendChild(panel);
+}
+
 async function renderOverview() {
   if (activeRole === "admin") {
     try {
@@ -12,6 +91,9 @@ async function renderOverview() {
   if (activeRole === "reservation_officer" && window.ReservationDesk) {
     return await ReservationDesk.overview();
   }
+
+  if (activeRole === "manager") return await renderManagerOverview();
+  if (activeRole === "accountant") return await renderAccountantOverview();
   
   const { content, panel } = setContentTitle("At a glance", "A live snapshot of the records available to your account.");
   const stats = document.createElement("div");
@@ -72,6 +154,7 @@ function nextLocalDayStart(date) {
 }
 
 async function renderModule(name) {
+  updateSubnav(name);
   document.getElementById("sectionEyebrow").textContent = "PROPERTY MANAGEMENT";
   try {
     const menu = ROLE_MENUS[activeRole] || [];
@@ -95,10 +178,12 @@ async function renderModule(name) {
     if (name === "Guest Registration") return await renderGuestRegistration(content);
     if (name === "Room Assignment") return await renderRoomAssignment(content);
     if (name === "Room Management") return await renderRooms(content);
+    if (name === "Room Types") return await renderRooms(content, "Room Types");
     if (name === "Reservations") return await renderReservations(content, "all");
     if (name === "Check-in") return await renderReservations(content, "checkin");
     if (name === "Check-out") return await renderReservations(content, "checkout");
     if (name === "Cancellation") return await renderReservations(content, "cancel");
+    if (name === "Cancellation Records" && window.ReservationDeskRecords) return await ReservationDeskRecords.renderCancellations(content);
     if (name === "Online Reservation") return await renderAvailability(content, activeRole !== "guest");
     if (name === "Facilities & Amenities") return await renderFacilities(content);
     if (name === "Billing") return await renderBilling(content);

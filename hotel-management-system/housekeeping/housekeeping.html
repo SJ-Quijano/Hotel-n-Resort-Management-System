@@ -70,11 +70,11 @@
         </div>
         <div class="stat-grid">
           <article class="stat-card"><span class="stat-icon hk-icon-navy" aria-hidden="true">▦</span><div><p>Total rooms</p><strong id="statTotal">0</strong><small>Rooms in the property</small></div></article>
-          <article class="stat-card"><span class="stat-icon hk-icon-green" aria-hidden="true">✓</span><div><p>Clean rooms</p><strong id="statCleaned">0</strong><small>Clean or inspected</small></div></article>
+          <article class="stat-card"><span class="stat-icon hk-icon-green" aria-hidden="true">✓</span><div><p>Clean rooms</p><strong id="statCleaned">0</strong><small>Inspected and ready to book</small></div></article>
           <article class="stat-card"><span class="stat-icon hk-icon-amber" aria-hidden="true">◷</span><div><p>Dirty rooms</p><strong id="statToClean">0</strong><small>Waiting for cleaning</small></div></article>
           <article class="stat-card"><span class="stat-icon hk-icon-blue" aria-hidden="true">✦</span><div><p>Cleaning in progress</p><strong id="statInProgress">0</strong><small>Currently being cleaned</small></div></article>
           <article class="stat-card"><span class="stat-icon hk-icon-purple" aria-hidden="true">◎</span><div><p>Pending cleaning tasks</p><strong id="statPendingTasks">0</strong><small>Open room tasks</small></div></article>
-          <article class="stat-card"><span class="stat-icon hk-icon-purple" aria-hidden="true">⌕</span><div><p>Waiting for inspection</p><strong id="statInspection">0</strong><small>Clean, not yet inspected</small></div></article>
+          <article class="stat-card"><span class="stat-icon hk-icon-purple" aria-hidden="true">⌕</span><div><p>Waiting for inspection</p><strong id="statInspection">0</strong><small>Cleaned, waiting for the inspection</small></div></article>
           <article class="stat-card"><span class="stat-icon hk-icon-blue" aria-hidden="true">♙</span><div><p>Staff on duty</p><strong id="statStaffOnDuty">0</strong><small>Assigned to today's tasks</small></div></article>
         </div>
       </section>
@@ -114,9 +114,9 @@
         </div>
         <div class="room-grid" id="roomGrid"></div>
         <div class="status-legend" aria-label="Room status legend">
-          <span><i class="legend-clean"></i> Clean</span><span><i class="legend-occupied"></i> Occupied</span>
+          <span><i class="legend-clean"></i> Clean (ready)</span><span><i class="legend-occupied"></i> Occupied</span>
           <span><i class="legend-dirty"></i> Dirty</span><span><i class="legend-progress"></i> Cleaning</span>
-          <span><i class="legend-inspection"></i> Inspected</span><span><i class="legend-maintenance"></i> Under maintenance</span>
+          <span><i class="legend-inspection"></i> Awaiting inspection</span><span><i class="legend-maintenance"></i> Under maintenance</span>
         </div>
       </section>
 
@@ -153,7 +153,7 @@
 
       <section class="hk-panel" id="roomInspection" aria-labelledby="inspectionTitle" data-page="room-inspection">
         <div class="section-title">
-          <div><p class="panel-kicker">QUALITY CONTROL</p><h2 id="inspectionTitle">Rooms Waiting for Inspection</h2><p>Approve completed cleaning tasks to mark rooms inspected and ready.</p></div>
+          <div><p class="panel-kicker">QUALITY CONTROL</p><h2 id="inspectionTitle">Rooms Waiting for Inspection</h2><p>Approve cleaned rooms. A room is marked Clean, and can be booked, only after it passes inspection.</p></div>
         </div>
         <div class="table-wrap">
           <table>
@@ -187,8 +187,12 @@
         <form class="hk-form hk-feature-form" id="inventoryForm">
           <div class="form-intro"><strong id="inventoryFormTitle">Add an inventory item</strong><span>Initial stock is recorded as a stock-in transaction.</span></div>
           <div class="form-field"><label for="inventoryName">Item name</label><input id="inventoryName" name="item_name" required maxlength="120" /></div>
-          <div class="form-field"><label for="inventoryCategory">Category</label><input id="inventoryCategory" name="category" list="inventoryCategories" required maxlength="80" />
-            <datalist id="inventoryCategories"><option value="Bedsheets"></option><option value="Pillowcases"></option><option value="Towels"></option><option value="Blankets"></option><option value="Toiletries"></option><option value="Cleaning Supplies"></option></datalist>
+          <div class="form-field"><label for="inventoryCategory">Category</label>
+            <select id="inventoryCategory" name="category" required>
+              <option value="">Choose a category</option>
+              <option>Bedsheets</option><option>Pillowcases</option><option>Towels</option><option>Blankets</option><option>Toiletries</option><option>Cleaning Supplies</option>
+              <option value="__other__">Other… (add a new category)</option>
+            </select>
           </div>
           <div class="form-field"><label for="inventoryUnit">Unit</label><input id="inventoryUnit" name="unit" required maxlength="32" placeholder="e.g. pieces, bottles" /></div>
           <div class="form-field"><label for="inventoryOpeningStock">Opening stock</label><input id="inventoryOpeningStock" name="opening_stock" type="number" min="0" step="1" value="0" required /></div>
@@ -259,7 +263,27 @@
           <article><span>Total rooms</span><strong id="reportRooms">0</strong></article>
           <article><span>Open cleaning tasks</span><strong id="reportOpenTasks">0</strong></article>
           <article><span>Completed tasks</span><strong id="reportCompletedTasks">0</strong></article>
-          <article><span>Inspected rooms</span><strong id="reportInspectedRooms">0</strong></article>
+          <article><span>Clean rooms (ready to book)</span><strong id="reportInspectedRooms">0</strong></article>
+        </div>
+      </section>
+
+      <section class="hk-panel" id="roomReports" aria-labelledby="roomReportsTitle" data-page="reports">
+        <div class="section-title">
+          <div><p class="panel-kicker">MAINTENANCE</p><h2 id="roomReportsTitle">Report a room problem</h2><p>Report damage or a repair need. It is sent to maintenance.</p></div>
+        </div>
+        <form class="hk-form request-form" id="reportForm">
+          <div class="form-intro"><strong>Add a room report</strong><span>Log damage or a maintenance issue found while cleaning.</span></div>
+          <div class="form-field"><label for="reportRoom">Room number</label><input id="reportRoom" name="room" required maxlength="12" placeholder="e.g. 204" /></div>
+          <div class="form-field"><label for="reportCategory">Category</label><select id="reportCategory" name="category" required><option value="">Choose a category</option><option>Damage</option><option>Plumbing</option><option>Electrical</option><option>Furniture</option><option>Air conditioning</option><option>Other</option></select></div>
+          <div class="form-field request-description"><label for="reportDescription">Description</label><input id="reportDescription" name="description" required maxlength="300" placeholder="e.g. Cracked bathroom mirror" /></div>
+          <div class="form-field"><label for="reportDate">Date</label><input id="reportDate" name="date" type="date" required /></div>
+          <button class="hk-button hk-button-primary" type="submit">＋ Submit report</button>
+        </form>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>Room</th><th>Category</th><th>Description</th><th>Date</th></tr></thead>
+            <tbody id="reportsBody"></tbody>
+          </table>
         </div>
       </section>
 
@@ -269,7 +293,7 @@
         </div>
         <div class="history-filters">
           <div class="form-field"><label for="historySearch">Search records</label><input id="historySearch" type="search" placeholder="Search room, staff or cleaning type" /></div>
-          <div class="form-field"><label for="historyFilter">Filter by status</label><select id="historyFilter"><option value="">All statuses</option><option value="clean">Clean</option><option value="inspected">Inspected</option></select></div>
+          <div class="form-field"><label for="historyFilter">Filter by status</label><select id="historyFilter"><option value="">All statuses</option><option value="clean">Awaiting inspection</option><option value="inspected">Clean</option></select></div>
           <div class="form-field"><label for="historyTypeFilter">Filter by cleaning type</label><select id="historyTypeFilter"><option value="">All cleaning types</option><option>Regular Cleaning</option><option>Check-out Cleaning</option><option>Deep Cleaning</option><option>Special Request</option></select></div>
         </div>
         <div class="table-wrap">

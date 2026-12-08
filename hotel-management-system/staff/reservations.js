@@ -347,6 +347,7 @@ async function renderReservations(content, mode) {
 
   const tableRows = mode === "checkin" ? rows.filter((item) => ["reserved", "checked_in"].includes(item.status) && item.check_in <= todayLocal())
     : mode === "checkout" ? rows.filter((item) => ["checked_in", "checked_out"].includes(item.status) && item.check_out <= todayLocal())
+      : mode === "cancel" && !isGuest ? rows.filter((item) => ["pending", "reserved"].includes(item.status) && item.check_in >= todayLocal())
       : isGuest || mode === "cancel" ? rows.filter((item) => item.status === "reserved" && item.check_in > todayLocal())
         : rows;
   const drawTable = () => {
@@ -523,27 +524,32 @@ async function renderReservations(content, mode) {
         actions.appendChild(invoice);
       } else if (mode && tableRows.includes(reservation)
         && (isGuest || ["admin", "manager", "receptionist", "reservation_officer"].includes(activeRole))) {
-        const button = document.createElement("button");
-        button.className = "button button-outline button-small";
-        button.type = "button";
-        button.textContent = mode === "checkin" ? "Check in" : mode === "checkout" ? "Check out" : "Cancel";
-        button.addEventListener("click", async () => {
-          button.disabled = true;
-          const { error } = isGuest
-            ? await sb.rpc("cancel_own_reservation", { p_reservation_id: reservation.id })
-            : await sb.rpc("transition_reservation", {
-              p_reservation_id: reservation.id,
-              p_status: mode === "checkin" ? "checked_in" : mode === "checkout" ? "checked_out" : "cancelled"
-            });
-          if (error) {
-            notify(error.message, "error");
-            button.disabled = false;
-            return;
-          }
-          notify(`Reservation ${humanize(mode === "checkin" ? "checked_in" : mode === "checkout" ? "checked_out" : "cancelled")}.`);
-          await renderModule(mode === "checkin" ? "Check-in" : mode === "checkout" ? "Check-out" : isGuest ? "My Reservations" : "Cancellation");
-        });
-        actions.appendChild(button);
+        if (mode === "cancel" && !isGuest && window.ReservationDeskCore) {
+          // Staff cancel with a reason and who cancelled, so the guest gets the right email.
+          ReservationDeskCore.addCancelButtons(actions, reservation, "Cancellation");
+        } else {
+          const button = document.createElement("button");
+          button.className = "button button-outline button-small";
+          button.type = "button";
+          button.textContent = mode === "checkin" ? "Check in" : mode === "checkout" ? "Check out" : "Cancel";
+          button.addEventListener("click", async () => {
+            button.disabled = true;
+            const { error } = isGuest
+              ? await sb.rpc("cancel_own_reservation", { p_reservation_id: reservation.id })
+              : await sb.rpc("transition_reservation", {
+                p_reservation_id: reservation.id,
+                p_status: mode === "checkin" ? "checked_in" : mode === "checkout" ? "checked_out" : "cancelled"
+              });
+            if (error) {
+              notify(error.message, "error");
+              button.disabled = false;
+              return;
+            }
+            notify(`Reservation ${humanize(mode === "checkin" ? "checked_in" : mode === "checkout" ? "checked_out" : "cancelled")}.`);
+            await renderModule(mode === "checkin" ? "Check-in" : mode === "checkout" ? "Check-out" : isGuest ? "My Reservations" : "Cancellation");
+          });
+          actions.appendChild(button);
+        }
       }
       row.appendChild(actions);
     });
