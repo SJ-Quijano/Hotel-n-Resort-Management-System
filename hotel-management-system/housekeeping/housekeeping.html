@@ -17,6 +17,7 @@
         <span class="hk-brand-mark" aria-hidden="true">L</span>
         <span>LUNARA<small>HOTEL OPERATIONS</small></span>
       </a>
+      <!--               NAVIGATION NGANIII         -->
       <nav class="hk-nav" aria-label="Main navigation">
         <div class="hk-nav-group">
           <p class="hk-nav-label">WORKSPACE</p>
@@ -35,13 +36,14 @@
         </div>
         <div class="hk-nav-group">
           <p class="hk-nav-label">SYSTEM</p>
-          <a href="#settings" data-page-link="settings"><span aria-hidden="true">⚙</span> Settings</a>
+          <!--<a href="#settings" data-page-link="settings"><span aria-hidden="true">⚙</span> Settings</a>-->
           <button class="hk-nav-logout" type="button" id="logoutButton"><span aria-hidden="true">↪</span> Log Out</button>
         </div>
       </nav>
       <div class="hk-sidebar-foot"><span class="hk-status-dot"></span> Property operations</div>
     </aside>
 
+          <!--         BASTA ITO NASA TAAS         -->
     <main class="hk-main" id="mainContent">
       <header class="hk-topbar">
         <div>
@@ -54,6 +56,7 @@
       <div id="toast" class="hk-toast" role="status" aria-live="polite"></div>
       <div id="storageNotice" class="hk-storage-notice" role="alert" hidden></div>
 
+      <!--              INTRO THE BIG BLUE SHITS         -->
       <section class="page-intro" aria-labelledby="pageTitle" data-page="dashboard">
         <div>
           <p class="hk-eyebrow">LUNARA HOTEL &amp; RESORT</p>
@@ -63,6 +66,7 @@
         <a class="hk-button hk-button-light" href="#staff-assignments">View my schedule <span aria-hidden="true">↓</span></a>
       </section>
 
+      <!--                 THE BOXY SHITS BELOW THE BLUE INTRO          -->
       <section aria-labelledby="overviewTitle" data-page="dashboard">
         <div class="section-title">
           <div><h2 id="overviewTitle">Today at a glance</h2><p>Your room assignments and progress for today.</p></div>
@@ -78,7 +82,7 @@
           <article class="stat-card"><span class="stat-icon hk-icon-blue" aria-hidden="true">♙</span><div><p>Staff on duty</p><strong id="statStaffOnDuty">0</strong><small>Assigned to today's tasks</small></div></article>
         </div>
       </section>
-
+        <!--              BELOW THE BOXY SHITS      -->
       <section class="hk-dashboard-grid" aria-label="Today's housekeeping overview" data-page="dashboard">
         <article class="hk-panel">
           <div class="section-title"><div><p class="panel-kicker">TODAY</p><h2>Today's Cleaning Schedule</h2><p>Tasks scheduled for the current day.</p></div></div>
@@ -93,7 +97,7 @@
           <ul class="hk-activity-list" id="lowStockList"></ul>
         </article>
       </section>
-
+      <!--        CLEANING TASKS NAV                  -->
       <section class="hk-panel" id="cleaningTasks" aria-labelledby="tasksTitle" data-page="cleaning-tasks">
         <div class="section-title">
           <div><p class="panel-kicker">YOUR ASSIGNMENTS</p><h2 id="tasksTitle">Room cleaning tasks</h2><p>Update each room as you work through your shift.</p></div>
@@ -106,7 +110,7 @@
           </table>
         </div>
       </section>
-
+      <!--                   ROOM STATUS NAV        --->
       <section class="hk-panel" id="roomMonitoring" aria-labelledby="roomsTitle" data-page="room-status">
         <div class="section-title">
           <div><p class="panel-kicker">ROOM READINESS</p><h2 id="roomsTitle">Room status monitoring</h2><p>See the latest condition of every assigned room.</p></div>
@@ -114,12 +118,12 @@
         </div>
         <div class="room-grid" id="roomGrid"></div>
         <div class="status-legend" aria-label="Room status legend">
-          <span><i class="legend-clean"></i> Clean (ready)</span><span><i class="legend-occupied"></i> Occupied</span>
+          <span><i class="legend-clean"></i> Clean (ready)</span>
           <span><i class="legend-dirty"></i> Dirty</span><span><i class="legend-progress"></i> Cleaning</span>
-          <span><i class="legend-inspection"></i> Awaiting inspection</span><span><i class="legend-maintenance"></i> Under maintenance</span>
+          <span><i class="legend-inspection"></i> Awaiting inspection</span>
         </div>
       </section>
-
+      <!--        STAFF ASSIGNMENTS NAV      -->
       <section class="hk-panel" id="cleaningSchedule" aria-labelledby="scheduleTitle" data-page="staff-assignments">
         <div class="section-title">
           <div><p class="panel-kicker">YOUR SHIFT</p><h2 id="scheduleTitle">Housekeeping schedule</h2><p>Assigned tasks arranged by date and room.</p></div>
@@ -132,7 +136,7 @@
           </table>
         </div>
       </section>
-
+       <!--              CLEANING TASKS BELOW        -->
       <section class="hk-panel" id="guestRequests" aria-labelledby="requestsTitle" data-page="cleaning-tasks">
         <div class="section-title">
           <div><p class="panel-kicker">GUEST CARE</p><h2 id="requestsTitle">Cleaning requests</h2><p>Special requests from guests and the front desk.</p></div>
@@ -150,7 +154,7 @@
           </table>
         </div>
       </section>
-
+      <!--           ROOM INSPECTION      -->
       <section class="hk-panel" id="roomInspection" aria-labelledby="inspectionTitle" data-page="room-inspection">
         <div class="section-title">
           <div><p class="panel-kicker">QUALITY CONTROL</p><h2 id="inspectionTitle">Rooms Waiting for Inspection</h2><p>Approve cleaned rooms. A room is marked Clean, and can be booked, only after it passes inspection.</p></div>
@@ -162,7 +166,7 @@
           </table>
         </div>
       </section>
-
+      <!--               CLEANING CHECKLISH NAV     -->
       <section class="hk-panel" aria-labelledby="checklistTitle" data-page="cleaning-checklist">
         <div class="section-title">
           <div><p class="panel-kicker">ROOM STANDARD</p><h2 id="checklistTitle">Cleaning Checklist</h2><p>Start a checklist or resume one with its saved item progress.</p></div>
@@ -178,7 +182,7 @@
         </form>
         <div class="hk-checklist-list" id="checklistList" aria-live="polite"></div>
       </section>
-
+      <!--       LINEN AND SUPPLIES NAV    -->
       <section class="hk-panel" aria-labelledby="suppliesTitle" data-page="linen-supplies">
         <div class="section-title">
           <div><p class="panel-kicker">INVENTORY</p><h2 id="suppliesTitle">Linen &amp; Supplies</h2><p>Track housekeeping stock and record each stock-in or stock-out movement.</p></div>
@@ -213,7 +217,7 @@
           </table>
         </div>
       </section>
-
+      <!--        LOST AND FOUND            -->
       <section class="hk-panel" aria-labelledby="lostFoundTitle" data-page="lost-found">
         <div class="section-title">
           <div><p class="panel-kicker">GUEST CARE</p><h2 id="lostFoundTitle">Lost &amp; Found</h2><p>Record found items and maintain a searchable claim and return history.</p></div>
@@ -244,17 +248,16 @@
           </table>
         </div>
       </section>
-
+      <!--            SETTINGS            -->
       <section class="hk-panel" aria-labelledby="settingsTitle" data-page="settings">
         <div class="section-title">
-          <div><p class="panel-kicker">SYSTEM</p><h2 id="settingsTitle">Housekeeping Settings</h2><p>Housekeeping does not currently use module-wide settings.</p></div>
+          <div><p class="panel-kicker">SYSTEM</p><h2 id="settingsTitle">Housekeeping Settings</h2></div>
         </div>
         <div class="hk-empty-note">
-          <p>Hotel support email, default check-in and check-out times, and online booking availability remain in Property Administration’s existing System Settings.</p>
-          <p>Linen and supply minimums are stored on each inventory item, and cleaning dates are stored on housekeeping tasks. Expected duration, notification preferences, and configurable inspection rules are not supported by the current database, so no duplicate settings are created.</p>
+          <P>NO SETTINGS AVAILABLE YET</P>
         </div>
       </section>
-
+      <!---                 HOUSEKEEPING REPORTS          -->
       <section class="hk-panel" aria-labelledby="reportsTitle" data-page="reports">
         <div class="section-title">
           <div><p class="panel-kicker">ANALYTICS</p><h2 id="reportsTitle">Housekeeping Reports</h2><p>Live totals calculated from room and cleaning-task records.</p></div>
@@ -274,7 +277,7 @@
         <form class="hk-form request-form" id="reportForm">
           <div class="form-intro"><strong>Add a room report</strong><span>Log damage or a maintenance issue found while cleaning.</span></div>
           <div class="form-field"><label for="reportRoom">Room number</label><input id="reportRoom" name="room" required maxlength="12" placeholder="e.g. 204" /></div>
-          <div class="form-field"><label for="reportCategory">Category</label><select id="reportCategory" name="category" required><option value="">Choose a category</option><option>Damage</option><option>Plumbing</option><option>Electrical</option><option>Furniture</option><option>Air conditioning</option><option>Other</option></select></div>
+          <div class="form-field"><label for="reportCategory">Category</label><select id="reportCategory" name="category" required><option value="">Choose a category</option><option>Air Conditioning</option><option>Electrical Problems</option><option>Plumbing and Water Leakage</option><option>Furniture Damage</option><option>Appliance Problems</option><option>General Facility Repairs</option></select></div>
           <div class="form-field request-description"><label for="reportDescription">Description</label><input id="reportDescription" name="description" required maxlength="300" placeholder="e.g. Cracked bathroom mirror" /></div>
           <div class="form-field"><label for="reportDate">Date</label><input id="reportDate" name="date" type="date" required /></div>
           <button class="hk-button hk-button-primary" type="submit">＋ Submit report</button>

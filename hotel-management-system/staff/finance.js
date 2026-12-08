@@ -21,7 +21,7 @@ async function renderBilling(content, paymentOnly = false) {
       quantity.input.max = "1000";
       quantity.input.step = "1";
       quantity.input.value = "1";
-      const usagePanel = addPanel(content, "Post a guest service", "The database uses the configured service price, not a price supplied by the browser.");
+      const usagePanel = addPanel(content, "Post a guest service");
       makeForm(usagePanel, [serviceReservation, service, quantity], "Add service usage", async (form) => {
         const { error } = await sb.rpc("record_service_usage", {
           p_reservation_id: serviceReservation.input.value,
@@ -69,7 +69,7 @@ async function renderBilling(content, paymentOnly = false) {
         extrasTotals.set(c.reservation_id, (extrasTotals.get(c.reservation_id) || 0) + Number(c.unit_price) * Number(c.quantity));
       });
       const extraStays = reservations.filter((r) => extrasTotals.has(r.id) && invoices.some((inv) => inv.reservation_id === r.id));
-      const extrasPanel = addPanel(content, "Invoice extras", "Services posted after the room invoice was issued. This creates a second invoice containing only those services.");
+      const extrasPanel = addPanel(content, "Invoice extras", "Services posted after the room invoice was issued. A second invoice containing only those services.");
       if (!extraStays.length) {
         const note = document.createElement("p");
         note.className = "muted-note";
@@ -85,7 +85,7 @@ async function renderBilling(content, paymentOnly = false) {
         });
       }
     }
-    const panelCreate = addPanel(content, "Issue invoice", "Invoice totals are calculated by the database from the booked rate and recorded service usage.");
+    const panelCreate = addPanel(content, "Issue invoice");
     const reservation = makeSelect("Reservation", "invoiceReservation", candidates.map((item) => [item.id, `${item.guests?.full_name || "Guest"} · ${item.rooms?.room_number || ""} · ${formatDate(item.check_in)}`]));
     makeForm(panelCreate, [reservation], "Create invoice", async () => {
       const { data, error } = await sb.rpc("create_invoice", {
@@ -119,7 +119,7 @@ async function renderBilling(content, paymentOnly = false) {
     syncAmount();
     const method = makeSelect("Method", "paymentMethod", [["cash", "Cash"], ["card", "Card"], ["bank_transfer", "Bank transfer"], ["online", "Online"]]);
     const reference = makeInput("Reference", "paymentReference", "text", false);
-    const paymentForm = addPanel(content, "Record payment", "Payments cannot exceed the remaining invoice balance; the balance is checked in a database transaction.");
+    const paymentForm = addPanel(content, "Record payment");
     makeForm(paymentForm, [invoice, amount, method, reference], "Record payment", async (form) => {
       const { error } = await sb.rpc("record_payment", {
         p_invoice_id: Number(invoice.input.value),

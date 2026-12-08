@@ -3,7 +3,8 @@
 
   const CLEANING_STATUSES = ["dirty", "cleaning", "clean", "inspected"];
   const REQUEST_STATUSES = ["pending", "in_progress", "completed"];
-  const VIEWS = new Map([
+  //NAVIGATIONS
+  const VIEWS = new Map([  
     ["dashboard", "Dashboard"],
     ["room-status", "Room Status"],
     ["cleaning-tasks", "Cleaning Tasks"],
@@ -70,7 +71,7 @@
   }
 
   function formatInventoryQuantity(quantity, unit) {
-    return `${quantity} ${isValidInventoryUnit(unit) ? String(unit).trim() : "unit label needs correction"}`;
+    return isValidInventoryUnit(unit) ? `${quantity} ${String(unit).trim()}` : String(quantity);
   }
 
   function statusBadge(status, styleKey) {
@@ -304,7 +305,7 @@
       data.inventoryHistory = transactionResult.data || [];
       const invalidUnits = data.inventory.filter((item) => !isValidInventoryUnit(item.unit)).length;
       setFeatureState("inventoryState", invalidUnits
-        ? `${invalidUnits} supply item(s) have an invalid unit label. Edit those items to correct the label; stock quantities are unchanged.`
+        ? `${invalidUnits} supply item(s) need a unit word such as "pieces" (a number was saved instead). Click Edit on each one and type the unit; stock quantities are unchanged.`
         : "");
     }
 
@@ -468,7 +469,7 @@
       appendCell(row, item.item_name);
       appendCell(row, item.category);
       appendCell(row, item.current_stock);
-      const unitCell = appendCell(row, isValidInventoryUnit(item.unit) ? String(item.unit).trim() : "Correct unit label");
+      const unitCell = appendCell(row, isValidInventoryUnit(item.unit) ? String(item.unit).trim() : "");
       if (!isValidInventoryUnit(item.unit)) {
         unitCell.title = `Stored unit label: ${item.unit}. Edit this item to correct it.`;
         unitCell.classList.add("invalid-unit-label");
@@ -754,7 +755,6 @@
       head.append(element("strong", "", `Room ${room.number}`), element("span", "room-type-icon", "⌂"));
       card.appendChild(head);
       card.appendChild(element("p", "", room.type));
-      card.appendChild(element("p", "", `Guest: ${room.guest}`));
       const specialState = ["maintenance", "out_of_service", "inactive"].includes(room.status) || room.status === "occupied";
       card.appendChild(specialState ? statusBadge(roomLabel(room)) : cleaningBadge(room.cleaningStatus));
       grid.appendChild(card);
@@ -1136,7 +1136,7 @@
     form.elements.namedItem("item_name").value = item.item_name;
     ensureCategoryOption(item.category);
     form.elements.namedItem("category").value = item.category;
-    form.elements.namedItem("unit").value = item.unit;
+    form.elements.namedItem("unit").value = isValidInventoryUnit(item.unit) ? item.unit : "";
     form.elements.namedItem("opening_stock").value = 0;
     form.elements.namedItem("opening_stock").disabled = true;
     form.elements.namedItem("minimum_stock").value = item.minimum_stock;
@@ -1222,6 +1222,10 @@
       }
       notify("Inventory item deleted.");
     } catch (error) {
+      if (error && (error.code === "23503" || /foreign key/i.test(error.message || ""))) {
+        notify("This item has stock history, so it can't be deleted. Its history is kept for your records.", "error");
+        return;
+      }
       reportError(error, "Unable to delete the inventory item:");
     }
   }

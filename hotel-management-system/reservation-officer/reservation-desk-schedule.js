@@ -181,7 +181,7 @@
     panel.appendChild(search);
     panel.appendChild(results);
 
-    const ratesPanel = addPanel(content, "Room types and rates", "Official nightly rates. Only a manager can change them.");
+    const ratesPanel = addPanel(content, "Room types and rates", "Official nightly rates.");
     makeTable(
       ratesPanel,
       ["Room type", "Description", "Capacity", "Nightly rate", "Status"],

@@ -477,7 +477,7 @@
     const recordPanel = addPanel(
       content,
       "Record a payment",
-      "Choose the invoice, confirm the amount received, and record how it was paid. A payment cannot be more than the balance."
+      "Choose the invoice, confirm the amount received, and record how it was paid."
     );
     const outstanding = invoices.filter((invoice) => ["unpaid", "partial", "partially_paid"].includes(invoice.status) && balanceOf(invoice) > 0);
     if (!outstanding.length) {
@@ -531,7 +531,7 @@
     const servicePanel = addPanel(
       content,
       "Post a guest service",
-      "Charge a service to a guest's stay. The price comes from the service list, not from this page."
+      "Charge a service to a guest's stay."
     );
     const stays = reservations
       .filter((r) => ["reserved", "checked_in"].includes(r.status))
@@ -605,7 +605,7 @@
       extrasTotals.set(c.reservation_id, (extrasTotals.get(c.reservation_id) || 0) + Number(c.unit_price) * Number(c.quantity));
     });
     const extraStays = reservations.filter((r) => extrasTotals.has(r.id) && invoices.some((inv) => inv.reservation_id === r.id));
-    const extrasPanel = addPanel(content, "Invoice extras", "Services posted after the room invoice was issued. This creates a second invoice containing only those services.");
+    const extrasPanel = addPanel(content, "Invoice extras", "Services posted after the room invoice was issued. A second invoice containing only those services.");
     if (!extraStays.length) {
       const note = document.createElement("p");
       note.className = "muted-note";
@@ -1065,7 +1065,7 @@
         return;
       }
       if (!/^09\d{9}$/.test(phone)) {
-        notify("The phone number must be exactly 11 digits and start with 09, like 09171234567.", "error");
+        notify("Invalid phone number. Please enter an 11-digit number starting with 09.", "error");
         phoneField.input.focus();
         return;
       }

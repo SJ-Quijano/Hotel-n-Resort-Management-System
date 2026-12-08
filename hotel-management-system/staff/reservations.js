@@ -194,7 +194,7 @@ async function renderReservations(content, mode) {
   const isGuest = activeRole === "guest";
   const isAdmin = activeRole === "admin" && mode === "all";
   const isStayOperation = mode === "checkin" || mode === "checkout";
-  const panel = addPanel(content, isAdmin ? "Reservation history & schedule" : mode === "checkin" ? "Today's arrivals & check-in" : mode === "checkout" ? "Today's departures & check-out" : "Reservations", isGuest ? "View and manage your upcoming and past stays." : isStayOperation ? "Review guest details, room assignments, stay dates, charges, and balances before approving a stay status change." : "Reservation records and changes are protected by role-based database policies.");
+  const panel = addPanel(content, isAdmin ? "Reservation history & schedule" : mode === "checkin" ? "Today's arrivals & check-in" : mode === "checkout" ? "Today's departures & check-out" : "Reservations", isGuest ? "View and manage your upcoming and past stays." : isStayOperation ? "Review guest details, room assignments, stay dates, charges, and balances before approving a stay status change." : ["manager", "accountant"].includes(activeRole) ? "" : "Reservation records and changes are protected by role-based database policies.");
   const rows = await loadRowsByRole(
     "reservations",
     "id,guest_id,room_id,check_in,check_out,check_in_time,check_out_time,checked_in_at,checked_out_at,status,adults,children,nightly_rate,created_at,guests(full_name,email,phone,address,identification_type,identification_number),rooms(room_number,status,cleaning_status,room_types(name))",
