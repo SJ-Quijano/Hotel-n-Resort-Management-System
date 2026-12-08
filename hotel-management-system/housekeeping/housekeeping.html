@@ -165,14 +165,14 @@
 
       <section class="hk-panel" aria-labelledby="checklistTitle" data-page="cleaning-checklist">
         <div class="section-title">
-          <div><p class="panel-kicker">ROOM STANDARD</p><h2 id="checklistTitle">Cleaning Checklist</h2><p>Create a room checklist from the reusable turnover template and record each completed item.</p></div>
+          <div><p class="panel-kicker">ROOM STANDARD</p><h2 id="checklistTitle">Cleaning Checklist</h2><p>Start a checklist or resume one with its saved item progress.</p></div>
         </div>
         <div class="hk-feature-state" id="checklistState" role="status" hidden></div>
         <form class="hk-form hk-feature-form" id="checklistForm">
-          <div class="form-intro"><strong>Start a room checklist</strong><span>Assigned to you as the signed-in housekeeping staff member.</span></div>
+          <div class="form-intro"><strong>Start or resume a room checklist</strong><span>Assigned to you as the signed-in housekeeping staff member.</span></div>
           <div class="form-field"><label for="checklistRoom">Room</label><select id="checklistRoom" name="room" required></select></div>
           <div class="form-field"><label for="checklistTask">Cleaning task</label><select id="checklistTask" name="task"></select></div>
-          <div class="form-field"><label for="checklistTemplate">Checklist template</label><select id="checklistTemplate" name="template" required></select></div>
+          <div class="form-field"><label for="checklistTemplate">Checklist template</label><select id="checklistTemplate" name="template"></select></div>
           <div class="form-field checklist-remarks"><label for="checklistRemarks">Remarks</label><input id="checklistRemarks" name="remarks" maxlength="500" placeholder="Optional notes for this room" /></div>
           <button class="hk-button hk-button-primary" type="submit">＋ Start checklist</button>
         </form>
@@ -201,7 +201,7 @@
         </form>
         <div class="table-wrap">
           <table>
-            <thead><tr><th>Item</th><th>Category</th><th>Current stock</th><th>Minimum</th><th>Stock status</th><th>Movement</th><th>Actions</th></tr></thead>
+            <thead><tr><th>Item</th><th>Category</th><th>Current stock</th><th>Unit</th><th>Minimum</th><th>Stock status</th><th>Movement</th><th>Actions</th></tr></thead>
             <tbody id="inventoryBody"></tbody>
           </table>
         </div>
@@ -247,11 +247,11 @@
 
       <section class="hk-panel" aria-labelledby="settingsTitle" data-page="settings">
         <div class="section-title">
-          <div><p class="panel-kicker">SYSTEM</p><h2 id="settingsTitle">Property Settings</h2><p>Housekeeping-specific settings are not currently defined in the Property Administration schema.</p></div>
+          <div><p class="panel-kicker">SYSTEM</p><h2 id="settingsTitle">Housekeeping Settings</h2><p>Housekeeping does not currently use module-wide settings.</p></div>
         </div>
         <div class="hk-empty-note">
-          <p>Property Administration currently manages global settings only: hotel support email, default check-in and check-out times, and online booking availability. No cleaning schedule, inspection rules, linen thresholds, or other housekeeping-specific setting keys are defined.</p>
-          <p>To avoid a duplicate settings system, add housekeeping options to Property Administration when those settings are approved. No separate housekeeping settings are stored here.</p>
+          <p>Hotel support email, default check-in and check-out times, and online booking availability remain in Property Administration’s existing System Settings.</p>
+          <p>Linen and supply minimums are stored on each inventory item, and cleaning dates are stored on housekeeping tasks. Expected duration, notification preferences, and configurable inspection rules are not supported by the current database, so no duplicate settings are created.</p>
         </div>
       </section>
 

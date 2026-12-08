@@ -83,8 +83,12 @@
           <ul class="mt-dashboard-list" id="upcomingPreview"></ul>
         </article>
         <article class="mt-panel">
-          <div class="mt-section-title"><div><p class="mt-kicker">FIELD OPERATIONS</p><h2>Maintenance Staff on Duty</h2><p>Distinct staff assigned to open work orders.</p></div><strong class="mt-dashboard-number" id="staffOnDutyCount">0</strong></div>
-          <p class="mt-empty-note">Staff shifts are not tracked in the current database; this count reflects active repair assignees.</p>
+          <div class="mt-section-title"><div><p class="mt-kicker">FIELD OPERATIONS</p><h2>Maintenance Staff on Duty</h2><p>Active Maintenance shifts recorded in the system.</p></div><strong class="mt-dashboard-number" id="staffOnDutyCount">—</strong></div>
+          <p class="mt-empty-note" id="maintenanceShiftStatus" role="status">Loading Maintenance shift records...</p>
+          <div class="mt-form-actions">
+            <button class="mt-button mt-button-primary mt-button-small" type="button" id="startShiftButton" hidden>Start shift</button>
+            <button class="mt-button mt-button-outline mt-button-small" type="button" id="endShiftButton" hidden>End shift</button>
+          </div>
         </article>
         <article class="mt-panel">
           <div class="mt-section-title"><div><p class="mt-kicker">INVENTORY</p><h2>Low Stock Spare Parts</h2><p>Parts at or below their minimum stock level.</p></div></div>
@@ -231,11 +235,11 @@
 
       <section class="mt-panel" aria-labelledby="settingsTitle" data-page="settings">
         <div class="mt-section-title">
-          <div><p class="mt-kicker">SYSTEM</p><h2 id="settingsTitle">Property Settings</h2><p>Maintenance-specific settings are not currently defined in Property Administration.</p></div>
+          <div><p class="mt-kicker">SYSTEM</p><h2 id="settingsTitle">Maintenance Settings</h2><p>Maintenance does not currently use module-wide settings.</p></div>
         </div>
         <div class="mt-empty-note">
-          <p>Property Administration currently manages global settings only: support email, default check-in and check-out times, and online booking availability.</p>
-          <p>No maintenance-specific configuration keys are defined, so this module does not create a separate settings system.</p>
+          <p>Hotel support email, default check-in and check-out times, and online booking availability remain in Property Administration’s existing System Settings.</p>
+          <p>Maintenance minimum-stock levels are configured on each spare-part record. Preventive schedules are currently stored in this browser, and no notification or schedule-default settings are supported by the current database.</p>
         </div>
       </section>
 

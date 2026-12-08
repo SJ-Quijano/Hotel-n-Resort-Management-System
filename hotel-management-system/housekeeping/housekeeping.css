@@ -315,6 +315,7 @@ body.housekeeping-page {
 .hk-shell th, .hk-shell td { min-width: 98px; padding: 11px 10px; border-bottom: 1px solid #edf0ed; vertical-align: middle; }
 .hk-shell th { color: #748087; font-size: .64rem; font-weight: 700; letter-spacing: .07em; text-transform: uppercase; }
 .hk-shell td { color: #34474e; }
+.hk-shell td.invalid-unit-label { color: #a1423d; font-weight: 700; }
 .hk-shell tbody tr:last-child td { border-bottom: 0; }
 .hk-shell tbody tr:hover { background: #fcfcfa; }
 .hk-shell td:first-child { color: var(--hk-navy); font-weight: 700; }

@@ -47,7 +47,7 @@
   }
 
   function appendCell(row, value) {
-    const cell = element("td", "", value || "—");
+    const cell = element("td", "", value === null || value === undefined || value === "" ? "—" : value);
     row.appendChild(cell);
     return cell;
   }
@@ -62,6 +62,15 @@
 
   function normalizedStatus(value) {
     return String(value).toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+  }
+
+  function isValidInventoryUnit(value) {
+    const unit = String(value || "").trim();
+    return Boolean(unit) && !/^\d/.test(unit);
+  }
+
+  function formatInventoryQuantity(quantity, unit) {
+    return `${quantity} ${isValidInventoryUnit(unit) ? String(unit).trim() : "unit label needs correction"}`;
   }
 
   function statusBadge(status, styleKey) {
@@ -175,6 +184,7 @@
         .order("scheduled_for", { ascending: true, nullsFirst: false }),
       sb.from("maintenance_requests")
         .select("id,room_id,title,description,priority,status,reported_on,created_at,rooms(room_number)")
+        .like("title", "% · Housekeeping report")
         .order("created_at", { ascending: false })
     ]);
     const failed = [roomsResult, tasksResult].find((result) => result.error);
@@ -292,7 +302,10 @@
     } else {
       data.inventory = inventoryResult.data || [];
       data.inventoryHistory = transactionResult.data || [];
-      setFeatureState("inventoryState", "");
+      const invalidUnits = data.inventory.filter((item) => !isValidInventoryUnit(item.unit)).length;
+      setFeatureState("inventoryState", invalidUnits
+        ? `${invalidUnits} supply item(s) have an invalid unit label. Edit those items to correct the label; stock quantities are unchanged.`
+        : "");
     }
 
     const checklistError = templateResult.error || checklistResult.error || checklistItemResult.error;
@@ -342,12 +355,21 @@
     const selectedRoom = document.getElementById("checklistRoom").value;
     const previousTask = select.value;
     const tasks = data.tasks.filter((task) => !task.isRequest && ["dirty", "cleaning"].includes(task.status) &&
-      !data.checklists.some((checklist) => String(checklist.task_id) === String(task.id)) &&
       (!selectedRoom || String(task.roomId) === String(selectedRoom)));
     fillSelect(select, tasks.length ? "Choose a cleaning task" : "No tasks for this room", tasks.map((task) => ({
       value: task.id,
-      label: `Room ${task.room} · ${task.type} · ${cleaningLabel(task.status)}`
+      label: `Room ${task.room} · ${task.type} · ${cleaningLabel(task.status)}${
+        data.checklists.some((checklist) => String(checklist.task_id) === String(task.id)) ? " · Checklist started" : ""
+      }`
     })), previousTask);
+    updateChecklistSubmitLabel();
+  }
+
+  function updateChecklistSubmitLabel() {
+    const taskId = document.getElementById("checklistTask").value;
+    const existingChecklist = data.checklists.some((checklist) => String(checklist.task_id) === String(taskId));
+    document.querySelector("#checklistForm button[type='submit']").textContent =
+      existingChecklist ? "↻ Resume checklist" : "＋ Start checklist";
   }
 
   function populateFeatureSelects() {
@@ -408,6 +430,8 @@
       remove.type = "button";
       remove.dataset.action = "delete-lost-item";
       remove.dataset.recordId = record.id;
+      remove.disabled = record.item_status !== "unclaimed";
+      if (remove.disabled) remove.title = "Claimed and returned records are preserved as history.";
       group.append(edit, remove);
       actions.appendChild(group);
       row.appendChild(actions);
@@ -435,7 +459,7 @@
     const body = document.getElementById("inventoryBody");
     body.replaceChildren();
     if (!data.inventory.length) {
-      emptyRow(body, 7, "No housekeeping inventory items have been recorded.");
+      emptyRow(body, 8, "No housekeeping inventory items have been recorded.");
       return;
     }
     data.inventory.forEach((item) => {
@@ -443,8 +467,13 @@
       row.dataset.itemId = item.id;
       appendCell(row, item.item_name);
       appendCell(row, item.category);
-      appendCell(row, `${item.current_stock} ${item.unit}`);
-      appendCell(row, `${item.minimum_stock} ${item.unit}`);
+      appendCell(row, item.current_stock);
+      const unitCell = appendCell(row, isValidInventoryUnit(item.unit) ? String(item.unit).trim() : "Correct unit label");
+      if (!isValidInventoryUnit(item.unit)) {
+        unitCell.title = `Stored unit label: ${item.unit}. Edit this item to correct it.`;
+        unitCell.classList.add("invalid-unit-label");
+      }
+      appendCell(row, item.minimum_stock);
       const state = Number(item.current_stock) <= Number(item.minimum_stock) ? "LOW STOCK" : "IN STOCK";
       const statusCell = document.createElement("td");
       statusCell.appendChild(statusBadge(state));
@@ -502,7 +531,7 @@
       appendCell(row, `${displayDate(record.created_at)} · ${displayTime(record.created_at)}`);
       appendCell(row, item?.item_name || "Deleted item");
       appendCell(row, record.movement_type === "in" ? "Stock in" : "Stock out");
-      appendCell(row, `${record.quantity}${item?.unit ? ` ${item.unit}` : ""}`);
+      appendCell(row, formatInventoryQuantity(record.quantity, item?.unit));
       appendCell(row, record.performed_by === currentUser.id ? currentUser.email || "You" : "Housekeeping staff");
       appendCell(row, record.notes);
       body.appendChild(row);
@@ -527,7 +556,7 @@
       const copy = element("div", "hk-activity-copy");
       copy.append(
         element("strong", "", item.item_name),
-        element("small", "", `${item.current_stock} ${item.unit} on hand · minimum ${item.minimum_stock} ${item.unit}`)
+        element("small", "", `${formatInventoryQuantity(item.current_stock, item.unit)} on hand · minimum ${formatInventoryQuantity(item.minimum_stock, item.unit)}`)
       );
       entry.appendChild(copy);
       list.appendChild(entry);
@@ -1072,11 +1101,27 @@
   }
 
   async function deleteLostFoundRecord(recordId) {
-    if (!window.confirm("Delete this lost-property record? This cannot be undone.")) return;
+    const record = data.lostFound.find((entry) => String(entry.id) === String(recordId));
+    if (!record) return;
+    if (record.item_status !== "unclaimed") {
+      notify("Claimed and returned lost-property records are preserved as history.", "error");
+      return;
+    }
+    if (!window.confirm("Delete this unclaimed lost-property record? This cannot be undone.")) return;
     try {
-      const { error } = await sb.from("housekeeping_lost_found").delete().eq("id", recordId);
+      const { data: deleted, error } = await sb.from("housekeeping_lost_found")
+        .delete()
+        .eq("id", recordId)
+        .select("id")
+        .maybeSingle();
       if (error) throw error;
+      if (!deleted) throw new Error("The record was not deleted. It may have been claimed, returned, or you may not have permission.");
       await loadFeatureData();
+      const state = document.getElementById("lostFoundState");
+      if (state.classList.contains("error")) {
+        notify("Lost-property record deleted, but the list could not be refreshed. See the Lost & Found message.", "error");
+        return;
+      }
       notify("Lost-property record deleted.");
     } catch (error) {
       reportError(error, "Unable to delete the found item:");
@@ -1121,9 +1166,9 @@
     const minimumStock = Number(values.get("minimum_stock"));
     const editingId = form.dataset.editingId;
     const openingStock = Number(values.get("opening_stock"));
-    if (!itemName || !category || !unit || !Number.isInteger(minimumStock) || minimumStock < 0 ||
+    if (!itemName || !category || !isValidInventoryUnit(unit) || !Number.isInteger(minimumStock) || minimumStock < 0 ||
         (!editingId && (!Number.isInteger(openingStock) || openingStock < 0))) {
-      notify("Enter an item, category, unit, and valid non-negative stock quantities.", "error");
+      notify("Enter an item, category, a unit label that does not start with a quantity, and valid non-negative stock quantities.", "error");
       return;
     }
 
@@ -1162,9 +1207,19 @@
     const item = data.inventory.find((entry) => String(entry.id) === String(itemId));
     if (!item || !window.confirm(`Delete ${item.item_name}? Items with stock history cannot be deleted.`)) return;
     try {
-      const { error } = await sb.from("housekeeping_inventory_items").delete().eq("id", itemId);
+      const { data: deleted, error } = await sb.from("housekeeping_inventory_items")
+        .delete()
+        .eq("id", itemId)
+        .select("id")
+        .maybeSingle();
       if (error) throw error;
+      if (!deleted) throw new Error("The item was not deleted. Check your access and try again.");
       await loadFeatureData();
+      const state = document.getElementById("inventoryState");
+      if (state.classList.contains("error")) {
+        notify("Supply item deleted, but the list could not be refreshed. See the Linen & Supplies message.", "error");
+        return;
+      }
       notify("Inventory item deleted.");
     } catch (error) {
       reportError(error, "Unable to delete the inventory item:");
@@ -1202,8 +1257,9 @@
     const roomId = String(values.get("room") || "");
     const taskId = String(values.get("task") || "");
     const templateId = String(values.get("template") || "");
-    if (!roomId || !taskId || !templateId) {
-      notify("Choose a room, cleaning task, and checklist template.", "error");
+    const existingChecklist = data.checklists.find((checklist) => String(checklist.task_id) === taskId);
+    if (!roomId || !taskId || (!templateId && !existingChecklist)) {
+      notify("Choose a room and cleaning task, and choose a template for a new checklist.", "error");
       return;
     }
     const button = event.currentTarget.querySelector("button[type='submit']");
@@ -1212,7 +1268,7 @@
       const { error } = await sb.rpc("create_housekeeping_checklist", {
         p_room_id: roomId,
         p_task_id: taskId,
-        p_template_id: templateId,
+        p_template_id: templateId || existingChecklist?.template_id || null,
         p_remarks: String(values.get("remarks") || "").trim() || null
       });
       if (error) throw error;
@@ -1299,6 +1355,7 @@
 
     document.getElementById("checklistForm").addEventListener("submit", (event) => void handleChecklistSubmit(event));
     document.getElementById("checklistRoom").addEventListener("change", populateChecklistTasks);
+    document.getElementById("checklistTask").addEventListener("change", updateChecklistSubmitLabel);
     document.getElementById("checklistList").addEventListener("change", (event) => {
       const checkbox = event.target.closest("input[data-action='toggle-checklist-item']");
       if (checkbox) void toggleChecklistItem(checkbox);

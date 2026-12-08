@@ -42,10 +42,12 @@
     rooms: [],
     spareParts: [],
     inventoryTransactions: [],
-    inventoryError: null
+    inventoryError: null,
+    maintenanceStaffOnDuty: null
   };
   let currentUser;
   let currentUserName = "";
+  let currentRole = "";
   let storageWarning = "";
   let toastTimer;
   let viewedRequestId = "";
@@ -343,7 +345,76 @@
       time: request.completedAt || request.createdAt
     }));
     renderAll();
-    await loadInventoryData();
+    await Promise.all([loadInventoryData(), loadMaintenanceDuty()]);
+  }
+
+  function renderMaintenanceDuty() {
+    const staff = data.maintenanceStaffOnDuty;
+    $("staffOnDutyCount").textContent = staff === null ? "—" : String(staff.length);
+    const startButton = $("startShiftButton");
+    const endButton = $("endShiftButton");
+    const status = $("maintenanceShiftStatus");
+    if (staff === null) {
+      status.textContent = "Maintenance shift records are unavailable. Apply the Maintenance staff shifts migration.";
+      startButton.hidden = currentRole !== "maintenance";
+      endButton.hidden = currentRole !== "maintenance";
+      startButton.disabled = true;
+      endButton.disabled = true;
+      return;
+    }
+
+    const ownShift = staff.find((shift) => String(shift.staff_id) === String(currentUser.id));
+    const canManageOwnShift = currentRole === "maintenance";
+    startButton.hidden = !canManageOwnShift;
+    endButton.hidden = !canManageOwnShift;
+    startButton.disabled = !canManageOwnShift || Boolean(ownShift);
+    endButton.disabled = !canManageOwnShift || !ownShift;
+    status.textContent = ownShift
+      ? `You are On Duty since ${formatDateTime(ownShift.shift_started_at)}.`
+      : canManageOwnShift
+        ? "You are Off Duty. Start a shift to be counted as On Duty."
+        : "Counts include active Maintenance staff with an open shift record.";
+  }
+
+  async function loadMaintenanceDuty() {
+    const { data: staff, error } = await sb.rpc("get_maintenance_staff_on_duty");
+    if (error) {
+      data.maintenanceStaffOnDuty = null;
+      console.error("Unable to load Maintenance shift records:", error);
+      renderMaintenanceDuty();
+      return false;
+    }
+    data.maintenanceStaffOnDuty = staff || [];
+    renderMaintenanceDuty();
+    return true;
+  }
+
+  async function changeMaintenanceShift(startShift) {
+    const button = $(startShift ? "startShiftButton" : "endShiftButton");
+    button.disabled = true;
+    try {
+      const { data: result, error } = await sb.rpc(
+        startShift ? "start_maintenance_staff_shift" : "end_maintenance_staff_shift"
+      );
+      if (error) throw error;
+      if (!startShift && !result) {
+        await loadMaintenanceDuty();
+        notify("You do not have an active shift to end.", "error");
+        return;
+      }
+
+      const refreshed = await loadMaintenanceDuty();
+      if (!refreshed) {
+        notify("Shift saved, but the on-duty list could not be refreshed.", "error");
+        return;
+      }
+      notify(startShift ? "Maintenance shift started." : "Maintenance shift ended.");
+    } catch (error) {
+      console.error("Unable to update the Maintenance shift:", error);
+      notify(`Unable to ${startShift ? "start" : "end"} your shift: ${error.message}`, "error");
+    } finally {
+      renderMaintenanceDuty();
+    }
   }
 
   function setInventoryState(message, isError = false) {
@@ -427,8 +498,9 @@
     }
 
     const active = data.requests.filter(isOpenRequest);
-    const staffIds = new Set(active.map((request) => request.assignedTo).filter(Boolean));
-    $("staffOnDutyCount").textContent = String(staffIds.size);
+    $("staffOnDutyCount").textContent = data.maintenanceStaffOnDuty === null
+      ? "—"
+      : String(data.maintenanceStaffOnDuty.length);
     const equipmentRequests = active.filter((request) => EQUIPMENT_CATEGORIES.has(request.category));
     $("equipmentAttentionCount").textContent = `${equipmentRequests.length} open`;
     const equipmentList = $("equipmentAttentionList");
@@ -1257,6 +1329,8 @@
   }
 
   function bindEvents() {
+    $("startShiftButton").addEventListener("click", () => void changeMaintenanceShift(true));
+    $("endShiftButton").addEventListener("click", () => void changeMaintenanceShift(false));
     $("newRequestButton").addEventListener("click", () => openRequestDialog(null));
     $("newRequestFromListButton").addEventListener("click", () => openRequestDialog(null));
     $("requestForm").addEventListener("submit", handleRequestSubmit);
@@ -1349,6 +1423,7 @@
         window.location.replace("../auth/index.html");
         return;
       }
+      currentRole = role;
 
       const { data: profile, error: profileError } = await sb
         .from("profiles")
