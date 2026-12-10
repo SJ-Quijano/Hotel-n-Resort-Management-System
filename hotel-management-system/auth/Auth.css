@@ -1,4 +1,3 @@
-
 /* Resort photo background with a dark overlay for form contrast */
 .auth-page {
   min-height: 100vh;
@@ -328,3 +327,38 @@
     animation: none;
   }
 }
+
+
+/* Password show/hide eye and requirements checklist (signup) */
+.password-field { position: relative; }
+.password-field input { padding-right: 48px; }
+.password-toggle {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  display: grid;
+  width: 46px;
+  place-items: center;
+  border: 0;
+  color: #4a5d66;
+  background: transparent;
+  cursor: pointer;
+}
+.password-toggle:hover { color: #173442; }
+.password-toggle:focus-visible { outline: 2px solid var(--gold-soft); outline-offset: -2px; border-radius: 8px; }
+.password-toggle .eye-slash { display: none; }
+.password-toggle.is-showing .eye-slash { display: inline; }
+.password-rules {
+  display: grid;
+  gap: 6px;
+  margin: 0 0 18px;
+  padding: 0;
+  list-style: none;
+  font-size: .82rem;
+  color: rgba(255,255,255,.8);
+}
+.password-rules[hidden] { display: none; }
+.password-rules li::before { content: "○"; display: inline-block; width: 1.4em; color: rgba(255,255,255,.55); }
+.password-rules li.met { color: #9be3b4; }
+.password-rules li.met::before { content: "✓"; color: #9be3b4; }

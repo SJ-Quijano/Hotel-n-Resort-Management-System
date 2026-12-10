@@ -59,6 +59,9 @@ async function mustChangePassword() {
 }
 
 async function initLogin() {
+  setupPasswordEyes();
+  bindPasswordChecklist("recoveryPassword", "recoveryConfirmation", "recoveryRules");
+  bindPasswordChecklist("newPassword", "confirmNewPassword", "changeRules");
   // Back/forward cache: re-run this page so a logged-in user is redirected.
   window.addEventListener("pageshow", (event) => {
     if (event.persisted) window.location.reload();
@@ -202,7 +205,7 @@ async function initLogin() {
     const email = recoveryEmail.value.trim();
     const password = recoveryPassword.value;
     if (!isValidPassword(password)) {
-      showAuthMessage("Use 6–128 characters.", "error");
+      showAuthMessage(PASSWORD_REQUIREMENTS_TEXT, "error");
       return;
     }
     if (password !== recoveryConfirmation.value) {
@@ -289,7 +292,7 @@ async function initLogin() {
     event.preventDefault();
     const password = newPassword.value;
     if (!isValidPassword(password)) {
-      showAuthMessage("Use 6–128 characters.", "error");
+      showAuthMessage(PASSWORD_REQUIREMENTS_TEXT, "error");
       return;
     }
     if (password !== confirmNewPassword.value) {
@@ -340,7 +343,58 @@ async function initLogin() {
   }
 }
 
+// Eye buttons that show/hide a password. Works on every .password-field in the page.
+function setupPasswordEyes() {
+  document.querySelectorAll(".password-field").forEach((field) => {
+    const input = field.querySelector("input");
+    const toggle = field.querySelector(".password-toggle");
+    if (!input || !toggle) return;
+    // Let the wrapper carry the spacing so the eye stays centred on the box.
+    field.style.marginBottom = getComputedStyle(input).marginBottom;
+    input.style.marginBottom = "0";
+    toggle.addEventListener("click", () => {
+      const show = input.type === "password";
+      input.type = show ? "text" : "password";
+      toggle.setAttribute("aria-pressed", String(show));
+      toggle.setAttribute("aria-label", show ? "Hide password" : "Show password");
+      toggle.classList.toggle("is-showing", show);
+    });
+  });
+}
+
+// Requirements checklist that follows PASSWORD_RULES (shared/config.js) and
+// disappears once every rule is met.
+function bindPasswordChecklist(passwordId, confirmId, rulesId) {
+  const password = document.getElementById(passwordId);
+  const confirmation = document.getElementById(confirmId);
+  const rules = document.getElementById(rulesId);
+  if (!password || !confirmation || !rules) return;
+  const refresh = () => {
+    const met = {
+      length: PASSWORD_RULES.length(password.value),
+      upper: PASSWORD_RULES.upper(password.value),
+      number: PASSWORD_RULES.number(password.value),
+      special: PASSWORD_RULES.special(password.value),
+      match: confirmation.value !== "" && password.value === confirmation.value
+    };
+    rules.querySelectorAll("li[data-rule]").forEach((item) => {
+      item.classList.toggle("met", Boolean(met[item.dataset.rule]));
+    });
+    rules.hidden = Object.values(met).every(Boolean);
+  };
+  password.addEventListener("input", refresh);
+  confirmation.addEventListener("input", refresh);
+  if (password.form) password.form.addEventListener("reset", () => setTimeout(refresh, 0));
+  refresh();
+}
+
+function initPasswordTools() {
+  setupPasswordEyes();
+  bindPasswordChecklist("password", "confirm", "passwordRules");
+}
+
 function initSignup() {
+  initPasswordTools();
   // A logged-in user has no business on the signup page: send them to their dashboard.
   window.addEventListener("pageshow", (event) => {
     if (event.persisted) window.location.reload();
@@ -366,7 +420,7 @@ function initSignup() {
       return;
     }
     if (!isValidPassword(password)) {
-      showAuthMessage("Use 6–128 characters.", "error");
+      showAuthMessage(PASSWORD_REQUIREMENTS_TEXT, "error");
       return;
     }
 

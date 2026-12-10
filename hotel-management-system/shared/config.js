@@ -3,8 +3,17 @@ const SUPABASE_URL = "https://srkdhwvkorvjfejleflg.supabase.co";
 const SUPABASE_ANON_KEY = "sb_publishable_HK_E1EGgEkxHTPQjEuDgNw_saSLaZfn";
 const CURRENCY_CODE = "PHP";
 
+// Password rules used by every password form (sign-up, reset, first sign-in, admin).
+const PASSWORD_RULES = {
+  length: (password) => password.length >= 8 && password.length <= 128,
+  upper: (password) => /[A-Z]/.test(password),
+  number: (password) => /[0-9]/.test(password),
+  special: (password) => /[^A-Za-z0-9]/.test(password)
+};
+const PASSWORD_REQUIREMENTS_TEXT = "Use 8–128 characters with an uppercase letter, a number and a special character.";
+
 function isValidPassword(password) {
-  return password.length >= 6 && password.length <= 128;
+  return typeof password === "string" && Object.values(PASSWORD_RULES).every((test) => test(password));
 }
 
 if (!window.supabase) {
@@ -42,8 +51,6 @@ async function recordAuthEvent(action) {
 const ROLE_MENUS = {
   receptionist: ["Room Availability", "Guest Registration", "Walk-in Booking", "Reservations", "Check-in", "Check-out", "Room Assignment", "Payment", "Guest Requests"],
   reservation_officer: ["Booking Calendar", "Room Availability", "Guest Booking Details", "Reservation Requests", "Booking Changes", "Cancellation Records", "Reservation Reports", "New Reservation"],
-  housekeeping: ["Housekeeping", "Maintenance Requests", "Reports"],
-  maintenance: ["Maintenance Requests", "Reports"],
   manager: ["Room Management", "Room Types", "Online Reservation", "Guest Registration", "Check-in", "Check-out", "Room Assignment", "Billing", "Payment", "Cancellation", "Cancellation Records", "Facilities & Amenities", "Customer Feedback", "Reports"],
   accountant: ["Guest Registration", "Check-out", "Billing", "Payment", "Cancellation", "Reports", "Audit Logs"]
 };

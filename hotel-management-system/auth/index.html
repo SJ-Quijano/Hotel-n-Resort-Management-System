@@ -47,10 +47,23 @@
           <div id="recoveryCodeFields" hidden>
             <label for="recoveryCode">Email recovery code</label>
             <input type="text" id="recoveryCode" required minlength="6" maxlength="6" pattern="[0-9]{6}" autocomplete="one-time-code" inputmode="numeric" />
-            <label for="recoveryPassword">New password <span class="optional">6+ characters</span></label>
-            <input type="password" id="recoveryPassword" required minlength="6" maxlength="128" autocomplete="new-password" />
+            <label for="recoveryPassword">New password</label>
+            <div class="password-field">
+              <input type="password" id="recoveryPassword" required minlength="8" maxlength="128" autocomplete="new-password" />
+              <button type="button" class="password-toggle" aria-label="Show password" aria-pressed="false"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1 12s4-7 11-7 11 7 11 7-4 7-11 7S1 12 1 12z"/><circle cx="12" cy="12" r="3"/><line class="eye-slash" x1="3" y1="3" x2="21" y2="21"/></svg></button>
+            </div>
             <label for="recoveryConfirmation">Confirm new password</label>
-            <input type="password" id="recoveryConfirmation" required minlength="6" maxlength="128" autocomplete="new-password" />
+            <div class="password-field">
+              <input type="password" id="recoveryConfirmation" required minlength="8" maxlength="128" autocomplete="new-password" />
+              <button type="button" class="password-toggle" aria-label="Show password" aria-pressed="false"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1 12s4-7 11-7 11 7 11 7-4 7-11 7S1 12 1 12z"/><circle cx="12" cy="12" r="3"/><line class="eye-slash" x1="3" y1="3" x2="21" y2="21"/></svg></button>
+            </div>
+            <ul class="password-rules" id="recoveryRules" aria-live="polite">
+            <li data-rule="length">At least 8 characters</li>
+            <li data-rule="upper">One uppercase letter (A–Z)</li>
+            <li data-rule="number">One number (0–9)</li>
+            <li data-rule="special">One special character (e.g. ! @ # $ %)</li>
+            <li data-rule="match">Both passwords match</li>
+            </ul>
             <button class="button button-primary button-wide" type="submit" id="resetPasswordBtn">Reset password</button>
           </div>
         </form>
@@ -63,10 +76,23 @@
         <h1>Choose your password</h1>
         <p class="sub">You signed in with a temporary password. Choose your own to continue.</p>
         <form id="changePasswordForm">
-          <label for="newPassword">New password <span class="optional">6+ characters</span></label>
-          <input type="password" id="newPassword" required minlength="6" maxlength="128" autocomplete="new-password" />
+          <label for="newPassword">New password</label>
+          <div class="password-field">
+            <input type="password" id="newPassword" required minlength="8" maxlength="128" autocomplete="new-password" />
+            <button type="button" class="password-toggle" aria-label="Show password" aria-pressed="false"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1 12s4-7 11-7 11 7 11 7-4 7-11 7S1 12 1 12z"/><circle cx="12" cy="12" r="3"/><line class="eye-slash" x1="3" y1="3" x2="21" y2="21"/></svg></button>
+          </div>
           <label for="confirmNewPassword">Confirm new password</label>
-          <input type="password" id="confirmNewPassword" required minlength="6" maxlength="128" autocomplete="new-password" />
+          <div class="password-field">
+            <input type="password" id="confirmNewPassword" required minlength="8" maxlength="128" autocomplete="new-password" />
+            <button type="button" class="password-toggle" aria-label="Show password" aria-pressed="false"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1 12s4-7 11-7 11 7 11 7-4 7-11 7S1 12 1 12z"/><circle cx="12" cy="12" r="3"/><line class="eye-slash" x1="3" y1="3" x2="21" y2="21"/></svg></button>
+          </div>
+          <ul class="password-rules" id="changeRules" aria-live="polite">
+          <li data-rule="length">At least 8 characters</li>
+          <li data-rule="upper">One uppercase letter (A–Z)</li>
+          <li data-rule="number">One number (0–9)</li>
+          <li data-rule="special">One special character (e.g. ! @ # $ %)</li>
+          <li data-rule="match">Both passwords match</li>
+          </ul>
           <button class="button button-primary button-wide" type="submit" id="changePasswordBtn">Save password and continue</button>
         </form>
         <p class="switch"><a id="changeCancelLink" href="#signout">Sign out</a></p>

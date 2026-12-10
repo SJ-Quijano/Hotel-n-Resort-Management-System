@@ -29,8 +29,7 @@
     ["preventive-maintenance", "Preventive Maintenance"],
     ["spare-parts", "Spare Parts & Inventory"],
     ["repair-history", "Repair History"],
-    ["reports", "Maintenance Reports"],
-    ["settings", "Settings"]
+    ["reports", "Maintenance Reports"]
   ]);
   const LEGACY_SAMPLE_SCHEDULE_IDS = new Set(["MS-2601", "MS-2602", "MS-2603"]);
   const today = localDate(new Date());

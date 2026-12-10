@@ -84,7 +84,7 @@ body.home-page { background: #eceae5; }
   position: relative;
   z-index: 3;
   width: min(100% - 48px, 1240px);
-  margin: -34px auto 0;
+  margin: -5px auto 0;
 }
 
 .home-benefits-grid {
@@ -188,7 +188,7 @@ body.home-page { background: #eceae5; }
    grid-template-columns: 1.1fr 1fr; 
    align-items: end; gap: 42px; 
    margin: 0 auto; 
-   padding: 52px 24px 58px; 
+   padding: 27px 24px 58px;
 }
 /* Darker gold small labels on light backgrounds */
 .welcome-section .eyebrow, .stay-card .eyebrow, .experiences-heading .eyebrow {
@@ -208,7 +208,7 @@ body.home-page { background: #eceae5; }
    max-width: 420px; 
    margin: 0 0 5px; 
    color: #66757a; 
-   font-size: 1.02rem; 
+   font-size: 1.15rem; 
    line-height: 1.8; 
 }
 
@@ -242,7 +242,7 @@ body.home-page { background: #eceae5; }
 .stay-card > p:not(.eyebrow) {
    margin: 18px 0 24px; 
    color: #66757a; 
-   font-size: .98rem; 
+   font-size: 1.15rem; 
    line-height: 1.75; 
 }
 
@@ -398,7 +398,7 @@ body.home-page { background: #eceae5; }
 }
   .home-benefits {
      width: calc(100% - 36px);
-     margin-top: -26px;
+     margin-top: 20px;
   }
   .home-benefit {
      gap: 9px;
@@ -567,7 +567,8 @@ html {
 
 @media (prefers-reduced-motion: reduce) {
   html {
-    scroll-behavior: auto;
+    scroll-behavior: smooth;
+    scroll-padding-top: 100px;
   }
 
   .home-hero::after,
@@ -589,4 +590,8 @@ html {
     transform: none;
     transition: none;
   }
+}
+
+#about {
+  scroll-margin-top: 50px;
 }

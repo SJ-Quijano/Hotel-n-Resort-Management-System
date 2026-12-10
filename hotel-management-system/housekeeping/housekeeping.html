@@ -8,6 +8,7 @@
   <title>LUNARA | Housekeeping</title>
   <link rel="stylesheet" href="../shared/Base.css" />
   <link rel="stylesheet" href="housekeeping.css" />
+  <link rel="stylesheet" href="housekeeping-nav.css" />
 </head>
 <body class="housekeeping-page">
   <a class="hk-skip-link" href="#mainContent">Skip to dashboard</a>
@@ -21,22 +22,17 @@
       <nav class="hk-nav" aria-label="Main navigation">
         <div class="hk-nav-group">
           <p class="hk-nav-label">WORKSPACE</p>
-          <a href="#dashboard" data-page-link="dashboard" class="active" aria-current="page"><span aria-hidden="true">⌂</span> Dashboard</a>
-          <a href="#room-status" data-page-link="room-status"><span aria-hidden="true">▦</span> Room Status</a>
-          <a href="#cleaning-tasks" data-page-link="cleaning-tasks"><span aria-hidden="true">✦</span> Cleaning Tasks</a>
-          <a href="#staff-assignments" data-page-link="staff-assignments"><span aria-hidden="true">♙</span> Staff Assignments</a>
-          <a href="#cleaning-checklist" data-page-link="cleaning-checklist"><span aria-hidden="true">☷</span> Cleaning Checklist</a>
-          <a href="#room-inspection" data-page-link="room-inspection"><span aria-hidden="true">✓</span> Room Inspection</a>
-          <a href="#linen-supplies" data-page-link="linen-supplies"><span aria-hidden="true">▤</span> Linen &amp; Supplies</a>
-          <a href="#lost-found" data-page-link="lost-found"><span aria-hidden="true">⌕</span> Lost &amp; Found</a>
+          <a href="#dashboard" data-page-link="dashboard" data-group="dashboard" class="active" aria-current="page"><span aria-hidden="true">⌂</span> Dashboard</a>
+          <a href="#room-status" data-page-link="room-status" data-group="rooms"><span aria-hidden="true">▦</span> Rooms</a>
+          <a href="#cleaning-tasks" data-page-link="cleaning-tasks" data-group="cleaning"><span aria-hidden="true">✦</span> Cleaning</a>
+          <a href="#linen-supplies" data-page-link="linen-supplies" data-group="supplies"><span aria-hidden="true">▤</span> Supplies &amp; Records</a>
         </div>
         <div class="hk-nav-group">
           <p class="hk-nav-label">ANALYTICS</p>
-          <a href="#reports" data-page-link="reports"><span aria-hidden="true">▥</span> Housekeeping Reports</a>
+          <a href="#reports" data-page-link="reports" data-group="reports"><span aria-hidden="true">▥</span> Housekeeping Reports</a>
         </div>
         <div class="hk-nav-group">
           <p class="hk-nav-label">SYSTEM</p>
-          <!--<a href="#settings" data-page-link="settings"><span aria-hidden="true">⚙</span> Settings</a>-->
           <button class="hk-nav-logout" type="button" id="logoutButton"><span aria-hidden="true">↪</span> Log Out</button>
         </div>
       </nav>
@@ -52,6 +48,7 @@
         </div>
         <span class="hk-role-badge"><span aria-hidden="true">✦</span> Staff workspace</span>
       </header>
+      <nav class="hk-subnav" id="pageTabs" aria-label="Section pages" hidden></nav>
 
       <div id="toast" class="hk-toast" role="status" aria-live="polite"></div>
       <div id="storageNotice" class="hk-storage-notice" role="alert" hidden></div>
@@ -248,15 +245,6 @@
           </table>
         </div>
       </section>
-      <!--            SETTINGS            -->
-      <section class="hk-panel" aria-labelledby="settingsTitle" data-page="settings">
-        <div class="section-title">
-          <div><p class="panel-kicker">SYSTEM</p><h2 id="settingsTitle">Housekeeping Settings</h2></div>
-        </div>
-        <div class="hk-empty-note">
-          <P>NO SETTINGS AVAILABLE YET</P>
-        </div>
-      </section>
       <!---                 HOUSEKEEPING REPORTS          -->
       <section class="hk-panel" aria-labelledby="reportsTitle" data-page="reports">
         <div class="section-title">
@@ -312,6 +300,10 @@
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script src="../shared/config.js"></script>
   <script src="../shared/role-guard.js"></script>
+  <script src="housekeeping-core.js"></script>
+  <script src="housekeeping-cleaning.js"></script>
+  <script src="housekeeping-supplies.js"></script>
+  <script src="housekeeping-records.js"></script>
   <script src="housekeeping.js"></script>
 </body>
 </html>
