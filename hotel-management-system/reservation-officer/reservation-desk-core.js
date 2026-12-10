@@ -27,8 +27,8 @@
   const contactOf = (r) => [r.guests?.phone, r.guests?.email].filter(Boolean).join(" · ") || "—";
   const nightsOf = (r) =>
     Math.max(0, Math.round((new Date(`${r.check_out}T00:00:00`) - new Date(`${r.check_in}T00:00:00`)) / 86400000));
-  const stayOf = (r) => `${formatDate(r.check_in)} → ${formatDate(r.check_out)} (${nightsOf(r)} night(s))`;
-  const guestCountOf = (r) => `${Number(r.adults || 0) + Number(r.children || 0)} (${r.adults} adult(s), ${r.children} child(ren))`;
+  const stayOf = (r) => `${formatDate(r.check_in)} → ${formatDate(r.check_out)} (${nightsOf(r)} night/s)`;
+  const guestCountOf = (r) => `${Number(r.adults || 0) + Number(r.children || 0)} (${r.adults} adult/s, ${r.children} child(ren))`;
   const matches = (query, values) =>
     !query || values.some((value) => String(value || "").toLowerCase().includes(query));
   const noteOf = (r) => String(r.status_note || "");
@@ -81,15 +81,50 @@
     return button;
   }
 
-  function askReason(question) {
-    const answer = window.prompt(question);
-    if (answer === null) return null;
-    if (answer.trim().length < 3) {
-      notify("Please enter a short reason (at least 3 characters).", "error");
-      return null;
-    }
-    return answer.trim();
-  }
+function askReason(question) {
+  return new Promise((resolve) => {
+    const overlay = document.createElement("div");
+    overlay.style.cssText = "position:fixed;inset:0;z-index:1000;display:flex;align-items:center;justify-content:center;background:rgba(8,26,34,.5);padding:16px";
+    const card = document.createElement("div");
+    card.style.cssText = "width:min(460px,100%);padding:24px;border-radius:10px;background:#fff;box-shadow:0 20px 50px rgba(0,0,0,.3)";
+    const title = document.createElement("h3");
+    title.textContent = "Cancel reservation";
+    title.style.cssText = "margin:0 0 8px;color:#18313c;font-size:1.2rem";
+    const text = document.createElement("p");
+    text.textContent = question;
+    text.style.cssText = "margin:0 0 12px;font-size:.88rem;color:#35484e;line-height:1.5";
+    const area = document.createElement("textarea");
+    area.rows = 4;
+    area.placeholder = "Type the reason here";
+    area.style.cssText = "width:100%;box-sizing:border-box;padding:10px;border:1px solid #cfd6d2;border-radius:6px;font:inherit;resize:vertical";
+    const error = document.createElement("p");
+    error.style.cssText = "margin:6px 0 0;font-size:.78rem;color:#b3261e;min-height:1em";
+    const buttons = document.createElement("div");
+    buttons.style.cssText = "display:flex;justify-content:flex-end;gap:8px;margin-top:12px";
+
+    const finish = (value) => {
+      overlay.remove();
+      resolve(value);
+    };
+    const cancel = smallButton("Cancel", false, () => finish(null));
+    const confirm = smallButton("Confirm", true, () => {
+      const value = area.value.trim();
+      if (value.length < 3) {
+        error.textContent = "Please enter a reason";
+        area.focus();
+        return;
+      }
+      finish(value);
+    });
+    buttons.append(cancel, confirm);
+    card.append(title, text, area, error, buttons);
+    overlay.appendChild(card);
+    overlay.addEventListener("click", (event) => { if (event.target === overlay) finish(null); });
+    overlay.addEventListener("keydown", (event) => { if (event.key === "Escape") finish(null); });
+    document.body.appendChild(overlay);
+    area.focus();
+  });
+}
 
   async function runRpc(name, params, successMessage, refreshName) {
     const { error } = await sb.rpc(name, params);
@@ -282,7 +317,7 @@
     ].forEach(([by, label, question]) => {
       td.appendChild(
         smallButton(label, false, async () => {
-          const reason = askReason(`${question} - ${guestName(r)}:`);
+          const reason = await askReason(`${question} - ${guestName(r)}:`);
           if (!reason) return;
           await runRpc(
             "officer_cancel_reservation",

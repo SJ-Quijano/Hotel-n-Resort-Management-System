@@ -332,7 +332,7 @@ function addNavigation(role) {
         ...(["housekeeping", "maintenance"].includes(role) ? [] : ["Dashboard"]),
         ...(ROLE_MENUS[role] || []),
         "Logout"
-      ].map((name) => ({ label: name, go: name }));
+      ].map((name) => ({ label: name === "Dashboard" ? "Homepage" : name, go: name }));
   entries.forEach((entry, index) => {
     if (entry.label.startsWith("## ")) {
       const heading = document.createElement("div");

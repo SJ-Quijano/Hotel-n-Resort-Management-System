@@ -50,10 +50,6 @@
     panel.appendChild(legend);
     const box = document.createElement("div");
     panel.appendChild(box);
-    const detail = document.createElement("p");
-    detail.className = "muted-note";
-    detail.textContent = "Click a coloured cell to see who is staying.";
-    panel.appendChild(detail);
 
     const draw = () => {
       const first = start.input.value || todayLocal();
@@ -78,9 +74,9 @@
       head.appendChild(corner);
       dates.forEach((date) => {
         const th = document.createElement("th");
-        th.style.cssText = "text-align:center;font-size:12px;min-width:40px;padding:4px";
+        th.style.cssText = "text-align:center;font-size:10px;min-width:0;padding:3px 2px;white-space:pre-line;letter-spacing:0";
         const weekday = new Date(`${date}T00:00:00`).toLocaleDateString(undefined, { weekday: "short" });
-        th.textContent = `${weekday} ${date.slice(5)}`;
+        th.textContent = `${weekday}\n${date.slice(5)}`;
         head.appendChild(th);
       });
       const thead = document.createElement("thead");
@@ -96,7 +92,7 @@
         tr.appendChild(label);
         dates.forEach((date) => {
           const td = document.createElement("td");
-          td.style.cssText = "text-align:center;font-size:11px;padding:4px;border:1px solid #e2e5df;height:30px";
+          td.style.cssText = "text-align:center;font-size:10px;min-width:0;padding:2px;border:1px solid #e2e5df;height:22px;overflow:hidden";
           const r = byRoomDate.get(`${room.id}|${date}`);
           if (r) {
             td.style.background = CALENDAR_COLORS[r.status][0];
@@ -104,9 +100,6 @@
             td.style.cursor = "pointer";
             td.title = `${guestName(r)} · ${stayOf(r)} · ${statusLabel(r)}`;
             if (date === r.check_in || date === first) td.textContent = guestName(r).slice(0, 6);
-            td.addEventListener("click", () => {
-              detail.textContent = `${guestName(r)} · Room ${r.rooms?.room_number} · ${stayOf(r)} · ${statusLabel(r)} · ${contactOf(r)}`;
-            });
           }
           tr.appendChild(td);
         });
@@ -141,6 +134,7 @@
     toolbar.append(checkIn.wrapper, checkOut.wrapper, type.wrapper);
     panel.appendChild(toolbar);
     const results = document.createElement("div");
+    results.style.cssText = "max-height:420px;overflow-y:auto;";
     const search = smallButton("Search availability", true, async (button) => {
       results.replaceChildren();
       if (!checkIn.input.value || !checkOut.input.value || checkOut.input.value <= checkIn.input.value) {

@@ -123,9 +123,45 @@ const RoleGuard = (() => {
       return false;
     }
   }
+  
+    function askLogout() {
+    return new Promise((resolve) => {
+      const overlay = document.createElement("div");
+      overlay.style.cssText = "position:fixed;inset:0;z-index:2000;display:flex;align-items:center;justify-content:center;background:rgba(8,26,34,.5);padding:16px";
+      const card = document.createElement("div");
+      card.style.cssText = "width:min(380px,100%);padding:24px;border-radius:10px;background:#fff;box-shadow:0 20px 50px rgba(0,0,0,.3);font-family:inherit";
+      const title = document.createElement("h3");
+      title.textContent = "Log out?";
+      title.style.cssText = "margin:0 0 8px;color:#18313c;font-size:1.2rem";
+      const text = document.createElement("p");
+      text.textContent = "Are you sure you want to log out?";
+      text.style.cssText = "margin:0 0 18px;font-size:.9rem;color:#35484e";
+      const row = document.createElement("div");
+      row.style.cssText = "display:flex;justify-content:flex-end;gap:8px";
+      const finish = (value) => { overlay.remove(); resolve(value); };
+      const mk = (label, primary, value) => {
+        const b = document.createElement("button");
+        b.type = "button";
+        b.textContent = label;
+        b.style.cssText = primary
+          ? "padding:9px 16px;border:0;border-radius:6px;background:#122b3a;color:#fff;font:inherit;cursor:pointer"
+          : "padding:9px 16px;border:1px solid #cfd6d2;border-radius:6px;background:#fff;color:#18313c;font:inherit;cursor:pointer";
+        b.addEventListener("click", () => finish(value));
+        return b;
+      };
+      const ok = mk("Log out", true, true);
+      row.append(mk("Cancel", false, false), ok);
+      card.append(title, text, row);
+      overlay.appendChild(card);
+      overlay.addEventListener("click", (event) => { if (event.target === overlay) finish(false); });
+      overlay.addEventListener("keydown", (event) => { if (event.key === "Escape") finish(false); });
+      document.body.appendChild(overlay);
+      ok.focus();
+    });
+  }
 
   async function signOutWithConfirmation(redirectTo) {
-    if (!window.confirm("Are you sure you want to log out?")) return false;
+    if (!(await askLogout())) return false;
     const auditError = typeof recordAuthEvent === "function" ? await recordAuthEvent("logout") : null;
     const { error } = await sb.auth.signOut();
     if (error) throw error;

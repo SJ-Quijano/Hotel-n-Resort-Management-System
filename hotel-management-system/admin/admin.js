@@ -436,5 +436,6 @@ async function show(name) {
     await sb.auth.signOut();
     window.location.replace("../public/home.html");
   });
-  await show("Overview");
+  const wanted = decodeURIComponent(location.hash.slice(1));
+  await show(names.includes(wanted) ? wanted : "Overview");
 })();

@@ -8,6 +8,7 @@
   <title>LUNARA | Maintenance</title>
   <link rel="stylesheet" href="../shared/Base.css" />
   <link rel="stylesheet" href="maintenance.css" />
+  <link rel="stylesheet" href="maintenance-nav.css" />
 </head>
 <body class="maintenance-page">
   <a class="mt-skip-link" href="#mainContent">Skip to maintenance dashboard</a>
@@ -20,18 +21,14 @@
       <nav class="mt-nav" aria-label="Main navigation">
         <div class="mt-nav-group">
           <p class="mt-nav-label">WORKSPACE</p>
-          <a href="#dashboard" data-page-link="dashboard" class="active" aria-current="page"><span aria-hidden="true">⌂</span> Dashboard</a>
-          <a href="#maintenance-requests" data-page-link="maintenance-requests"><span aria-hidden="true">▤</span> Maintenance Requests</a>
-          <a href="#work-orders" data-page-link="work-orders"><span aria-hidden="true">⚒</span> Work Orders</a>
-          <a href="#maintenance-staff" data-page-link="maintenance-staff"><span aria-hidden="true">♙</span> Maintenance Staff</a>
-          <a href="#facilities-equipment" data-page-link="facilities-equipment"><span aria-hidden="true">⌂</span> Facilities &amp; Equipment</a>
-          <a href="#preventive-maintenance" data-page-link="preventive-maintenance"><span aria-hidden="true">◷</span> Preventive Maintenance</a>
-          <a href="#spare-parts" data-page-link="spare-parts"><span aria-hidden="true">▦</span> Spare Parts &amp; Inventory</a>
-          <a href="#repair-history" data-page-link="repair-history"><span aria-hidden="true">↺</span> Repair History</a>
+          <a href="#dashboard" data-page-link="dashboard" data-group="dashboard" class="active" aria-current="page"><span aria-hidden="true">⌂</span> Dashboard</a>
+          <a href="#maintenance-requests" data-page-link="maintenance-requests" data-group="requests"><span aria-hidden="true">▤</span> Requests</a>
+          <a href="#facilities-equipment" data-page-link="facilities-equipment" data-group="facilities"><span aria-hidden="true">⚒</span> Facilities</a>
+          <a href="#spare-parts" data-page-link="spare-parts" data-group="spare-parts"><span aria-hidden="true">▦</span> Spare Parts &amp; Inventory</a>
         </div>
         <div class="mt-nav-group">
           <p class="mt-nav-label">ANALYTICS</p>
-          <a href="#reports" data-page-link="reports"><span aria-hidden="true">▥</span> Maintenance Reports</a>
+          <a href="#reports" data-page-link="reports" data-group="reports"><span aria-hidden="true">▥</span> Maintenance Reports</a>
         </div>
         <div class="mt-nav-group">
           <p class="mt-nav-label">SYSTEM</p>
@@ -49,6 +46,7 @@
         </div>
         <span class="mt-role-badge"><span aria-hidden="true">⚒</span> Maintenance workspace</span>
       </header>
+      <nav class="mt-subnav" id="pageTabs" aria-label="Section pages" hidden></nav>
 
       <div id="toast" class="mt-toast" role="status" aria-live="polite"></div>
       <div id="storageNotice" class="mt-storage-notice" role="alert" hidden></div>
@@ -313,6 +311,10 @@
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script src="../shared/config.js"></script>
   <script src="../shared/role-guard.js"></script>
+  <script src="maintenance-core.js"></script>
+  <script src="maintenance-requests.js"></script>
+  <script src="maintenance-overview.js"></script>
+  <script src="maintenance-parts.js"></script>
   <script src="maintenance.js"></script>
 </body>
 </html>

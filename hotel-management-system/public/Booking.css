@@ -1,4 +1,3 @@
-
 /* Booking page: tropical resort background, full screen height */
 .booking-page {
   position: relative;
@@ -19,13 +18,17 @@
 }
 /* Dark navy top bar with logo and 'Back to the resort' link */
 .booking-header {
+  position: sticky;
+  top: 0;
+  z-index: 20;
+  box-shadow: 0 8px 24px rgba(8,26,34,.12);
   display: flex; 
   min-height: 82px; 
   align-items: center; 
   justify-content: space-between; 
   gap: 20px; 
   padding: 14px clamp(22px,7vw,105px); 
-  background: rgba(18,43,58,.9);
+  background: rgba(18,43,58,1);
 }
 /* Logo in the booking header (white) */
 .brand-booking {

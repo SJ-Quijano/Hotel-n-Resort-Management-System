@@ -114,6 +114,7 @@ async function renderBilling(content, paymentOnly = false) {
       if (!inv) return;
       amount.input.value = balanceOf(inv).toFixed(2);
       amount.input.max = balanceOf(inv).toFixed(2);
+      amount.input.readOnly = true;
     };
     invoice.input.addEventListener("change", syncAmount);
     syncAmount();

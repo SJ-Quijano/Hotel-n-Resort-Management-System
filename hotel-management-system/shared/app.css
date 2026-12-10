@@ -248,7 +248,9 @@
 /* Lets wide tables scroll sideways instead of breaking the page */
 .table-wrap { 
   width: 100%; 
-  overflow-x: auto; }
+  overflow-x: auto;
+  max-height: 65vh;
+  overflow-y: auto; }
 /* Table base style */
 table {
    width: 100%; 
@@ -267,7 +269,8 @@ th {
   font-size: .7rem; 
   font-weight: 700; 
   letter-spacing: .08em;
-   text-transform: uppercase; }
+  text-transform: uppercase;
+  position: sticky; top: 0; background: var(--white); }
 /* Table cell text colour */
 td { color: #35484e; }
 /* No line under the last row */

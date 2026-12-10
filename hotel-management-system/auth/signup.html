@@ -22,7 +22,10 @@
       <label for="fullName">Full name</label>
       <input type="text" id="fullName" required maxlength="120" autocomplete="name" />
       <label for="phone">Phone number <span class="optional">Optional</span></label>
-      <input type="tel" id="phone" maxlength="32" autocomplete="tel" />
+      <div class="phone-field">
+        <span class="phone-prefix" aria-hidden="true">+63</span>
+        <input type="tel" id="phone" maxlength="32" autocomplete="tel-national" placeholder="Phone number" />
+      </div>
       <label for="email">Email address</label>
       <input type="email" id="email" required maxlength="254" autocomplete="email" />
       <label for="password">Password</label>

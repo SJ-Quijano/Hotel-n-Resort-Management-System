@@ -877,7 +877,6 @@
     const summary = document.createElement("p");
     summary.className = "muted-note";
     const lookup = makeInput("Returning guest? Search by name or phone", "fdWalkLookup", "search", false);
-    lookup.input.placeholder = "Optional. Type at least 2 letters or digits";
     const lookupResults = document.createElement("div");
     const nameField = makeInput("Full name", "fdWalkName");
     nameField.input.maxLength = 120;
@@ -885,7 +884,7 @@
     const phoneField = makeInput("Phone", "fdWalkPhone", "tel");
     phoneField.input.maxLength = 11;
     phoneField.input.inputMode = "tel";
-    phoneField.input.placeholder = "09171234567";
+    phoneField.input.placeholder = "+63";
     phoneField.input.autocomplete = "off";
     const requests = makeInput("Special requests", "fdWalkRequests", "textarea", false);
     const confirm = smallButton("Confirm walk-in booking", true, () => book());

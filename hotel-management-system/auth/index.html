@@ -39,7 +39,6 @@
       <section id="recoveryPanel" hidden>
         <p class="eyebrow">ACCOUNT RECOVERY</p>
         <h1>Reset your password</h1>
-        <p class="sub">Guests: we’ll email you a recovery code. Employees: enter your employee code and your administrator will be asked to set a new password for you.</p>
         <label for="recoveryEmail">Email</label>
         <input type="text" id="recoveryEmail" maxlength="254" autocomplete="username" autocapitalize="none" spellcheck="false" />
         <button class="button button-primary button-wide" type="button" id="requestRecoveryCodeBtn">Reset my password</button>
@@ -95,6 +94,7 @@
           </ul>
           <button class="button button-primary button-wide" type="submit" id="changePasswordBtn">Save password and continue</button>
         </form>
+        <div class="msg" id="changePasswordMsg" role="status" aria-live="polite"></div>
         <p class="switch"><a id="changeCancelLink" href="#signout">Sign out</a></p>
       </section>
     </section>

@@ -330,7 +330,7 @@ label{
   align-items:center
 }
 .adm-table{
-  overflow-x:auto}
+  overflow-x:auto; max-height:65vh; overflow-y:auto}
 
 .adm-table table{
   width:100%;
@@ -345,7 +345,9 @@ label{
   text-transform:uppercase;
   color:var(--muted);
   padding:9px 10px;
+  position:sticky; top:0; background:#fff;
   border-bottom:1px solid var(--line)
+  
 }
 
 .adm-table td{

@@ -43,7 +43,8 @@
       cell(row, roomLabel(r));
       cell(row, stayOf(r));
       cell(row, guestCountOf(r));
-      cell(row, r.created_at ? new Date(r.created_at).toLocaleString() : "—");
+      const booked = cell(row, r.created_at ? `${new Date(r.created_at).toLocaleDateString()}\n${new Date(r.created_at).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}` : "—");
+      booked.style.whiteSpace = "pre-line"; 
       row.appendChild(decisionButtons(r, "Dashboard"));
     });
 
@@ -174,7 +175,7 @@
             );
             td.appendChild(
               smallButton("Reject", false, async () => {
-                const reason = askReason(`Reason for rejecting ${guestName(r)}'s booking:`);
+                const reason = await askReason(`Reason for rejecting ${guestName(r)}'s booking:`);
                 if (!reason) return;
                 await runRpc("reject_reservation", { p_reservation_id: r.id, p_reason: reason }, "Booking rejected.", "Guest Booking Details");
               })
@@ -184,7 +185,7 @@
             td.appendChild(smallButton("Edit", false, () => openEditPanel(editHost, r, "Guest Booking Details")));
             td.appendChild(
               smallButton("Cancel", false, async () => {
-                const reason = askReason(`Reason for cancelling ${guestName(r)}'s reservation:`);
+                const reason = await askReason(`Reason for cancelling ${guestName(r)}'s reservation:`);
                 if (!reason) return;
                 await runRpc("cancel_reservation", { p_reservation_id: r.id, p_reason: reason }, "Reservation cancelled.", "Guest Booking Details");
               })

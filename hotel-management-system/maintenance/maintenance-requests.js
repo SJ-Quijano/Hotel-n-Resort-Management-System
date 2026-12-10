@@ -1,0 +1,379 @@
+// Maintenance: requests, work orders, request dialogs and status changes.
+"use strict";
+
+// Older housekeeping reports were saved with shorter category names.
+const LEGACY_CATEGORY_ALIASES = {
+  "Damage": "Furniture Damage",
+  "Plumbing": "Plumbing and Water Leakage",
+  "Electrical": "Electrical Problems",
+  "Furniture": "Furniture Damage",
+  "Air conditioning": "Air Conditioning",
+  "Other": "General Facility Repairs"
+};
+
+function parseRequestTitle(value) {
+  const category = CATEGORIES.find((item) => value.startsWith(`${item} · `));
+  if (category) return { category, title: value.slice(category.length + 3) };
+  const legacy = Object.keys(LEGACY_CATEGORY_ALIASES).find((item) => value.startsWith(`${item} · `));
+  return legacy
+    ? { category: LEGACY_CATEGORY_ALIASES[legacy], title: value.slice(legacy.length + 3) }
+    : { category: "General Facility Repairs", title: value };
+}
+
+function encodeRequestTitle(category, title) {
+  return `${category} · ${title}`;
+}
+
+function parseRequestDescription(value, roomNumber) {
+  const details = /^Location: ([^\r\n]*)\r?\nDue date: ([^\r\n]*)\r?\n\r?\n([\s\S]*)$/.exec(value || "");
+  return {
+    location: details?.[1] || (roomNumber ? `Room ${roomNumber}` : "Common area"),
+    dueDate: details?.[2] || "",
+    description: details?.[3] || value || ""
+  };
+}
+
+function encodeRequestDescription(location, dueDate, description) {
+  return `Location: ${location}\nDue date: ${dueDate}\n\n${description}`;
+}
+
+function displayStatus(status, assignedTo) {
+  switch (String(status || "").toLowerCase()) {
+    case "in_progress": return "In Progress";
+    case "resolved":
+    case "completed": return "Completed";
+    case "cancelled": return "Cancelled";
+    case "assigned": return "Assigned";
+    default: return assignedTo ? "Assigned" : "Pending";
+  }
+}
+
+function databaseStatus(status) {
+  if (status === "In Progress") return "in_progress";
+  if (status === "Completed") return "resolved";
+  if (status === "Cancelled") return "cancelled";
+  return "open";
+}
+
+function displayPriority(priority) {
+  const value = String(priority || "").toLowerCase();
+  if (value === "normal" || value === "medium") return "Medium";
+  return PRIORITIES.find((item) => item.toLowerCase() === value) || "Medium";
+}
+
+function databasePriority(priority) {
+  return priority === "Medium" ? "normal" : priority.toLowerCase();
+}
+
+function mapRequest(record) {
+  const roomNumber = record.rooms?.room_number || "";
+  const details = parseRequestDescription(record.description, roomNumber);
+  const parsedTitle = parseRequestTitle(record.title || "Maintenance request");
+  const status = displayStatus(record.status, record.assigned_to);
+  return {
+    id: record.id,
+    title: parsedTitle.title,
+    description: details.description,
+    location: details.location,
+    room: roomNumber,
+    category: parsedTitle.category,
+    priority: displayPriority(record.priority),
+    dateReported: String(record.created_at || "").slice(0, 10),
+    reportedBy: record.reported_by === currentUser.id ? currentUserName : "Staff",
+    assignedTo: record.assigned_to || "",
+    technician: record.assigned_to
+      ? record.assigned_to === currentUser.id ? currentUserName : "Assigned staff"
+      : "",
+    dueDate: details.dueDate,
+    status,
+    completedAt: record.resolved_at || "",
+    createdAt: record.created_at || ""
+  };
+}
+
+function initializeSelects() {
+  populateSelect($("requestCategory"), CATEGORIES, "Choose a category");
+  populateSelect($("requestPriority"), PRIORITIES, "");
+  populateSelect($("requestStatus"), STATUSES, "");
+  populateSelect($("requestStatusFilter"), STATUSES, "All statuses");
+  populateSelect($("requestCategoryFilter"), CATEGORIES, "All categories");
+  populateSelect($("requestPriorityFilter"), PRIORITIES, "All priorities");
+  populateSelect($("reportCategory"), CATEGORIES, "All categories");
+  populateSelect($("reportPriority"), PRIORITIES, "All priorities");
+  populateSelect($("reportStatus"), STATUSES, "All statuses");
+}
+
+function isOpenRequest(request) {
+  return request.status !== "Completed" && request.status !== "Cancelled";
+}
+
+function getRequestMatches() {
+  const term = $("requestSearch").value.trim().toLowerCase();
+  const status = $("requestStatusFilter").value;
+  const category = $("requestCategoryFilter").value;
+  const priority = $("requestPriorityFilter").value;
+  return data.requests.filter((request) => {
+    const searchable = [request.id, request.title, request.description, request.location, request.room, request.reportedBy, request.technician].join(" ").toLowerCase();
+    return (!term || searchable.includes(term)) &&
+      (!status || request.status === status) &&
+      (!category || request.category === category) &&
+      (!priority || request.priority === priority);
+  }).sort((a, b) => String(b.dateReported).localeCompare(String(a.dateReported)));
+}
+
+function renderRequests() {
+  const body = $("requestsBody");
+  body.replaceChildren();
+  const requests = getRequestMatches();
+  if (!requests.length) {
+    emptyRow(body, 8, "No maintenance requests match these filters.");
+    return;
+  }
+  requests.forEach((request) => {
+    const row = document.createElement("tr");
+    row.dataset.requestId = request.id;
+    const requestCell = document.createElement("td");
+    requestCell.className = "request-cell";
+    requestCell.appendChild(node("strong", "", request.title));
+    requestCell.appendChild(node("small", "", `${request.id} · Reported by ${request.reportedBy || "—"}`));
+    row.appendChild(requestCell);
+    appendCell(row, request.location);
+    appendCell(row, request.category);
+    const priorityCell = document.createElement("td");
+    priorityCell.appendChild(badge(request.priority, "priority"));
+    row.appendChild(priorityCell);
+    appendCell(row, formatDate(request.dateReported));
+    appendCell(row, request.technician || "Unassigned");
+    const statusCell = document.createElement("td");
+    statusCell.appendChild(badge(request.status, "status"));
+    row.appendChild(statusCell);
+    const actions = document.createElement("td");
+    const group = node("div", "mt-row-actions");
+    [["view", "View"], ["edit", "Edit"], ["delete", "Delete"]].forEach(([action, label]) => {
+      const button = node("button", `mt-icon-button${action === "delete" ? " delete" : ""}`, label);
+      button.type = "button";
+      button.dataset.action = action;
+      button.dataset.requestId = request.id;
+      group.appendChild(button);
+    });
+    actions.appendChild(group);
+    row.appendChild(actions);
+    body.appendChild(row);
+  });
+}
+
+function renderWorkOrders() {
+  const body = $("workOrdersBody");
+  body.replaceChildren();
+  const orders = data.requests.filter((request) =>
+    isOpenRequest(request) &&
+    (Boolean(request.technician) || request.status === "Assigned" || request.status === "In Progress"));
+  $("workOrderCount").textContent = `${orders.length} ${orders.length === 1 ? "active or assigned order" : "active or assigned orders"}`;
+  if (!orders.length) {
+    emptyRow(body, 7, "Assign a technician to a request to create a work order.");
+    return;
+  }
+  orders.forEach((request) => {
+    const row = document.createElement("tr");
+    appendCell(row, request.id);
+    const taskCell = document.createElement("td");
+    taskCell.className = "request-cell";
+    taskCell.appendChild(node("strong", "", request.title));
+    taskCell.appendChild(node("small", "", request.description));
+    row.appendChild(taskCell);
+    appendCell(row, request.location);
+    appendCell(row, request.technician || "Unassigned");
+    const priorityCell = document.createElement("td");
+    priorityCell.appendChild(badge(request.priority, "priority"));
+    row.appendChild(priorityCell);
+    appendCell(row, formatDate(request.dueDate));
+    const statusCell = document.createElement("td");
+    const select = node("select", "mt-status-select");
+    select.setAttribute("aria-label", `Update status for ${request.title}`);
+    select.dataset.statusId = request.id;
+    STATUSES.forEach((status) => {
+      const option = node("option", "", status);
+      option.value = status;
+      option.selected = status === request.status;
+      select.appendChild(option);
+    });
+    statusCell.appendChild(select);
+    row.appendChild(statusCell);
+    body.appendChild(row);
+  });
+}
+
+function openRequestDialog(request) {
+  const form = $("requestForm");
+  form.reset();
+  $("requestId").value = request ? request.id : "";
+  $("requestDialogTitle").textContent = request ? "Edit maintenance request" : "New maintenance request";
+  $("saveRequestButton").textContent = request ? "Save changes" : "Save request";
+  $("requestTitle").value = request ? request.title : "";
+  $("requestCategory").value = request ? request.category : "";
+  $("requestLocation").value = request ? request.location : "";
+  $("requestRoom").value = request ? request.room || "" : "";
+  $("requestDescription").value = request ? request.description : "";
+  $("requestPriority").value = request ? request.priority : "Medium";
+  $("requestDate").value = request ? request.dateReported : today;
+  $("requestReporter").value = currentUserName;
+  const technician = $("requestTechnician");
+  technician.replaceChildren();
+  const unassigned = node("option", "", "Unassigned");
+  unassigned.value = "";
+  technician.appendChild(unassigned);
+  if (request?.assignedTo && request.assignedTo !== currentUser.id) {
+    const currentAssignee = node("option", "", request.technician || "Assigned staff");
+    currentAssignee.value = request.assignedTo;
+    technician.appendChild(currentAssignee);
+  }
+  const assignToSelf = node("option", "", `Assign to me (${currentUserName})`);
+  assignToSelf.value = currentUser.id;
+  technician.appendChild(assignToSelf);
+  technician.value = request ? request.assignedTo : "";
+  $("requestDueDate").value = request ? request.dueDate || "" : "";
+  $("requestStatus").value = request ? request.status : "Pending";
+  $("requestDialog").showModal();
+  $("requestTitle").focus();
+}
+
+function openViewDialog(request) {
+  viewedRequestId = request.id;
+  $("viewDialogTitle").textContent = request.title;
+  const details = $("requestDetails");
+  details.replaceChildren();
+  const entries = [
+    ["Request ID", request.id],
+    ["Status", request.status],
+    ["Location", request.location],
+    ["Room number", request.room || "Not specified"],
+    ["Category", request.category],
+    ["Priority", request.priority],
+    ["Date reported", formatDate(request.dateReported)],
+    ["Reported by", request.reportedBy],
+    ["Assigned technician", request.technician || "Unassigned"],
+    ["Due date", formatDate(request.dueDate)],
+    ["Description", request.description]
+  ];
+  entries.forEach(([label, value]) => {
+    const wrapper = document.createElement("div");
+    if (label === "Description") wrapper.className = "detail-wide";
+    wrapper.appendChild(node("dt", "", label));
+    wrapper.appendChild(node("dd", "", value || "—"));
+    details.appendChild(wrapper);
+  });
+  $("viewDialog").showModal();
+}
+
+function closeDialog(dialog) {
+  if (dialog.open) dialog.close();
+}
+
+async function handleRequestSubmit(event) {
+  event.preventDefault();
+  try {
+    const formData = new FormData(event.currentTarget);
+    const id = String(formData.get("id") || "");
+    const assignedTo = String(formData.get("technician") || "");
+    const status = String(formData.get("status") || "Pending");
+    if (status === "Assigned" && !assignedTo) {
+      notify("Assign the request to a staff member before setting it to Assigned.", "error");
+      $("requestTechnician").focus();
+      return;
+    }
+    const existing = id ? data.requests.find((item) => String(item.id) === id) : null;
+    const roomNumber = String(formData.get("room") || "").trim();
+    const room = data.rooms.find((item) => String(item.room_number) === roomNumber);
+    if (roomNumber && !room) {
+      notify("Choose a room from the list or clear the room number.", "error");
+      $("requestRoom").focus();
+      return;
+    }
+
+    const location = String(formData.get("location") || "").trim();
+    const description = String(formData.get("description") || "").trim();
+    const category = String(formData.get("category") || "");
+    const dueDate = String(formData.get("dueDate") || "");
+    const requestPayload = {
+      title: encodeRequestTitle(category, String(formData.get("title") || "").trim()),
+      description: encodeRequestDescription(location, dueDate, description),
+      room_id: room ? room.id : null,
+      priority: databasePriority(String(formData.get("priority") || "Medium")),
+      status: databaseStatus(status),
+      assigned_to: assignedTo || null,
+      resolved_at: status === "Completed"
+        ? (existing && existing.completedAt) || new Date().toISOString()
+        : null
+    };
+
+    const result = existing
+      ? await sb.from("maintenance_requests").update(requestPayload).eq("id", existing.id).select("id").maybeSingle()
+      : await sb.from("maintenance_requests").insert({ ...requestPayload, reported_by: currentUser.id }).select("id").single();
+    if (result.error) {
+      notify(`Unable to save the maintenance request: ${result.error.message}`, "error");
+      return;
+    }
+    if (!result.data) {
+      notify("No maintenance request was saved. Check your access and try again.", "error");
+      return;
+    }
+    await loadData();
+    closeDialog($("requestDialog"));
+    notify(existing ? "Maintenance request updated." : "Maintenance request added.");
+  } catch (error) {
+    console.error("Unable to save the maintenance request:", error);
+    notify(`Unable to save the maintenance request: ${error.message}`, "error");
+  }
+}
+
+async function removeRequest(id) {
+  const request = data.requests.find((item) => String(item.id) === String(id));
+  if (!request) return;
+  if (!window.confirm(`Delete "${request.title}"? This will also remove its work order and history record.`)) return;
+  try {
+    const { data: deleted, error } = await sb.from("maintenance_requests")
+      .delete()
+      .eq("id", request.id)
+      .select("id")
+      .maybeSingle();
+    if (error) throw error;
+    if (!deleted) {
+      notify("The maintenance request was not deleted. Check your access and try again.", "error");
+      return;
+    }
+    await loadData();
+    notify("Maintenance request deleted.");
+  } catch (error) {
+    console.error("Unable to delete the maintenance request:", error);
+    notify(`Unable to delete the maintenance request: ${error.message}`, "error");
+  }
+}
+
+async function updateStatus(id, status) {
+  const request = data.requests.find((item) => String(item.id) === String(id));
+  if (!request || !STATUSES.includes(status) || request.status === status) return;
+  if (status === "Assigned" && !request.assignedTo) {
+    notify("Assign a technician using Edit before marking this request as assigned.", "error");
+    renderAll();
+    return;
+  }
+  try {
+    const { data: updated, error } = await sb.from("maintenance_requests").update({
+      status: databaseStatus(status),
+      assigned_to: status === "Pending" ? null : request.assignedTo || null,
+      resolved_at: status === "Completed" ? request.completedAt || new Date().toISOString() : null
+    }).eq("id", request.id).select("id").maybeSingle();
+    if (error) throw error;
+    if (!updated) {
+      notify("The repair status was not updated. Check your access and try again.", "error");
+      renderAll();
+      return;
+    }
+    await loadData();
+    notify(`Status updated to ${status}.`);
+  } catch (error) {
+    console.error("Unable to update the repair status:", error);
+    notify(`Unable to update the repair status: ${error.message}`, "error");
+    renderAll();
+  }
+}

@@ -12,6 +12,62 @@ let administratorId;
 let allUsers = [];
 let resetTarget = null;
 
+// Styled replacement for prompt()/confirm(). Resolves null on cancel, otherwise the typed text ("" if no input).
+function askDialog({ title, message = "", confirmText = "OK", input = null, danger = false }) {
+  return new Promise((resolve) => {
+    const overlay = document.createElement("div");
+    overlay.style.cssText = "position:fixed;inset:0;z-index:2000;display:flex;align-items:center;justify-content:center;background:rgba(8,26,34,.5);padding:16px";
+    const card = document.createElement("div");
+    card.style.cssText = "width:min(440px,100%);padding:24px;border-radius:10px;background:#fff;box-shadow:0 20px 50px rgba(0,0,0,.3)";
+    const heading = document.createElement("h3");
+    heading.textContent = title;
+    heading.style.cssText = "margin:0 0 8px;color:#18313c;font-size:1.2rem";
+    card.appendChild(heading);
+    if (message) {
+      const text = document.createElement("p");
+      text.textContent = message;
+      text.style.cssText = "margin:0 0 14px;font-size:.9rem;color:#35484e;line-height:1.5";
+      card.appendChild(text);
+    }
+    let field = null;
+    if (input) {
+      const label = document.createElement("label");
+      label.textContent = input.label || "";
+      label.style.cssText = "display:block;margin:0 0 6px;font-size:.82rem;font-weight:600;color:#18313c";
+      field = document.createElement("input");
+      field.type = "text";
+      field.value = input.value || "";
+      field.placeholder = input.placeholder || "";
+      field.autocomplete = "off";
+      field.style.cssText = "width:100%;box-sizing:border-box;padding:10px;border:1px solid #cfd6d2;border-radius:6px;font:inherit";
+      card.append(label, field);
+    }
+    const row = document.createElement("div");
+    row.style.cssText = "display:flex;justify-content:flex-end;gap:8px;margin-top:18px";
+    const finish = (value) => { overlay.remove(); resolve(value); };
+    const cancel = document.createElement("button");
+    cancel.type = "button";
+    cancel.textContent = "Cancel";
+    cancel.style.cssText = "padding:9px 16px;border:1px solid #cfd6d2;border-radius:6px;background:#fff;color:#18313c;font:inherit;cursor:pointer";
+    cancel.addEventListener("click", () => finish(null));
+    const ok = document.createElement("button");
+    ok.type = "button";
+    ok.textContent = confirmText;
+    ok.style.cssText = `padding:9px 16px;border:0;border-radius:6px;background:${danger ? "#b3261e" : "#122b3a"};color:#fff;font:inherit;cursor:pointer`;
+    ok.addEventListener("click", () => finish(field ? field.value : ""));
+    row.append(cancel, ok);
+    card.appendChild(row);
+    overlay.appendChild(card);
+    overlay.addEventListener("click", (event) => { if (event.target === overlay) finish(null); });
+    overlay.addEventListener("keydown", (event) => {
+      if (event.key === "Escape") finish(null);
+      if (event.key === "Enter") ok.click();
+    });
+    document.body.appendChild(overlay);
+    (field || ok).focus();
+  });
+}
+
 function showAdminMessage(text, type, boxId = "msg") {
   const box = document.getElementById(boxId);
   box.textContent = text;
@@ -200,7 +256,12 @@ function drawUsers() {
     statusButton.textContent = user.active ? "Deactivate" : "Reactivate";
     statusButton.disabled = user.id === administratorId;
     statusButton.addEventListener("click", async () => {
-      if (user.active && !window.confirm(`Deactivate ${user.full_name || user.employee_code}? They will lose access on their next request.`)) return;
+      if (user.active && (await askDialog({
+        title: "Deactivate account?",
+        message: `${user.full_name || user.employee_code} will lose access on their next request.`,
+        confirmText: "Deactivate",
+        danger: true
+      })) === null) return;
       statusButton.disabled = true;
       const nextState = !user.active;
       const { error } = await sb.rpc("admin_set_employee_active", { p_user_id: user.id, p_active: nextState });
@@ -227,7 +288,11 @@ function drawUsers() {
     editButton.type = "button";
     editButton.textContent = "Edit";
     editButton.addEventListener("click", async () => {
-      const entered = window.prompt("Employee full name:", user.full_name || "");
+      const entered = await askDialog({
+        title: "Edit employee",
+        input: { label: "Employee full name", value: user.full_name || "" },
+        confirmText: "Save"
+      });
       if (entered === null) return;
       const newName = entered.trim();
       if (!newName || newName === (user.full_name || "")) return;
@@ -249,7 +314,13 @@ function drawUsers() {
     deleteButton.disabled = user.id === administratorId;
     deleteButton.addEventListener("click", async () => {
       const label = user.employee_code || user.email;
-      const typed = window.prompt(`Delete ${user.full_name || label}? This cannot be undone, and only works for accounts with no history.\n\nType ${label} to confirm:`);
+      const typed = await askDialog({
+        title: `Delete ${user.full_name || label}?`,
+        message: "This cannot be undone, and only works for accounts with no history.",
+        input: { label: `Type ${label} to confirm`, placeholder: label },
+        confirmText: "Delete",
+        danger: true
+      });
       if (typed === null) return;
       if (typed.trim().toLowerCase() !== String(label || "").toLowerCase()) {
         showAdminMessage("The code you typed did not match, so nothing was deleted.", "error");

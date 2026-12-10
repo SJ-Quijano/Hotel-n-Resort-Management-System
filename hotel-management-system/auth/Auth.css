@@ -102,6 +102,27 @@
   background: rgba(255,255,255,.96);
 }
 
+.phone-field {
+  display: flex;
+}
+
+.phone-prefix {
+  display: flex;
+  align-items: center;
+  padding: 0 12px;
+  border: 1px solid rgba(255,255,255,.45);
+  border-right: 0;
+  border-radius: 6px 0 0 6px;
+  color: var(--ink);
+  background: rgba(255,255,255,.96);
+  font-size: .9rem;
+}
+
+.phone-field input {
+  min-width: 0;
+  border-radius: 0 6px 6px 0;
+}
+
 .auth-card .button-primary {
   border-color: var(--gold);
   color: #173442;

@@ -86,6 +86,7 @@ async function initLogin() {
   const newPassword = document.getElementById("newPassword");
   const confirmNewPassword = document.getElementById("confirmNewPassword");
   const message = document.getElementById("msg");
+  const changePasswordMessage = document.getElementById("changePasswordMsg");
 
   // Shown after a deactivated account was signed out.
   try {
@@ -103,6 +104,13 @@ async function initLogin() {
   function clearMessage() {
     message.textContent = "";
     message.className = "msg";
+    changePasswordMessage.textContent = "";
+    changePasswordMessage.className = "msg";
+  }
+
+  function showChangePasswordMessage(text, type) {
+    changePasswordMessage.textContent = text;
+    changePasswordMessage.className = `msg ${type}`;
   }
 
   function showOnly(section) {
@@ -115,7 +123,6 @@ async function initLogin() {
 
   function showChangePassword() {
     showOnly("change");
-    showAuthMessage("Your administrator gave you a temporary password. Choose your own to continue.", "success");
     newPassword.focus();
   }
 
@@ -164,7 +171,7 @@ async function initLogin() {
         }
         recoveryCodeFields.hidden = true;
         // Same answer whether or not the code exists, so codes cannot be guessed from this page.
-        showAuthMessage("Your request has been sent to the administrator. They will give you a new temporary password.", "success");
+        showAuthMessage("If the provided email is associated with an active employee account, your password reset request will be submitted for administrator review", "success");
       } catch (requestError) {
         const detail = requestError instanceof Error ? requestError.message : String(requestError);
         showAuthMessage(`Unable to send the request: ${detail}`, "error");
@@ -271,7 +278,7 @@ async function initLogin() {
     const { error: signInError } = await sb.auth.signInWithPassword({ email, password });
 
     if (signInError) {
-      showAuthMessage("Sign-in failed. Check your details or try again later.", "error");
+      showAuthMessage("Login failed. Please try again.", "error");
       button.disabled = false;
       button.textContent = "Sign in";
       return;
@@ -292,15 +299,15 @@ async function initLogin() {
     event.preventDefault();
     const password = newPassword.value;
     if (!isValidPassword(password)) {
-      showAuthMessage(PASSWORD_REQUIREMENTS_TEXT, "error");
+      showChangePasswordMessage(PASSWORD_REQUIREMENTS_TEXT, "error");
       return;
     }
     if (password !== confirmNewPassword.value) {
-      showAuthMessage("Passwords do not match.", "error");
+      showChangePasswordMessage("Passwords do not match.", "error");
       return;
     }
     if (signedInPassword && password === signedInPassword) {
-      showAuthMessage("Choose a password that is different from the temporary one.", "error");
+      showChangePasswordMessage("Choose a password that is different from the temporary one.", "error");
       return;
     }
     const button = document.getElementById("changePasswordBtn");
@@ -309,19 +316,19 @@ async function initLogin() {
     try {
       const { error: updateError } = await sb.auth.updateUser({ password });
       if (updateError) {
-        showAuthMessage(`Unable to update your password: ${updateError.message}`, "error");
+        showChangePasswordMessage(`Unable to update your password: ${updateError.message}`, "error");
         return;
       }
       const { error: flagError } = await sb.rpc("complete_password_change");
       if (flagError) {
-        showAuthMessage(`Your password was changed, but the account could not be unlocked: ${flagError.message}`, "error");
+        showChangePasswordMessage(`Your password was changed, but the account could not be unlocked: ${flagError.message}`, "error");
         return;
       }
       await recordAuthEvent("password_change");
       window.location.replace(await afterAuthDestination());
     } catch (changeError) {
       const detail = changeError instanceof Error ? changeError.message : String(changeError);
-      showAuthMessage(`Unable to update your password: ${detail}`, "error");
+      showChangePasswordMessage(`Unable to update your password: ${detail}`, "error");
     } finally {
       button.disabled = false;
       button.textContent = "Save password and continue";
@@ -410,13 +417,17 @@ function initSignup() {
     event.preventDefault();
     const button = document.getElementById("signupBtn");
     const fullName = document.getElementById("fullName").value.trim();
-    const phone = document.getElementById("phone").value.trim();
+    const phoneDigits = document.getElementById("phone").value.replace(/\D/g, "");
+    const phoneNationalNumber = phoneDigits.replace(/^(?:63)?0?/, "");
+    const phone = phoneNationalNumber ? `+63${phoneNationalNumber}` : "";
     const email = document.getElementById("email").value.trim();
     const password = document.getElementById("password").value;
     const confirmation = document.getElementById("confirm").value;
 
     if (password !== confirmation) {
-      showAuthMessage("Passwords do not match.", "error");
+      const message = document.getElementById("msg");
+      message.textContent = "";
+      message.className = "msg";
       return;
     }
     if (!isValidPassword(password)) {

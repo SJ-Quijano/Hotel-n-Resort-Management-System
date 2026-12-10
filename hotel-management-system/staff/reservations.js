@@ -578,7 +578,7 @@ async function renderGuestRegistration(content) {
   const panel = addPanel(content, "Guest registration", isGuest ? "View and update your own guest contact details." : limited ? "Limited guest details associated with invoice records." : "");
   const selection = limited
     ? "id,full_name,email,phone,created_at"
-    : "id,profile_id,full_name,email,phone,address,identification_type,identification_number,notes,created_at";
+    : "id,profile_id,full_name,email,phone,identification_type,identification_number,notes,created_at";
   let guestQuery = sb.from("guests").select(selection).order("full_name");
   if (isGuest) guestQuery = guestQuery.eq("profile_id", currentUser.id);
   const guestResult = await guestQuery;
@@ -602,7 +602,6 @@ async function renderGuestRegistration(content) {
   const name = makeInput("Full name", "guestName");
   const email = makeInput("Email", "guestEmail", "email", false);
   const phone = makeInput("Phone", "guestPhone", "tel", false);
-  const address = makeInput("Address", "guestAddress", "textarea", false);
   const identificationType = makeInput("Identification type", "guestIdentificationType", "text", false);
   const identificationNumber = makeInput("Identification details", "guestIdentificationNumber", "text", false);
   const notes = makeInput("Guest notes", "guestNotes", "textarea", false);
@@ -612,18 +611,16 @@ async function renderGuestRegistration(content) {
     name.input.value = rows[0].full_name || "";
     email.input.value = rows[0].email || "";
     phone.input.value = rows[0].phone || "";
-    address.input.value = rows[0].address || "";
     identificationType.input.value = rows[0].identification_type || "";
     identificationNumber.input.value = rows[0].identification_number || "";
     notes.input.value = rows[0].notes || "";
   }
   if (canEdit) {
-  const guestForm = makeForm(panel, [name, email, phone, ...(isGuest ? [address] : [address, identificationType, identificationNumber, notes])], isGuest ? "Update my details" : "Register guest", async (form) => {
+  const guestForm = makeForm(panel, [name, email, phone, ...(isGuest ? [] : [identificationType, identificationNumber, notes])], isGuest ? "Update my details" : "Register guest", async (form) => {
     const values = {
       full_name: name.input.value.trim(),
       email: email.input.value.trim() || null,
-      phone: phone.input.value.trim() || null,
-      address: address.input.value.trim() || null
+      phone: phone.input.value.trim() || null
     };
     if (!isGuest) {
       values.identification_type = identificationType.input.value.trim() || null;
@@ -679,20 +676,19 @@ async function renderGuestRegistration(content) {
   const drawGuests = () => {
     const query = search.input.value.trim().toLowerCase();
     const filtered = displayGuests.filter((guest) => [
-      guest.id, guest.full_name, guest.email, guest.phone, guest.address,
+      guest.id, guest.full_name, guest.email, guest.phone,
       guest.identification_type, guest.identification_number
     ].some((value) => String(value || "").toLowerCase().includes(query)));
     guestTable.replaceChildren();
     const headers = limited
       ? ["Guest ID", "Full name", "Phone", "Email", "Registered"]
-      : ["Guest ID", "Full name", "Phone", "Email", "Address", "Identification", "Registered", ...(canEdit && !isGuest ? ["Actions"] : [])];
+      : ["Guest ID", "Full name", "Phone", "Email", "Identification", "Registered", ...(canEdit && !isGuest ? ["Actions"] : [])];
     makeTable(guestTable, headers, filtered, (guest, row) => {
       cell(row, guest.id);
       cell(row, guest.full_name);
       cell(row, guest.phone);
       cell(row, guest.email);
       if (!limited) {
-        cell(row, guest.address);
         cell(row, [guest.identification_type, guest.identification_number].filter(Boolean).join(" · "));
       }
       cell(row, new Date(guest.created_at).toLocaleDateString());
@@ -707,7 +703,6 @@ async function renderGuestRegistration(content) {
         name.input.value = guest.full_name || "";
         email.input.value = guest.email || "";
         phone.input.value = guest.phone || "";
-        address.input.value = guest.address || "";
         identificationType.input.value = guest.identification_type || "";
         identificationNumber.input.value = guest.identification_number || "";
         notes.input.value = guest.notes || "";
