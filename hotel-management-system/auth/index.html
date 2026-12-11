@@ -28,7 +28,10 @@
         <label for="email">Email</label>
         <input type="text" id="email" required maxlength="254" autocomplete="username" autocapitalize="none" spellcheck="false" />
         <label for="password">Password</label>
+        <div class="password-field">
         <input type="password" id="password" required autocomplete="current-password" />
+        <button type="button" class="password-toggle" aria-label="Show password" aria-pressed="false"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1 12s4-7 11-7 11 7 11 7-4 7-11 7S1 12 1 12z"/><circle cx="12" cy="12" r="3"/><line class="eye-slash" x1="3" y1="3" x2="21" y2="21"/></svg></button>
+        </div>
         <p class="switch"><a id="forgotPasswordLink" href="#recovery">Forgot password?</a></p>
         <button class="button button-primary button-wide" type="submit" id="loginBtn">Sign in</button>
       </form>

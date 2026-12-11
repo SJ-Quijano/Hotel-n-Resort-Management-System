@@ -195,7 +195,6 @@ async function initLogin() {
         return;
       }
       recoveryCodeFields.hidden = false;
-      showAuthMessage("If an account exists for that email, a recovery code has been sent.", "success");
       recoveryCode.focus();
     } catch (requestError) {
       const detail = requestError instanceof Error ? requestError.message : String(requestError);
@@ -216,8 +215,7 @@ async function initLogin() {
       return;
     }
     if (password !== recoveryConfirmation.value) {
-      showAuthMessage("Passwords do not match.", "error");
-      return;
+    return;
     }
 
     button.disabled = true;
@@ -303,8 +301,7 @@ async function initLogin() {
       return;
     }
     if (password !== confirmNewPassword.value) {
-      showChangePasswordMessage("Passwords do not match.", "error");
-      return;
+    return;
     }
     if (signedInPassword && password === signedInPassword) {
       showChangePasswordMessage("Choose a password that is different from the temporary one.", "error");
