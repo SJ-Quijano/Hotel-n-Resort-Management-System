@@ -30,6 +30,30 @@
       <div id="toast" class="toast" role="status" aria-live="polite"></div>
     </main>
   </div>
+  <template id="reason-dialog-template">
+    <div class="reason-dialog-overlay">
+      <div class="reason-dialog-card">
+        <h3>Cancel reservation</h3>
+        <p class="reason-dialog-question"></p>
+        <textarea class="reason-dialog-area" rows="4" placeholder="Type the reason here"></textarea>
+        <p class="reason-dialog-error"></p>
+        <div class="reason-dialog-actions"></div>
+      </div>
+    </div>
+  </template>
+  <template id="staff-room-card-template">
+    <article class="room-card">
+      <h3 data-room-heading></h3>
+      <p data-room-capacity></p>
+      <p data-room-rate></p>
+      <button class="button button-primary" type="button" data-room-reserve></button>
+    </article>
+  </template>
+  <template id="staff-guest-result-template">
+    <div>
+      <button class="button button-outline button-small" type="button"></button>
+    </div>
+  </template>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
    <script src="../shared/config.js"></script>
    <script src="../shared/role-guard.js"></script>

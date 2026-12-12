@@ -49,7 +49,7 @@ async function recordAuthEvent(action) {
 // Menu per role for staff/dashboard.html (staff, including the administrator).
 // Guests use guest/guest-dashboard.html, which has its own fixed menu.
 const ROLE_MENUS = {
-  receptionist: ["Room Availability", "Guest Registration", "Walk-in Booking", "Reservations", "Check-in", "Check-out", "Room Assignment", "Payment", "Guest Requests"],
+  receptionist: ["Room Availability", "Guest Registration", "Walk-in Booking", "Reservations", "Check-in", "Check-out", "Payment", "Guest Requests"],
   reservation_officer: ["Booking Calendar", "Room Availability", "Guest Booking Details", "Reservation Requests", "Booking Changes", "Cancellation Records", "Reservation Reports", "New Reservation"],
   manager: ["Room Management", "Room Types", "Online Reservation", "Guest Registration", "Check-in", "Check-out", "Room Assignment", "Billing", "Payment", "Cancellation", "Cancellation Records", "Facilities & Amenities", "Customer Feedback", "Reports"],
   accountant: ["Guest Registration", "Check-out", "Billing", "Payment", "Cancellation", "Reports", "Audit Logs"]

@@ -402,7 +402,7 @@ function addOverviewBarChart(panel, items, formatValue = (value) => String(value
     track.className = "overview-chart-track";
     const bar = document.createElement("div");
     bar.className = "overview-chart-bar";
-    bar.style.width = `${Math.max(item.value > 0 ? 2 : 0, (item.value / maximum) * 100)}%`;
+    bar.style.setProperty("--chart-bar-width", `${Math.max(item.value > 0 ? 2 : 0, (item.value / maximum) * 100)}%`);
     track.appendChild(bar);
     const value = document.createElement("strong");
     value.textContent = formatValue(item.value);

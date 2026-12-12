@@ -83,24 +83,39 @@
 
 function askReason(question) {
   return new Promise((resolve) => {
-    const overlay = document.createElement("div");
-    overlay.style.cssText = "position:fixed;inset:0;z-index:1000;display:flex;align-items:center;justify-content:center;background:rgba(8,26,34,.5);padding:16px";
-    const card = document.createElement("div");
-    card.style.cssText = "width:min(460px,100%);padding:24px;border-radius:10px;background:#fff;box-shadow:0 20px 50px rgba(0,0,0,.3)";
-    const title = document.createElement("h3");
-    title.textContent = "Cancel reservation";
-    title.style.cssText = "margin:0 0 8px;color:#18313c;font-size:1.2rem";
-    const text = document.createElement("p");
+    const template = document.getElementById("reason-dialog-template");
+    let overlay;
+    let text;
+    let area;
+    let error;
+    let buttons;
+    if (template) {
+      overlay = template.content.firstElementChild.cloneNode(true);
+      text = overlay.querySelector(".reason-dialog-question");
+      area = overlay.querySelector(".reason-dialog-area");
+      error = overlay.querySelector(".reason-dialog-error");
+      buttons = overlay.querySelector(".reason-dialog-actions");
+    } else {
+      overlay = document.createElement("div");
+      overlay.className = "reason-dialog-overlay";
+      const card = document.createElement("div");
+      card.className = "reason-dialog-card";
+      const title = document.createElement("h3");
+      title.textContent = "Cancel reservation";
+      text = document.createElement("p");
+      text.className = "reason-dialog-question";
+      area = document.createElement("textarea");
+      area.className = "reason-dialog-area";
+      area.rows = 4;
+      area.placeholder = "Type the reason here";
+      error = document.createElement("p");
+      error.className = "reason-dialog-error";
+      buttons = document.createElement("div");
+      buttons.className = "reason-dialog-actions";
+      card.append(title, text, area, error, buttons);
+      overlay.appendChild(card);
+    }
     text.textContent = question;
-    text.style.cssText = "margin:0 0 12px;font-size:.88rem;color:#35484e;line-height:1.5";
-    const area = document.createElement("textarea");
-    area.rows = 4;
-    area.placeholder = "Type the reason here";
-    area.style.cssText = "width:100%;box-sizing:border-box;padding:10px;border:1px solid #cfd6d2;border-radius:6px;font:inherit;resize:vertical";
-    const error = document.createElement("p");
-    error.style.cssText = "margin:6px 0 0;font-size:.78rem;color:#b3261e;min-height:1em";
-    const buttons = document.createElement("div");
-    buttons.style.cssText = "display:flex;justify-content:flex-end;gap:8px;margin-top:12px";
 
     const finish = (value) => {
       overlay.remove();
@@ -117,8 +132,6 @@ function askReason(question) {
       finish(value);
     });
     buttons.append(cancel, confirm);
-    card.append(title, text, area, error, buttons);
-    overlay.appendChild(card);
     overlay.addEventListener("click", (event) => { if (event.target === overlay) finish(null); });
     overlay.addEventListener("keydown", (event) => { if (event.key === "Escape") finish(null); });
     document.body.appendChild(overlay);
@@ -303,7 +316,7 @@ function askReason(question) {
   function actionCell() {
     const td = document.createElement("td");
     const box = document.createElement("div");
-    box.style.cssText = "display:flex;flex-wrap:wrap;gap:6px;min-width:200px";
+    box.className = "action-button-box";
     td.appendChild(box);
     td.appendChild = (node) => box.appendChild(node);
     return td;

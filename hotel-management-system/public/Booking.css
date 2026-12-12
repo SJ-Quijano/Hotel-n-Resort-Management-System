@@ -510,3 +510,7 @@
   /* Room cards in ONE column */
   .booking-room-grid { grid-template-columns: 1fr; }
 }
+ [hidden] { display: none !important; }
+ .booking-field-hint { display: block; margin-top: 4px; font-size: 13px; opacity: .7; }
+ #redirectNote { margin: 14px 0 6px; opacity: .8; }
+ .booking-complete .booking-confirm-mark { font-size: 44px; }

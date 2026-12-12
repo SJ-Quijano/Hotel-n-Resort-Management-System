@@ -1,3 +1,119 @@
+// pop up sa remove sa service charges posted
+function confirmDialog({ title, message = "", confirmText = "Confirm", danger = false }) {
+  return new Promise((resolve) => {
+    const overlay = document.createElement("div");
+    overlay.style.cssText = "position:fixed;inset:0;z-index:2000;display:flex;align-items:center;justify-content:center;background:rgba(8,26,34,.5);padding:16px";
+    const card = document.createElement("div");
+    card.style.cssText = "width:min(420px,100%);padding:24px;border-radius:10px;background:#fff;box-shadow:0 20px 50px rgba(0,0,0,.3)";
+    const heading = document.createElement("h3");
+    heading.textContent = title;
+    heading.style.cssText = "margin:0 0 8px;color:#18313c;font-size:1.2rem";
+    const text = document.createElement("p");
+    text.textContent = message;
+    text.style.cssText = "margin:0 0 18px;font-size:.9rem;color:#35484e;line-height:1.5";
+    const row = document.createElement("div");
+    row.style.cssText = "display:flex;justify-content:flex-end;gap:8px";
+    const finish = (value) => { overlay.remove(); resolve(value); };
+    const cancel = document.createElement("button");
+    cancel.type = "button";
+    cancel.textContent = "Cancel";
+    cancel.style.cssText = "padding:9px 16px;border:1px solid #cfd6d2;border-radius:6px;background:#fff;color:#18313c;font:inherit;cursor:pointer";
+    cancel.addEventListener("click", () => finish(false));
+    const ok = document.createElement("button");
+    ok.type = "button";
+    ok.textContent = confirmText;
+    ok.style.cssText = `padding:9px 16px;border:0;border-radius:6px;background:${danger ? "#b3261e" : "#122b3a"};color:#fff;font:inherit;cursor:pointer`;
+    ok.addEventListener("click", () => finish(true));
+    row.append(cancel, ok);
+    card.append(heading, text, row);
+    overlay.appendChild(card);
+    overlay.addEventListener("click", (event) => { if (event.target === overlay) finish(false); });
+    overlay.addEventListener("keydown", (event) => { if (event.key === "Escape") finish(false); });
+    document.body.appendChild(overlay);
+    ok.focus();
+  });
+}
+
+async function printReceipt(inv, button) {
+  if (typeof printDocument !== "function") { notify("Printing is unavailable: the shared print module is not loaded.", "error"); return; }
+  if (button) button.disabled = true;
+  try {
+    const [stayRes, payRes, usageRes, svcRes] = await Promise.all([
+      sb.from("reservations").select("check_in,check_out,nightly_rate,guests(full_name),rooms(room_number,room_types(name))").eq("id", inv.reservation_id).maybeSingle(),
+      sb.from("payments").select("amount,method,reference,paid_at").eq("invoice_id", inv.id).eq("status", "completed").order("paid_at", { ascending: true }),
+      sb.from("service_usage").select("service_id,quantity,unit_price").eq("invoice_id", inv.id),
+      sb.from("services").select("id,name")
+    ]);
+    const failure = stayRes.error || payRes.error || usageRes.error;
+    if (failure) { notify(failure.message, "error"); return; }
+
+    const stay = stayRes.data;
+    const names = new Map((svcRes.data || []).map((s) => [s.id, s.name]));
+    const items = (usageRes.data || []).map((u) => ({
+      label: `${names.get(u.service_id) || "Service"} x${u.quantity}`,
+      amount: Number(u.unit_price) * Number(u.quantity)
+    }));
+    const servicesSum = items.reduce((sum, item) => sum + item.amount, 0);
+    const roomAmount = Number(inv.subtotal || 0) - servicesSum;
+    const nights = stay ? Math.max(0, Math.round((new Date(`${stay.check_out}T00:00:00`) - new Date(`${stay.check_in}T00:00:00`)) / 86400000)) : 0;
+    const payments = payRes.data || [];
+    const paid = payments.reduce((sum, p) => sum + Number(p.amount || 0), 0);
+    const balance = Math.max(Number(inv.total || 0) - paid, 0);
+
+    const charges = [];
+    if (roomAmount > 0.005) charges.push([`Room · ${nights} night(s) @ ${currency(stay?.nightly_rate || 0)}`, currency(roomAmount)]);
+    items.forEach((item) => charges.push([item.label, currency(item.amount)]));
+
+    printDocument({
+      layout: "receipt",
+      heading: "Official receipt",
+      reference: `Invoice ${inv.invoice_number} · ${new Date(inv.issued_at).toLocaleDateString()}`,
+      sections: [
+        {
+          title: "Guest",
+          rows: [
+            ["Name", stay?.guests?.full_name || "Guest"],
+            ["Room", stay?.rooms ? `${stay.rooms.room_number} · ${stay.rooms.room_types?.name || ""}` : "—"],
+            ["Stay", stay ? `${formatDate(stay.check_in)} - ${formatDate(stay.check_out)}` : "—"]
+          ]
+        },
+        { title: "Charges", rows: charges.length ? charges : [["No itemised charges", ""]] },
+        { title: "Total", rows: [["Total", currency(inv.total), true]] },
+        {
+          title: "Payments",
+          rows: payments.length
+            ? payments.map((p) => [`${humanize(p.method)} · ${new Date(p.paid_at).toLocaleDateString()}`, currency(p.amount)])
+            : [["No payment yet", ""]]
+        },
+        { rows: [["Amount paid", currency(paid)], ["Balance", currency(balance), true]] }
+      ],
+      footer: balance <= 0.005 ? "PAID IN FULL. Thank you for staying with LUNARA." : "Thank you for staying with LUNARA."
+    });
+  } catch (error) {
+    notify(`Unable to print the receipt: ${error.message}`, "error");
+  } finally {
+    if (button) button.disabled = false;
+  }
+}
+
+function downloadCsv(name, headers, rows) {
+  const esc = (value) => {
+    let text = String(value ?? "");
+    if (typeof value === "string" && /^[=+\-@]/.test(text)) text = `'${text}`; // stop spreadsheet formulas
+    return /[",\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
+  };
+  const csv = [headers, ...rows].map((row) => row.map(esc).join(",")).join("\r\n");
+  const url = URL.createObjectURL(new Blob(["﻿" + csv], { type: "text/csv;charset=utf-8" }));
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = name;
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+
 async function renderBilling(content, paymentOnly = false) {
   const panel = addPanel(content, paymentOnly ? "Payments" : "Billing & invoices", "Invoices and payment records are restricted to authorized financial roles and each guest's own records.");
   const invoices = await loadRowsByRole("invoices", "id,invoice_number,reservation_id,subtotal,tax_amount,total,status,issued_at", "issued_at");
@@ -9,7 +125,7 @@ async function renderBilling(content, paymentOnly = false) {
     );
     if (["manager", "accountant", "receptionist"].includes(activeRole)) {
       const services = await loadRowsByRole("services", "id,name,unit_price", "name");
-      if (activeRole !== "accountant") {
+      if (activeRole === "receptionist") {
       // Every confirmed or in-house stay, with or without an invoice. Guests staying now come first.
       const activeReservations = reservations
         .filter((item) => ["reserved", "checked_in"].includes(item.status))
@@ -46,14 +162,21 @@ async function renderBilling(content, paymentOnly = false) {
         cell(row, currency(Number(c.unit_price) * Number(c.quantity)));
         cell(row, formatDate(c.used_at));
         cell(row, c.invoice_id ? "Invoiced" : "Not yet");
-        const td = cell(row, "");
+        const td = document.createElement("td");
+        row.appendChild(td);
         if (["manager", "admin"].includes(activeRole) && !c.invoice_id) {
           const btn = document.createElement("button");
           btn.type = "button";
-          btn.className = "btn btn-small";
+          btn.className = "button button-outline button-small";
           btn.textContent = "Remove";
           btn.addEventListener("click", async () => {
-            if (!window.confirm("Remove this service charge?")) return;
+            const ok = await confirmDialog({
+              title: "Remove this charge?",
+              message: `${svc?.name || "Service"} × ${c.quantity} for ${stay?.guests?.full_name || "the guest"} will be removed. This cannot be undone.`,
+              confirmText: "Remove",
+              danger: true
+            });
+            if (!ok) return;
             const { error } = await sb.rpc("delete_service_usage", { p_id: c.id });
             if (error) { notify(error.message, "error"); return; }
             notify("Service charge removed.");
@@ -63,6 +186,7 @@ async function renderBilling(content, paymentOnly = false) {
         }
       });
 
+      if (activeRole !== "manager") {
       // Invoice extras: services posted after the room invoice was issued
       const extrasTotals = new Map();
       chargeRows.filter((c) => !c.invoice_id).forEach((c) => {
@@ -84,16 +208,19 @@ async function renderBilling(content, paymentOnly = false) {
           await renderModule("Billing");
         });
       }
+      }
     }
-    const panelCreate = addPanel(content, "Issue invoice");
-    const reservation = makeSelect("Reservation", "invoiceReservation", candidates.map((item) => [item.id, `${item.guests?.full_name || "Guest"} · ${item.rooms?.room_number || ""} · ${formatDate(item.check_in)}`]));
-    makeForm(panelCreate, [reservation], "Create invoice", async () => {
-      const { data, error } = await sb.rpc("create_invoice", {
-        p_reservation_id: reservation.input.value
+    if (activeRole !== "manager") {
+      const panelCreate = addPanel(content, "Issue invoice", "Invoice totals are calculated by the database from the booked rate and recorded service usage.");
+      const reservation = makeSelect("Reservation", "invoiceReservation", candidates.map((item) => [item.id, `${item.guests?.full_name || "Guest"} · ${item.rooms?.room_number || ""} · ${formatDate(item.check_in)}`]));
+      makeForm(panelCreate, [reservation], "Create invoice", async () => {
+        const { data, error } = await sb.rpc("create_invoice", {
+          p_reservation_id: reservation.input.value
+        });
+        if (error) notify(error.message, "error");
+        else { notify(`Invoice created: ${data}`); renderModule(paymentOnly ? "Payment" : "Billing"); }
       });
-      if (error) notify(error.message, "error");
-      else { notify(`Invoice created: ${data}`); renderModule(paymentOnly ? "Payment" : "Billing"); }
-    });
+    }
   }
   if (paymentOnly && ["accountant", "receptionist"].includes(activeRole)) {
     const [paidRows, stayRows] = await Promise.all([
@@ -132,30 +259,98 @@ async function renderBilling(content, paymentOnly = false) {
       else { notify("Payment recorded."); form.reset(); renderModule("Payment"); }
     });
   }
-  const shown = paymentOnly
+
+  // Date filter, CSV export and receipts for Billing & invoices / Payments
+  const allRows = paymentOnly
     ? await loadRowsByRole("payments", "id,invoice_id,amount,method,reference,status,paid_at,invoices(invoice_number)", "paid_at")
     : invoices;
-  makeTable(panel, paymentOnly
-    ? ["Invoice", "Amount", "Method", "Reference", "Status", "Received"]
-    : ["Invoice", "Reservation", "Subtotal", "Tax", "Total", "Status", "Issued"], shown, (record, row) => {
+  const dateOf = (record) => (paymentOnly ? record.paid_at : record.issued_at);
+  const dayOf = (iso) => {
+    const d = new Date(iso);
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+  };
+
+  const monthNames = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+  const yearsInData = [...new Set(allRows.map((record) => dateOf(record)).filter(Boolean).map((iso) => dayOf(iso).slice(0, 4)).concat(todayLocal().slice(0, 4)))].sort().reverse();
+  const monthFilter = makeSelect("Month", "billMonth", [["", "All months"], ...monthNames.map((name, index) => [String(index + 1).padStart(2, "0"), name])], false);
+  const yearFilter = makeSelect("Year", "billYear", [["", "All years"], ...yearsInData.map((year) => [year, year])], false);
+  const clearDates = document.createElement("button");
+  clearDates.type = "button";
+  clearDates.className = "button button-outline button-small";
+  clearDates.textContent = "Clear filter";
+  const dateBar = document.createElement("div");
+  dateBar.className = "toolbar";
+  const exportBtn = document.createElement("button");
+  exportBtn.type = "button";
+  exportBtn.className = "button button-outline button-small";
+  exportBtn.textContent = "Export CSV";
+  dateBar.append(monthFilter.wrapper, yearFilter.wrapper, clearDates, exportBtn);
+  let currentRows = allRows;
+  exportBtn.addEventListener("click", () => {
+    if (!currentRows.length) { notify("Nothing to export for this filter.", "error"); return; }
+    const stamp = new Date().toISOString().slice(0, 10);
     if (paymentOnly) {
-      cell(row, record.invoices?.invoice_number);
-      cell(row, currency(record.amount));
-      cell(row, humanize(record.method));
-      cell(row, record.reference);
-      cell(row, humanize(record.status));
-      cell(row, new Date(record.paid_at).toLocaleString());
+      downloadCsv(`payments-${stamp}.csv`, ["Invoice", "Amount", "Method", "Reference", "Status", "Received"],
+        currentRows.map((r) => [r.invoices?.invoice_number, Number(r.amount), humanize(r.method), r.reference, humanize(r.status), new Date(r.paid_at).toLocaleString()]));
     } else {
-      cell(row, record.invoice_number);
-      cell(row, record.reservation_id);
-      cell(row, currency(record.subtotal));
-      cell(row, currency(record.tax_amount));
-      cell(row, currency(record.total));
-      cell(row, humanize(record.status));
-      cell(row, new Date(record.issued_at).toLocaleDateString());
+      downloadCsv(`invoices-${stamp}.csv`, ["Invoice", "Reservation", "Subtotal", "Total", "Status", "Issued"],
+        currentRows.map((r) => [r.invoice_number, r.reservation_id, Number(r.subtotal), Number(r.total), humanize(r.status), new Date(r.issued_at).toLocaleDateString()]));
     }
   });
+  panel.appendChild(dateBar);
+  const tableHost = document.createElement("div");
+  panel.appendChild(tableHost);
+
+  const drawTable = () => {
+    tableHost.replaceChildren();
+    const shown = allRows.filter((record) => {
+      if (!dateOf(record)) return true;
+      const day = dayOf(dateOf(record));
+      return (!yearFilter.input.value || day.slice(0, 4) === yearFilter.input.value)
+        && (!monthFilter.input.value || day.slice(5, 7) === monthFilter.input.value);
+    });
+    currentRows = shown;
+    const count = document.createElement("p");
+    count.className = "muted-note";
+    count.textContent = `${shown.length} record(s)`;
+    tableHost.appendChild(count);
+    makeTable(tableHost, paymentOnly
+      ? ["Invoice", "Amount", "Method", "Reference", "Status", "Received"]
+      : ["Invoice", "Reservation", "Subtotal", "Total", "Status", "Issued", "Receipt"], shown, (record, row) => {
+      if (paymentOnly) {
+        cell(row, record.invoices?.invoice_number);
+        cell(row, currency(record.amount));
+        cell(row, humanize(record.method));
+        cell(row, record.reference);
+        cell(row, humanize(record.status));
+        cell(row, new Date(record.paid_at).toLocaleString());
+      } else {
+        cell(row, record.invoice_number);
+        cell(row, record.reservation_id);
+        cell(row, currency(record.subtotal));
+        cell(row, currency(record.total));
+        cell(row, humanize(record.status));
+        cell(row, new Date(record.issued_at).toLocaleDateString());
+        const receiptCell = document.createElement("td");
+        const receiptBtn = document.createElement("button");
+        receiptBtn.type = "button";
+        receiptBtn.className = "button button-outline button-small";
+        receiptBtn.textContent = "Print receipt";
+        receiptBtn.addEventListener("click", () => printReceipt(record, receiptBtn));
+        receiptCell.appendChild(receiptBtn);
+        row.appendChild(receiptCell);
+      }
+    });
+  };
+  [monthFilter.input, yearFilter.input].forEach((input) => input.addEventListener("change", drawTable));
+  clearDates.addEventListener("click", () => {
+    monthFilter.input.value = "";
+    yearFilter.input.value = "";
+    drawTable();
+  });
+  drawTable();
 }
+
 
 async function renderFeedback(content, title = "Guest feedback") {
   const panel = addPanel(content, title, "Guest reviews help the team understand and improve each stay.");
@@ -252,6 +447,12 @@ async function renderReports(content, title = "Reports") {
     const toolbar = document.createElement("div");
     toolbar.className = "toolbar";
     toolbar.appendChild(yearField.wrapper);
+    const exportMonths = document.createElement("button");
+    exportMonths.type = "button";
+    exportMonths.className = "button button-outline button-small";
+    exportMonths.textContent = "Export CSV";
+    toolbar.appendChild(exportMonths);
+    let monthRows = [];
     const monthBox = document.createElement("div");
     monthPanel.append(toolbar, monthBox);
     const drawMonths = () => {
@@ -264,6 +465,7 @@ async function renderReports(content, title = "Reports") {
       });
       const [yearTotal, yearCount] = sumOf(keys);
       rows.push({ label: `Total for ${year}`, total: yearTotal, count: yearCount });
+      monthRows = rows;
       makeTable(monthBox, ["Month", "Payments", "Collected"], rows, (item, row) => {
         cell(row, item.label);
         cell(row, String(item.count));
@@ -271,6 +473,10 @@ async function renderReports(content, title = "Reports") {
       });
     };
     yearField.input.addEventListener("change", drawMonths);
+    exportMonths.addEventListener("click", () => {
+      downloadCsv(`payments-per-month-${yearField.input.value}.csv`, ["Month", "Payments", "Collected"],
+        monthRows.map((item) => [item.label, item.count, Number(item.total.toFixed(2))]));
+    });
     drawMonths();
 
     // Year by year

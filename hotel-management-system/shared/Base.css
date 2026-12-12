@@ -34,6 +34,56 @@
 /* Makes width/height include padding and border, so boxes size predictably */
 * { box-sizing: border-box; }
 
+.role-dialog-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 2000;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(8,26,34,.5);
+  padding: 16px;
+}
+.role-dialog-card {
+  width: min(380px,100%);
+  padding: 24px;
+  border-radius: 10px;
+  background: #fff;
+  box-shadow: 0 20px 50px rgba(0,0,0,.3);
+  font-family: inherit;
+}
+.role-dialog-card h3 {
+  margin: 0 0 8px;
+  color: #18313c;
+  font-size: 1.2rem;
+}
+.role-dialog-card p {
+  margin: 0 0 18px;
+  font-size: .9rem;
+  color: #35484e;
+}
+.role-dialog-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+.role-dialog-button {
+  padding: 9px 16px;
+  border-radius: 6px;
+  font: inherit;
+  cursor: pointer;
+}
+.role-dialog-button-primary {
+  border: 0;
+  background: #122b3a;
+  color: #fff;
+}
+.role-dialog-button-secondary {
+  border: 1px solid #cfd6d2;
+  background: #fff;
+  color: #18313c;
+}
+
 /* Page basics: no outer margin, full screen height, text colour, page background */
 body { 
   margin: 0; 

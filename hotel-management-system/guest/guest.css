@@ -357,58 +357,18 @@ input:disabled{background:#f0f1ee}
   opacity:.55;
   cursor:not-allowed
 }
+.account-delete-card{
+  border-color:#ecc6c1
+}
+.delete-modal-actions{
+  display:flex;
+  justify-content:flex-end;
+  gap:10px;
+  margin-top:22px
+}
 .btn:focus-visible,.nav-btn:focus-visible,.tab:focus-visible,.menu-toggle:focus-visible,.close:focus-visible{
   outline:2px solid var(--brass);
   outline-offset:2px
-}
-
-/* ---------- Rooms ---------- */
-.grid{
-  display:grid;
-  grid-template-columns:repeat(auto-fill,minmax(290px,1fr));
-  gap:22px;
-  margin-top:16px
-}
-.room{
-  background:var(--card);
-  border:1px solid var(--line);
-  border-radius:16px;
-  padding:26px;
-  display:flex;
-  flex-direction:column;
-  gap:10px;
-  transition:border-color .2s,box-shadow .2s
-}
-.room::before{
-  content:"";
-  align-self:flex-start;
-  width:44px;
-  height:3px;
-  border-radius:3px;
-  background:var(--brass);
-  margin-bottom:6px
-}
-.room:hover{
-  border-color:var(--brass-l);
-  box-shadow:0 14px 32px -18px rgba(12,35,38,.35)
-}
-.room h3{
-  margin:0;
-  font-size:27px;
-  line-height:1.1
-}
-.price{
-  font-family:var(--serif);
-  font-size:32px;
-  font-weight:600;
-  color:var(--ink);
-  line-height:1.1
-}
-.price small{
-  font-family:var(--sans);
-  font-size:13px;
-  color:var(--muted);
-  font-weight:400
 }
 
 /* ---------- Reservations ---------- */

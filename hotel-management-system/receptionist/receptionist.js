@@ -12,21 +12,18 @@ async function renderModule(name) {
 
     const { content } = setContentTitle(name, "");
     if (name === "Guest Registration") return await renderGuestRegistration(content);
-    if (name === "Room Assignment") return await renderRoomAssignment(content);
   } catch (error) {
     notify(`Unable to load ${name.toLowerCase()}: ${error.message}`, "error");
   }
 }
 
+
 async function signOut() {
-  const auditError = await recordAuthEvent("logout");
-  const { error } = await sb.auth.signOut();
-  if (error) {
+  try {
+    await RoleGuard.signOutWithConfirmation("../public/home.html");
+  } catch (error) {
     notify(`Unable to sign out: ${error.message}`, "error");
-    return;
   }
-  if (auditError) window.alert(`You were signed out, but the activity event could not be recorded: ${auditError.message}`);
-  window.location.href = "../public/home.html";
 }
 
 async function initReceptionist() {

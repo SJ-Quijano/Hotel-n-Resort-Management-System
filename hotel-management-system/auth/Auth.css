@@ -348,7 +348,8 @@
     animation: none;
   }
 }
-
+/*Edge eye*/
+input[type="password"]::-ms-reveal { display: none; }
 
 /* Password show/hide eye and requirements checklist (signup) */
 .password-field { position: relative; }

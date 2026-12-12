@@ -102,7 +102,10 @@ async function renderRooms(content, title = "Room Management") {
     }
     if (section === "types") return;
 
-    const roomPanel = addPanel(page, "Add a room", "Room descriptions and amenities are specific to each room. Image uploads are limited to 5 MB.");
+
+    //Room Maganement section
+    const roomPanel = addPanel(page, "Edit a room", "Room descriptions and amenities are specific to each room. Image uploads are limited to 5 MB.");
+    roomPanel.hidden = true;
     const roomNumber = makeInput("Room number", "roomNumber");
     const roomType = makeSelect("Room type", "roomType", typeOptions);
     const floor = makeInput("Floor", "roomFloor", "number", false);
@@ -136,15 +139,23 @@ async function renderRooms(content, title = "Room Management") {
       imagePreview.appendChild(preview);
     });
     let editingRoom = null;
-    const roomForm = makeForm(roomPanel, [roomNumber, roomType, floor, roomStatus, roomDescription, amenities, image], "Add room", async (form) => {
-      const existing = editingRoom;
+    const closeRoomForm = () => {
+      roomForm.reset();
+      editingRoom = null;
+      roomPanel.hidden = true;
+      if (previewUrl) URL.revokeObjectURL(previewUrl);
+      previewUrl = null;
+      imagePreview.replaceChildren();
+    };
+    const roomForm = makeForm(roomPanel, [roomNumber, roomType, floor, roomStatus, roomDescription, amenities, image], "Save room", async () => {
+      const room = editingRoom;
       const file = image.input.files?.[0];
       if (file && (!["image/jpeg", "image/png", "image/webp", "image/avif"].includes(file.type) || file.size > 5 * 1024 * 1024)) {
         notify("Choose a JPEG, PNG, WebP, or AVIF image up to 5 MB.", "error");
         return;
       }
       const selectedType = types.find((type) => type.id === roomType.input.value);
-      if (!selectedType || (!selectedType.active && selectedType.id !== editingRoom?.room_type_id)) {
+      if (!selectedType || (!selectedType.active && selectedType.id !== room.room_type_id)) {
         notify("Select an active room type first.", "error");
         return;
       }
@@ -156,19 +167,15 @@ async function renderRooms(content, title = "Room Management") {
         notes: roomDescription.input.value.trim() || null,
         amenities: amenities.input.value.split(",").map((item) => item.trim()).filter(Boolean)
       };
-      const saved = existing
-        ? await sb.from("rooms").update(roomValues).eq("id", existing.id).select("id").single()
-        : await sb.from("rooms").insert(roomValues).select("id").single();
-      if (saved.error) {
-        notify(saved.error.message, "error");
+      const { error: saveError } = await sb.from("rooms").update(roomValues).eq("id", room.id);
+      if (saveError) {
+        notify(saveError.message, "error");
         return;
       }
-      const roomId = existing?.id || saved.data.id;
-      let newImagePath = null;
       let imageCleanupWarning = null;
       if (file) {
         const extension = { "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp", "image/avif": "avif" }[file.type];
-        newImagePath = `${roomId}/${crypto.randomUUID()}.${extension}`;
+        const newImagePath = `${room.id}/${crypto.randomUUID()}.${extension}`;
         const { error: uploadError } = await sb.storage.from("room-images").upload(newImagePath, file, {
           cacheControl: "3600",
           contentType: file.type,
@@ -179,7 +186,7 @@ async function renderRooms(content, title = "Room Management") {
           await renderModule(title);
           return;
         }
-        const { error: imageUpdateError } = await sb.from("rooms").update({ image_path: newImagePath }).eq("id", roomId);
+        const { error: imageUpdateError } = await sb.from("rooms").update({ image_path: newImagePath }).eq("id", room.id);
         if (imageUpdateError) {
           const { error: cleanupError } = await sb.storage.from("room-images").remove([newImagePath]);
           const cleanupMessage = cleanupError ? ` Uploaded file cleanup also failed: ${cleanupError.message}` : "";
@@ -187,36 +194,21 @@ async function renderRooms(content, title = "Room Management") {
           await renderModule(title);
           return;
         }
-        if (existing?.image_path) {
-          const { error: removeError } = await sb.storage.from("room-images").remove([existing.image_path]);
+        if (room.image_path) {
+          const { error: removeError } = await sb.storage.from("room-images").remove([room.image_path]);
           if (removeError) imageCleanupWarning = `Room image updated, but the previous image could not be removed: ${removeError.message}`;
         }
       }
-      notify(imageCleanupWarning || (existing ? "Room updated." : "Room added."), imageCleanupWarning ? "error" : "success");
-      form.reset();
-      editingRoom = null;
-      imagePreview.replaceChildren();
-      if (previewUrl) URL.revokeObjectURL(previewUrl);
-      previewUrl = null;
-      roomFormButton.textContent = "Add room";
-      cancelRoomEdit.hidden = true;
+      notify(imageCleanupWarning || "Room updated.", imageCleanupWarning ? "error" : "success");
+      closeRoomForm();
       await renderModule(title);
     });
     const roomFormButton = roomForm.querySelector('button[type="submit"]');
     const cancelRoomEdit = document.createElement("button");
     cancelRoomEdit.type = "button";
     cancelRoomEdit.className = "button button-outline button-small";
-    cancelRoomEdit.textContent = "Cancel edit";
-    cancelRoomEdit.hidden = true;
-    cancelRoomEdit.addEventListener("click", () => {
-      roomForm.reset();
-      editingRoom = null;
-      roomFormButton.textContent = "Add room";
-      cancelRoomEdit.hidden = true;
-      if (previewUrl) URL.revokeObjectURL(previewUrl);
-      previewUrl = null;
-      imagePreview.replaceChildren();
-    });
+    cancelRoomEdit.textContent = "Cancel";
+    cancelRoomEdit.addEventListener("click", closeRoomForm);
     roomForm.querySelector(".form-actions").appendChild(cancelRoomEdit);
 
     const roomRowsPanel = addPanel(page, "Room inventory", "");
@@ -274,8 +266,7 @@ async function renderRooms(content, title = "Room Management") {
           currentImage.alt = `Current image for room ${room.room_number}`;
           imagePreview.appendChild(currentImage);
         }
-        roomFormButton.textContent = "Save room";
-        cancelRoomEdit.hidden = false;
+        roomPanel.hidden = false;
         roomPanel.scrollIntoView({ behavior: "smooth", block: "start" });
       });
       actions.appendChild(edit);
@@ -324,99 +315,103 @@ async function renderRooms(content, title = "Room Management") {
 
 async function renderFacilities(content) {
   const { content: page } = setContentTitle("Facilities & amenities", "Manage guest services and amenities offered with stays.");
-  const panel = addPanel(page, "Guest services and amenities", "These services can be posted to a guest reservation.");
+  const canEdit = ["manager", "admin"].includes(activeRole);
   const serviceName = makeInput("Service name", "facilityName");
   const serviceDescription = makeInput("Description", "facilityDescription", "textarea", false);
   const servicePrice = makeInput("Unit price", "facilityPrice", "number");
   servicePrice.input.min = "0";
   servicePrice.input.step = "0.01";
-  if (activeRole === "manager") makeForm(panel, [serviceName, serviceDescription, servicePrice], "Add service", async (form) => {
-    const { error } = await sb.from("services").insert({
-      name: serviceName.input.value.trim(),
-      description: serviceDescription.input.value.trim() || null,
-      unit_price: Number(servicePrice.input.value)
+
+  let editingId = null;
+  let formPanel = null;
+  let formButton = null;
+  let cancelEdit = null;
+  const resetForm = (form) => {
+    form.reset();
+    editingId = null;
+    formButton.textContent = "Add service";
+    cancelEdit.hidden = true;
+    const heading = formPanel.querySelector("h2");
+    if (heading) heading.textContent = "Add a service";
+  };
+
+  if (activeRole === "manager") {
+    formPanel = addPanel(page, "Add a service", "A new service can be posted to a guest reservation. Prices are set here.");
+    const form = makeForm(formPanel, [serviceName, serviceDescription, servicePrice], "Add service", async (f) => {
+      const price = Number(servicePrice.input.value);
+      const values = {
+        name: serviceName.input.value.trim(),
+        description: serviceDescription.input.value.trim() || null,
+        unit_price: price,
+        price // the table also has an older NOT NULL "price" column
+      };
+      const { error } = editingId
+        ? await sb.from("services").update(values).eq("id", editingId)
+        : await sb.from("services").insert(values);
+      if (error) { notify(error.message, "error"); return; }
+      notify(editingId ? "Service updated. New charges use the new price; charges already posted keep theirs." : "Service added.");
+      resetForm(f);
+      renderModule("Facilities & Amenities");
     });
-    if (error) notify(error.message, "error");
-    else { notify("Service added."); form.reset(); renderModule("Facilities & Amenities"); }
-  });
+    formButton = form.querySelector('button[type="submit"]');
+    cancelEdit = document.createElement("button");
+    cancelEdit.type = "button";
+    cancelEdit.className = "button button-outline button-small";
+    cancelEdit.textContent = "Cancel";
+    cancelEdit.hidden = true;
+    cancelEdit.addEventListener("click", () => resetForm(form));
+    form.querySelector(".form-actions").appendChild(cancelEdit);
+  }
+
+  const panel = addPanel(page, "Guest services and amenities", "These services can be posted to a guest reservation.");
   const services = await loadRowsByRole("services", "id,name,description,unit_price,active", "name");
-  const canEdit = ["manager", "admin"].includes(activeRole);
   const headers = canEdit ? ["Service", "Description", "Unit price", "Status", "Actions"] : ["Service", "Description", "Unit price", "Status"];
   makeTable(panel, headers, services, (service, row) => {
-    const showRow = () => {
-      row.replaceChildren();
-      cell(row, service.name);
-      cell(row, service.description);
-      cell(row, currency(service.unit_price));
-      cell(row, service.active ? "Active" : "Inactive");
-      if (!canEdit) return;
-      const td = document.createElement("td");
-      td.style.cssText = "display:flex;gap:6px;flex-wrap:wrap";
+    cell(row, service.name);
+    cell(row, service.description);
+    cell(row, currency(service.unit_price));
+    cell(row, service.active ? "Active" : "Inactive");
+    if (!canEdit) return;
+    const td = document.createElement("td");
+    const box = document.createElement("div");
+    box.style.cssText = "display:flex;gap:6px;flex-wrap:wrap";
+
+    if (activeRole === "manager") {
       const editBtn = document.createElement("button");
       editBtn.type = "button";
-      editBtn.className = "btn btn-small";
+      editBtn.className = "button button-outline button-small";
       editBtn.textContent = "Edit";
-      editBtn.addEventListener("click", editRow);
-      const toggleBtn = document.createElement("button");
-      toggleBtn.type = "button";
-      toggleBtn.className = "btn btn-small";
-      toggleBtn.textContent = service.active ? "Deactivate" : "Activate";
-      toggleBtn.addEventListener("click", async () => {
-        const { error } = await sb.from("services").update({ active: !service.active }).eq("id", service.id);
-        if (error) { notify(error.message, "error"); return; }
-        notify(service.active ? "Service deactivated. It can no longer be charged." : "Service activated.");
-        renderModule("Facilities & Amenities");
+      editBtn.addEventListener("click", () => {
+        editingId = service.id;
+        serviceName.input.value = service.name || "";
+        serviceDescription.input.value = service.description || "";
+        servicePrice.input.value = service.unit_price ?? "";
+        formButton.textContent = "Save service";
+        cancelEdit.hidden = false;
+        const heading = formPanel.querySelector("h2");
+        if (heading) heading.textContent = `Edit ${service.name}`;
+        formPanel.scrollIntoView({ behavior: "smooth", block: "start" });
+        serviceName.input.focus({ preventScroll: true });
       });
-      td.append(editBtn, toggleBtn);
-      row.appendChild(td);
-    };
-    const editRow = () => {
-      row.replaceChildren();
-      const mk = (value, type) => {
-        const input = document.createElement("input");
-        input.type = type || "text";
-        input.value = value ?? "";
-        const td = document.createElement("td");
-        td.appendChild(input);
-        row.appendChild(td);
-        return input;
-      };
-      const nameIn = mk(service.name);
-      const descIn = mk(service.description);
-      const priceIn = mk(service.unit_price, "number");
-      priceIn.min = "0";
-      priceIn.step = "0.01";
-      cell(row, service.active ? "Active" : "Inactive");
-      const td = document.createElement("td");
-      td.style.cssText = "display:flex;gap:6px;flex-wrap:wrap";
-      const saveBtn = document.createElement("button");
-      saveBtn.type = "button";
-      saveBtn.className = "btn btn-small";
-      saveBtn.textContent = "Save";
-      saveBtn.addEventListener("click", async () => {
-        const name = nameIn.value.trim();
-        const price = Number(priceIn.value);
-        if (!name || !Number.isFinite(price) || price < 0) { notify("Enter a name and a price of 0 or more.", "error"); return; }
-        const { error } = await sb.from("services").update({
-          name,
-          description: descIn.value.trim() || null,
-          unit_price: price
-        }).eq("id", service.id);
-        if (error) { notify(error.message, "error"); return; }
-        notify("Service updated. New charges use the new price; charges already posted keep theirs.");
-        renderModule("Facilities & Amenities");
-      });
-      const cancelBtn = document.createElement("button");
-      cancelBtn.type = "button";
-      cancelBtn.className = "btn btn-small";
-      cancelBtn.textContent = "Cancel";
-      cancelBtn.addEventListener("click", showRow);
-      td.append(saveBtn, cancelBtn);
-      row.appendChild(td);
-    };
-    showRow();
+      box.appendChild(editBtn);
+    }
+
+    const toggleBtn = document.createElement("button");
+    toggleBtn.type = "button";
+    toggleBtn.className = "button button-outline button-small";
+    toggleBtn.textContent = service.active ? "Deactivate" : "Activate";
+    toggleBtn.addEventListener("click", async () => {
+      const { error } = await sb.from("services").update({ active: !service.active }).eq("id", service.id);
+      if (error) { notify(error.message, "error"); return; }
+      notify(service.active ? "Service deactivated. It can no longer be charged." : "Service activated.");
+      renderModule("Facilities & Amenities");
+    });
+    box.appendChild(toggleBtn);
+    td.appendChild(box);
+    row.appendChild(td);
   });
 }
+
 
 async function renderRoomAssignment(content) {
   const panel = addPanel(content, "Room assignment & transfers", "Review each active reservation's room, reservation ID, guest, assignment time, and occupancy schedule.");

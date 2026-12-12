@@ -19,20 +19,53 @@ async function renderManagerOverview() {
     const payments = await loadAllRows("payments", "invoice_id,amount", (q) => q.eq("status", "completed"), "paid_at");
     const paid = new Map();
     payments.forEach((p) => paid.set(p.invoice_id, (paid.get(p.invoice_id) || 0) + Number(p.amount || 0)));
-    return invoices.reduce((sum, inv) => sum + Math.max(Number(inv.total || 0) - (paid.get(inv.id) || 0), 0), 0);
+    let balance = 0;
+    let count = 0;
+    invoices.forEach((inv) => {
+      const owed = Math.max(Number(inv.total || 0) - (paid.get(inv.id) || 0), 0);
+      if (owed > 0) { balance += owed; count += 1; }
+    });
+    return { balance, count };
   });
+  const stays = await safe(() => loadAllRows(
+    "reservations",
+    "id,check_out,adults,children,guests(full_name),rooms(room_number,room_types(name))",
+    (q) => q.eq("status", "checked_in"),
+    "check_in"
+  )) || [];
+  const guestsInHouse = stays.reduce((sum, s) => sum + Number(s.adults || 0) + Number(s.children || 0), 0);
+  const byType = new Map();
+  stays.forEach((s) => {
+    const name = s.rooms?.room_types?.name || "Room";
+    byType.set(name, (byType.get(name) || 0) + 1);
+  });
+  const typeSummary = [...byType].map(([name, n]) => `${name} ${n}`).join(" · ");
 
   const stats = document.createElement("div");
   stats.className = "stat-grid";
   const occupancy = totalRooms ? `${Math.round((inHouse / totalRooms) * 100)}% occupancy` : "";
-  addOverviewStat(stats, "Rooms occupied", inHouse === null ? "—" : `${inHouse} of ${totalRooms ?? "—"}`, occupancy);
+  addOverviewStat(stats, "Rooms occupied", inHouse === null ? "—" : `${inHouse} of ${totalRooms ?? "—"}`, [occupancy, typeSummary].filter(Boolean).join(" · "));
+  addOverviewStat(stats, "Checked-in guests", stays.length ? guestsInHouse : 0, `${stays.length} reservation(s) checked in`);
   addOverviewStat(stats, "Arrivals today", arrivals ?? "—", "Bookings with check-in today");
   addOverviewStat(stats, "Departures today", departures ?? "—", "Guests checking out today");
   addOverviewStat(stats, "Revenue today", revenue === null ? "—" : currency(revenue), "Payments received today");
-  addOverviewStat(stats, "Unpaid balance", unpaid === null ? "—" : currency(unpaid), "Open invoices, all dates");
+  addOverviewStat(stats, "Unpaid balance", unpaid === null ? "—" : currency(unpaid.balance), "Open invoices, all dates");
+  addOverviewStat(stats, "Unpaid invoices", unpaid === null ? "—" : unpaid.count, "Invoices with a balance");
   panel.appendChild(stats);
   content.appendChild(panel);
+  const occupiedPanel = addPanel(content, "Rooms occupied right now", "Which room is in use, its type, and who is staying.");
+  makeTable(occupiedPanel, ["Room", "Type", "Guest", "Guests", "Check-out"],
+    [...stays].sort((a, b) => String(a.rooms?.room_number).localeCompare(String(b.rooms?.room_number), undefined, { numeric: true })),
+    (s, row) => {
+      cell(row, s.rooms?.room_number);
+      cell(row, s.rooms?.room_types?.name);
+      cell(row, s.guests?.full_name || "Guest");
+      cell(row, Number(s.adults || 0) + Number(s.children || 0));
+      cell(row, formatDate(s.check_out));
+    });
 }
+
+
 
 async function renderAccountantOverview() {
   const { content, panel } = setContentTitle("At a glance", "Money in and money still owed.");
@@ -184,7 +217,9 @@ async function renderModule(name) {
     if (name === "Check-out") return await renderReservations(content, "checkout");
     if (name === "Cancellation") return await renderReservations(content, "cancel");
     if (name === "Cancellation Records" && window.ReservationDeskRecords) return await ReservationDeskRecords.renderCancellations(content);
-    if (name === "Online Reservation") return await renderAvailability(content, activeRole !== "guest");
+    if (name === "Online Reservation") return activeRole === "manager"
+      ? await renderOnlineReservations(content)
+      : await renderAvailability(content, activeRole !== "guest");
     if (name === "Facilities & Amenities") return await renderFacilities(content);
     if (name === "Billing") return await renderBilling(content);
     if (name === "Payment") return await renderBilling(content, true);
@@ -197,6 +232,16 @@ async function renderModule(name) {
 }
 
 async function signOut() {
+  // Ask first, using the same box as the other roles
+  if (typeof RoleGuard !== "undefined" && RoleGuard.signOutWithConfirmation) {
+    try {
+      await RoleGuard.signOutWithConfirmation("../public/home.html");
+    } catch (error) {
+      notify(`Unable to sign out: ${error.message}`, "error");
+    }
+    return;
+  }
+  if (!window.confirm("Are you sure you want to log out?")) return;
   const auditError = await recordAuthEvent("logout");
   const { error: signOutError } = await sb.auth.signOut();
   if (signOutError) {

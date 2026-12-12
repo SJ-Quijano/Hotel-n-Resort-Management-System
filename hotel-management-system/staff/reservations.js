@@ -578,7 +578,7 @@ async function renderGuestRegistration(content) {
   const panel = addPanel(content, "Guest registration", isGuest ? "View and update your own guest contact details." : limited ? "Limited guest details associated with invoice records." : "");
   const selection = limited
     ? "id,full_name,email,phone,created_at"
-    : "id,profile_id,full_name,email,phone,identification_type,identification_number,notes,created_at";
+    : "id,profile_id,full_name,email,phone,identification_type,identification_number,created_at";
   let guestQuery = sb.from("guests").select(selection).order("full_name");
   if (isGuest) guestQuery = guestQuery.eq("profile_id", currentUser.id);
   const guestResult = await guestQuery;
@@ -604,7 +604,6 @@ async function renderGuestRegistration(content) {
   const phone = makeInput("Phone", "guestPhone", "tel", false);
   const identificationType = makeInput("Identification type", "guestIdentificationType", "text", false);
   const identificationNumber = makeInput("Identification details", "guestIdentificationNumber", "text", false);
-  const notes = makeInput("Guest notes", "guestNotes", "textarea", false);
   let editingGuestIds = isGuest && rows[0]?.id ? [rows[0].id] : null;
   const canEdit = isGuest ? Boolean(editingGuestIds) : ["admin", "manager", "receptionist", "reservation_officer"].includes(activeRole);
   if (isGuest && editingGuestIds) {
@@ -613,10 +612,12 @@ async function renderGuestRegistration(content) {
     phone.input.value = rows[0].phone || "";
     identificationType.input.value = rows[0].identification_type || "";
     identificationNumber.input.value = rows[0].identification_number || "";
-    notes.input.value = rows[0].notes || "";
   }
+  let guestForm = null;
+  let guestFormButton = null;
+  let cancelGuestEdit = null;
   if (canEdit) {
-  const guestForm = makeForm(panel, [name, email, phone, ...(isGuest ? [] : [identificationType, identificationNumber, notes])], isGuest ? "Update my details" : "Register guest", async (form) => {
+  guestForm = makeForm(panel, [name, email, phone, ...(isGuest ? [] : [identificationType, identificationNumber])], isGuest ? "Update my details" : "Register guest", async (form) => {
     const values = {
       full_name: name.input.value.trim(),
       email: email.input.value.trim() || null,
@@ -625,7 +626,6 @@ async function renderGuestRegistration(content) {
     if (!isGuest) {
       values.identification_type = identificationType.input.value.trim() || null;
       values.identification_number = identificationNumber.input.value.trim() || null;
-      values.notes = notes.input.value.trim() || null;
     }
     const result = editingGuestIds
       ? await sb.from("guests").update(values).in("id", editingGuestIds).select("id")
@@ -647,8 +647,8 @@ async function renderGuestRegistration(content) {
     cancelGuestEdit.hidden = true;
     await renderModule("Guest Registration");
   });
-  const guestFormButton = guestForm.querySelector('button[type="submit"]');
-  const cancelGuestEdit = document.createElement("button");
+  guestFormButton = guestForm.querySelector('button[type="submit"]');
+  cancelGuestEdit = document.createElement("button");
   cancelGuestEdit.type = "button";
   cancelGuestEdit.className = "button button-outline button-small";
   cancelGuestEdit.textContent = "Cancel edit";
@@ -705,7 +705,6 @@ async function renderGuestRegistration(content) {
         phone.input.value = guest.phone || "";
         identificationType.input.value = guest.identification_type || "";
         identificationNumber.input.value = guest.identification_number || "";
-        notes.input.value = guest.notes || "";
         guestFormButton.textContent = "Save guest";
         cancelGuestEdit.hidden = false;
         guestForm.scrollIntoView({ behavior: "smooth", block: "start" });

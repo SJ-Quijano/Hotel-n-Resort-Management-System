@@ -55,6 +55,19 @@
       <p class="auth-story__copy">Create an account to book your stay and keep reservation details close, so you can spend more time looking forward to your visit.</p>
     </aside>
   </main>
+  <template id="signupOtpTemplate">
+    <form id="otpForm" novalidate>
+      <div class="otp-icon">✉️</div>
+      <h2>Check your email</h2>
+      <p class="otp-sub">We sent a 6-digit code to <b id="otpEmail"></b>. Enter it below to confirm your account.</p>
+      <div class="otp-boxes" id="otpBoxes"></div>
+      <button type="submit" class="otp-primary" id="otpBtn">Verify and continue</button>
+      <div class="otp-links">
+        <button type="button" class="otp-link" id="otpResend">Resend code</button>
+        <button type="button" class="otp-link" id="otpBack">Use a different email</button>
+      </div>
+    </form>
+  </template>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script src="../shared/config.js"></script>
   <script src="auth.js"></script>

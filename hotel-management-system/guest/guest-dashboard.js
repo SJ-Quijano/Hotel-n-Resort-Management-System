@@ -24,7 +24,7 @@ const cls = (s) => String(s || "").toLowerCase().replace(/[^a-z_]/g, "");
 
 const state = {
   uid: null, email: "", profile: {}, guest: null,
-  reservations: [], invoices: [], payments: [], proofs: [], feedback: [], roomTypes: [],
+  reservations: [], invoices: [], payments: [], proofs: [], feedback: [],
   filter: "all", warnings: []
 };
 
@@ -41,17 +41,14 @@ async function load() {
   state.uid = session.user.id;
   state.email = session.user.email || "";
 
-  const [prof, guestRes, types] = await Promise.all([
+  const [prof, guestRes] = await Promise.all([
     sb.from("profiles").select("full_name,email,phone").eq("id", state.uid).maybeSingle(),
-    sb.from("guests").select("*").or(`user_id.eq.${state.uid},profile_id.eq.${state.uid}`).limit(1).maybeSingle(),
-    sb.from("room_types").select("*").eq("active", true)
+    sb.from("guests").select("*").or(`user_id.eq.${state.uid},profile_id.eq.${state.uid}`).limit(1).maybeSingle()
   ]);
   note("Profile", prof.error);
   note("Guest record", guestRes.error);
-  note("Room types", types.error);
   state.profile = prof.data || {};
   state.guest = guestRes.data || null;
-  state.roomTypes = (types.data || []).sort((a, b) => rate(a) - rate(b));
 
   if (!state.guest) return;
   const gid = state.guest.id;
@@ -86,7 +83,6 @@ async function load() {
 }
 
 /* ---------- derived helpers ---------- */
-const rate = (t) => Number(t.nightly_rate) || Number(t.base_rate) || 0;
 const resById = (id) => state.reservations.find((r) => r.id === id);
 const invoiceFor = (res) => state.invoices.find((i) => i.reservation_id === res.id);
 const paidOn = (inv) => state.payments
@@ -124,7 +120,7 @@ function toast(msg) {
 const openModal = (html) => { $("#modalBody").innerHTML = html; $("#modal").hidden = false; };
 const closeModal = () => { $("#modal").hidden = true; };
 
-const titles = { overview: "Overview", rooms: "Browse Rooms", bookings: "My Reservations", billing: "Billing & Receipts", reviews: "Feedback & Reviews", profile: "My Profile" };
+const titles = { overview: "Overview", bookings: "My Reservations", billing: "Billing & Receipts", reviews: "Feedback & Reviews", profile: "My Profile" };
 function show(view) {
   $$(".view").forEach((v) => v.classList.toggle("active", v.id === `view-${view}`));
   $$(".nav-btn[data-view]").forEach((b) => b.classList.toggle("active", b.dataset.view === view));
@@ -162,17 +158,6 @@ function renderOverview() {
        <button class="btn sm" data-details="${esc(next.id)}">Check-in details</button>`
     : `<h2>No upcoming stays</h2><p>Ready for a getaway?</p><a class="btn primary sm" href="../public/book.html">Book a room</a>`;
   $("#hotelInfo").innerHTML = `<h2>Hotel information</h2><p>Check-in from <b>${CHECK_IN_TIME}</b> · Check-out until <b>${CHECK_OUT_TIME}</b></p><p class="muted">${esc(HOTEL_INFO)}</p>`;
-}
-
-function renderRooms() {
-  $("#roomGrid").innerHTML = state.roomTypes.length
-    ? state.roomTypes.map((t) => `<article class="room">
-        <h3>${esc(t.name)}</h3>
-        <p class="muted">${esc(t.description || "")}</p>
-        <div class="price">${money(rate(t))} <small>/ night · up to ${esc(t.capacity ?? "-")} guests</small></div>
-        <a class="btn primary" href="../public/book.html">Check availability &amp; book</a>
-      </article>`).join("")
-    : '<p class="muted">Room information is not available right now.</p>';
 }
 
 function renderBookings() {
@@ -235,7 +220,7 @@ function renderProfile() {
 }
 
 function renderAll() {
-  renderBanner(); renderOverview(); renderRooms(); renderBookings(); renderBilling(); renderReviews(); renderProfile();
+  renderBanner(); renderOverview(); renderBookings(); renderBilling(); renderReviews(); renderProfile();
 }
 
 /* ---------- actions ---------- */
@@ -379,12 +364,48 @@ function wire() {
     toast("Profile updated");
   };
 
+  $("#deleteAccountBtn").onclick = () => {
+    openModal(`
+      <h2>Delete your account?</h2>
+      <p class="muted">This action is permanent and cannot be undone.</p>
+      <div class="delete-modal-actions">
+        <button class="btn" type="button" data-account-delete-cancel>Cancel</button>
+        <button class="btn danger" type="button" data-account-delete-confirm>Delete account</button>
+      </div>
+    `);
+  };
+
+  document.addEventListener("click", async (e) => {
+    if (e.target.closest("[data-account-delete-cancel]")) {
+      closeModal();
+      return;
+    }
+    if (!e.target.closest("[data-account-delete-confirm]")) return;
+
+    const confirmButton = e.target.closest("[data-account-delete-confirm]");
+    confirmButton.disabled = true;
+    confirmButton.textContent = "Deleting…";
+    try {
+      const { data, error } = await sb.functions.invoke("guest-delete-account");
+      if (error || data?.error) throw new Error(data?.error || error?.message || "Unable to delete the account.");
+      closeModal();
+      await sb.auth.signOut();
+      sessionStorage.setItem("hotel_auth_notice", "Your account has been deleted.");
+      window.location.replace("../auth/index.html");
+    } catch (error) {
+      console.error(error);
+      confirmButton.disabled = false;
+      confirmButton.textContent = "Delete account";
+      toast(error.message || "Unable to delete the account.");
+    }
+  });
+
   $("#reviewForm").onsubmit = async (e) => {
     e.preventDefault();
     const reservationId = $("#reviewReservation").value;
     if (!reservationId || !state.guest) return;
     const { data, error } = await sb.from("feedback")
-      .insert({ guest_id: state.guest.id, reservation_id: reservationId, rating: Number($("#reviewRating").value), comment: $("#reviewText").value.trim() || null })
+      .insert({ guest_id: state.guest.id, reservation_id: reservationId, rating: Number($("#reviewRating").value), comments: $("#reviewText").value.trim() || null })
       .select().single();
     if (error) { console.error(error); return toast(`Couldn't submit: ${error.message}`); }
     state.feedback.unshift(data);

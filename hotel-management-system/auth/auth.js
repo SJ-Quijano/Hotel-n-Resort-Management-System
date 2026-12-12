@@ -354,8 +354,6 @@ function setupPasswordEyes() {
     const toggle = field.querySelector(".password-toggle");
     if (!input || !toggle) return;
     // Let the wrapper carry the spacing so the eye stays centred on the box.
-    field.style.marginBottom = getComputedStyle(input).marginBottom;
-    input.style.marginBottom = "0";
     toggle.addEventListener("click", () => {
       const show = input.type === "password";
       input.type = show ? "text" : "password";
@@ -466,19 +464,14 @@ function showSignupOtp(email) {
   const existing = document.getElementById("otpForm");
   if (existing) existing.remove();
 
-  const form = document.createElement("form");
-  form.id = "otpForm";
-  form.noValidate = true;
-  form.innerHTML = `
-    <div class="otp-icon">✉️</div>
-    <h2>Check your email</h2>
-    <p class="otp-sub">We sent a ${OTP_LENGTH}-digit code to <b id="otpEmail"></b>. Enter it below to confirm your account.</p>
-    <div class="otp-boxes" id="otpBoxes"></div>
-    <button type="submit" class="otp-primary" id="otpBtn">Verify and continue</button>
-    <div class="otp-links">
-      <button type="button" class="otp-link" id="otpResend">Resend code</button>
-      <button type="button" class="otp-link" id="otpBack">Use a different email</button>
-    </div>`;
+  const template = document.getElementById("signupOtpTemplate");
+  const form = template
+    ? template.content.firstElementChild.cloneNode(true)
+    : document.createElement("form");
+  if (!template) {
+    form.id = "otpForm";
+    form.noValidate = true;
+  }
   form.querySelector("#otpEmail").textContent = email;
 
   const boxesWrap = form.querySelector("#otpBoxes");

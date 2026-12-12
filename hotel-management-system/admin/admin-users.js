@@ -16,44 +16,43 @@ let resetTarget = null;
 function askDialog({ title, message = "", confirmText = "OK", input = null, danger = false }) {
   return new Promise((resolve) => {
     const overlay = document.createElement("div");
-    overlay.style.cssText = "position:fixed;inset:0;z-index:2000;display:flex;align-items:center;justify-content:center;background:rgba(8,26,34,.5);padding:16px";
+    overlay.className = "admin-dialog-overlay";
     const card = document.createElement("div");
-    card.style.cssText = "width:min(440px,100%);padding:24px;border-radius:10px;background:#fff;box-shadow:0 20px 50px rgba(0,0,0,.3)";
+    card.className = "admin-dialog-card";
     const heading = document.createElement("h3");
     heading.textContent = title;
-    heading.style.cssText = "margin:0 0 8px;color:#18313c;font-size:1.2rem";
     card.appendChild(heading);
     if (message) {
       const text = document.createElement("p");
       text.textContent = message;
-      text.style.cssText = "margin:0 0 14px;font-size:.9rem;color:#35484e;line-height:1.5";
+      text.className = "admin-dialog-message";
       card.appendChild(text);
     }
     let field = null;
     if (input) {
       const label = document.createElement("label");
       label.textContent = input.label || "";
-      label.style.cssText = "display:block;margin:0 0 6px;font-size:.82rem;font-weight:600;color:#18313c";
+      label.className = "admin-dialog-label";
       field = document.createElement("input");
       field.type = "text";
       field.value = input.value || "";
       field.placeholder = input.placeholder || "";
       field.autocomplete = "off";
-      field.style.cssText = "width:100%;box-sizing:border-box;padding:10px;border:1px solid #cfd6d2;border-radius:6px;font:inherit";
+      field.className = "admin-dialog-field";
       card.append(label, field);
     }
     const row = document.createElement("div");
-    row.style.cssText = "display:flex;justify-content:flex-end;gap:8px;margin-top:18px";
+    row.className = "admin-dialog-actions";
     const finish = (value) => { overlay.remove(); resolve(value); };
     const cancel = document.createElement("button");
     cancel.type = "button";
     cancel.textContent = "Cancel";
-    cancel.style.cssText = "padding:9px 16px;border:1px solid #cfd6d2;border-radius:6px;background:#fff;color:#18313c;font:inherit;cursor:pointer";
+    cancel.className = "admin-dialog-button admin-dialog-button-secondary";
     cancel.addEventListener("click", () => finish(null));
     const ok = document.createElement("button");
     ok.type = "button";
     ok.textContent = confirmText;
-    ok.style.cssText = `padding:9px 16px;border:0;border-radius:6px;background:${danger ? "#b3261e" : "#122b3a"};color:#fff;font:inherit;cursor:pointer`;
+    ok.className = `admin-dialog-button ${danger ? "admin-dialog-button-danger" : "admin-dialog-button-primary"}`;
     ok.addEventListener("click", () => finish(field ? field.value : ""));
     row.append(cancel, ok);
     card.appendChild(row);
@@ -447,9 +446,11 @@ async function initAdminUsers() {
     document.getElementById(id).addEventListener(id === "userSearch" ? "input" : "change", drawUsers);
   });
   document.getElementById("logoutBtn").addEventListener("click", async () => {
-    await recordAuthEvent("logout");
-    await sb.auth.signOut();
-    window.location.href = "../public/home.html";
+    try {
+      await RoleGuard.signOutWithConfirmation("../public/home.html");
+    } catch (error) {
+      showAdminMessage(error.message || String(error), "error");
+    }
   });
   document.getElementById("resetGenerateBtn").addEventListener("click", () => {
     document.getElementById("resetPassword").value = generateTemporaryPassword();

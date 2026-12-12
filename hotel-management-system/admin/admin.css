@@ -436,6 +436,7 @@ label{
 }.adm-bar i{
   display:block;
   height:100%;
+  width: var(--adm-bar-width, 0%);
   background:var(--gold);
   border-radius:999px
 }

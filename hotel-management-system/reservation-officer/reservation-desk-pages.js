@@ -44,7 +44,7 @@
       cell(row, stayOf(r));
       cell(row, guestCountOf(r));
       const booked = cell(row, r.created_at ? `${new Date(r.created_at).toLocaleDateString()}\n${new Date(r.created_at).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}` : "—");
-      booked.style.whiteSpace = "pre-line"; 
+      booked.className = "booked-date";
       row.appendChild(decisionButtons(r, "Dashboard"));
     });
 

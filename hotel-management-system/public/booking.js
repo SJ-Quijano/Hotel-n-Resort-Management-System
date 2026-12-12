@@ -229,6 +229,14 @@ async function initBookingPage() {
   }
   document.getElementById("bookingApp").hidden = false;
 
+  // Admin > System settings > "Online booking enabled". When it is off, guests cannot search or book.
+  const { data: bookingOpen, error: bookingOpenError } = await sb.rpc("online_booking_enabled");
+  if (!bookingOpenError && bookingOpen === false) {
+    document.getElementById("searchRooms").disabled = true;
+    showBookingStatus("Online booking is temporarily unavailable. Please contact the hotel to make a reservation.");
+    return;
+  }
+
   document.getElementById("stayHere").addEventListener("click", stopReturnCountdown);
 
   const checkIn = document.getElementById("checkIn");

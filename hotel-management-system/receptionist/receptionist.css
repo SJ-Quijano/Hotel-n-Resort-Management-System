@@ -2,3 +2,7 @@
   outline: 2px solid #d6bd8b;
   outline-offset: 2px;
 }
+
+.invoice-extras-panel [data-extra-state]:empty {
+  display: none;
+}

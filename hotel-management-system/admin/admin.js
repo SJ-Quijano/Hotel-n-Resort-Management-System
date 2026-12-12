@@ -116,7 +116,7 @@ function bars(rows) {
   const max = Math.max(1, ...rows.map(([, v]) => v));
   return h("div", { class: "adm-bars" }, rows.map(([label, value]) => {
     const fill = h("i", {});
-    fill.style.width = `${Math.round((value / max) * 100)}%`;
+    fill.style.setProperty("--adm-bar-width", `${Math.round((value / max) * 100)}%`);
     return h("div", { class: "adm-bar" }, h("span", { text: label }), h("div", {}, fill), h("b", { text: String(value) }));
   }));
 }
@@ -432,10 +432,13 @@ async function show(name) {
 
   $("#menuBtn").addEventListener("click", () => $("#sideBar").classList.toggle("open"));
   $("#logoutBtn").addEventListener("click", async () => {
-    try { if (typeof recordAuthEvent === "function") await recordAuthEvent("logout"); } catch { /* ignore */ }
-    await sb.auth.signOut();
-    window.location.replace("../public/home.html");
+    try {
+      await RoleGuard.signOutWithConfirmation("../public/home.html");
+    } catch (error) {
+      notify(error.message || String(error), "error");
+    }
   });
   const wanted = decodeURIComponent(location.hash.slice(1));
   await show(names.includes(wanted) ? wanted : "Overview");
+  history.replaceState(null, "", location.pathname); //remove the room20% categories  from the url haha -it means open room categories
 })();

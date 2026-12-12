@@ -74,7 +74,7 @@
       head.appendChild(corner);
       dates.forEach((date) => {
         const th = document.createElement("th");
-        th.style.cssText = "text-align:center;font-size:10px;min-width:0;padding:3px 2px;white-space:pre-line;letter-spacing:0";
+        th.className = "calendar-date-heading";
         const weekday = new Date(`${date}T00:00:00`).toLocaleDateString(undefined, { weekday: "short" });
         th.textContent = `${weekday}\n${date.slice(5)}`;
         head.appendChild(th);
@@ -87,17 +87,15 @@
       rooms.forEach((room) => {
         const tr = document.createElement("tr");
         const label = document.createElement("td");
-        label.style.whiteSpace = "nowrap";
+        label.className = "calendar-room-label";
         label.textContent = `${room.room_number} · ${room.room_types?.name || ""}`;
         tr.appendChild(label);
         dates.forEach((date) => {
           const td = document.createElement("td");
-          td.style.cssText = "text-align:center;font-size:10px;min-width:0;padding:2px;border:1px solid #e2e5df;height:22px;overflow:hidden";
+          td.className = "calendar-date-cell";
           const r = byRoomDate.get(`${room.id}|${date}`);
           if (r) {
-            td.style.background = CALENDAR_COLORS[r.status][0];
-            td.style.color = "#17201f";
-            td.style.cursor = "pointer";
+            td.classList.add("calendar-booking", `calendar-status-${r.status}`);
             td.title = `${guestName(r)} · ${stayOf(r)} · ${statusLabel(r)}`;
             if (date === r.check_in || date === first) td.textContent = guestName(r).slice(0, 6);
           }
@@ -134,7 +132,7 @@
     toolbar.append(checkIn.wrapper, checkOut.wrapper, type.wrapper);
     panel.appendChild(toolbar);
     const results = document.createElement("div");
-    results.style.cssText = "max-height:420px;overflow-y:auto;";
+    results.className = "availability-results";
     const search = smallButton("Search availability", true, async (button) => {
       results.replaceChildren();
       if (!checkIn.input.value || !checkOut.input.value || checkOut.input.value <= checkIn.input.value) {

@@ -88,6 +88,27 @@
       <a class="button button-primary" href="book.html">Check availability</a>
     </div>
   </dialog>
+  <template id="roomFilterTemplate">
+    <button class="kind-tab" type="button"></button>
+  </template>
+  <template id="roomCardTemplate">
+    <button class="public-room-card" type="button">
+      <div class="room-art" data-room-art>
+        <img data-room-image loading="lazy" />
+      </div>
+      <div class="public-room-copy">
+        <h3 data-room-name></h3>
+        <p data-room-description></p>
+        <div class="public-room-meta">
+          <span data-room-guests></span>
+          <strong data-room-rate></strong>
+        </div>
+      </div>
+    </button>
+  </template>
+  <template id="roomStatusTemplate">
+    <p class="room-list-status"></p>
+  </template>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script src="../shared/config.js"></script>
   <script src="public-room.js"></script>

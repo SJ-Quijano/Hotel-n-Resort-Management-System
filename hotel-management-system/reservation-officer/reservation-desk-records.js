@@ -7,6 +7,25 @@
     openRequestsOf, isRejected, outcomeLabel, shiftDate, dayOf, smallButton, askReason, runRpc,
     openEditPanel, decisionButtons, matches, emailConfirmation, lastMonths } = core;
 
+  // Saves a CSV file that opens correctly in Excel.
+  function downloadCsv(name, headers, rows) {
+    const clean = (value) => {
+      let text = String(value ?? "");
+      if (/^[=+\-@]/.test(text)) text = `'${text}`; // stops spreadsheet formulas
+      return `"${text.replace(/"/g, '""')}"`;
+    };
+    const text = [headers, ...rows].map((line) => line.map(clean).join(",")).join("\r\n");
+    const url = URL.createObjectURL(new Blob(["\ufeff" + text], { type: "text/csv;charset=utf-8" }));
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = name;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    URL.revokeObjectURL(url);
+  }
+
+
   async function renderRequests(content) {
     const reservations = await loadRowsByRole("reservations", RES_SELECT, "created_at");
     const editHost = document.createElement("div");
@@ -60,12 +79,11 @@
         td.appendChild(smallButton("Edit reservation", false, () => openEditPanel(editHost, r, "Booking Changes")));
         td.appendChild(
           smallButton("Mark handled", true, async () => {
-            const note = askReason("How was this request handled? (for example: dates moved to 12-14 Dec)");
+            const note = await askReason("How was this request handled? (for example: dates moved to 12-14 Dec)");
             if (!note) return;
             await runRpc("resolve_change_request", { p_reservation_id: r.id, p_note: note }, "Request marked as handled.", "Booking Changes");
           })
         );
-        td.appendChild(smallButton("Email guest", false, () => emailConfirmation(r)));
         row.appendChild(td);
       }
     );
@@ -190,6 +208,14 @@
     addOverviewStat(totalStats, "No-shows", noShows);
     totalsPanel.appendChild(totalStats);
 
+
+
+    const addExport = (panel, fileName, headers, rows) => {
+      const button = smallButton("Export CSV", false, () => downloadCsv(`${fileName}-${todayLocal()}.csv`, headers, rows()));
+      button.style.marginTop = "14px";
+      panel.appendChild(button);
+    };
+
     const months = lastMonths(6);
     const receivedByMonth = new Map(months.map((m) => [m.key, 0]));
     reservations.forEach((r) => {
@@ -199,6 +225,8 @@
     });
     const monthPanel = addPanel(content, "Bookings received per month", "New bookings by the month they were made, over the last 6 months.");
     addOverviewBarChart(monthPanel, months.map((m) => ({ label: m.label, value: receivedByMonth.get(m.key) })));
+    addExport(monthPanel, "bookings-received-per-month", ["Month", "Bookings received"],
+      () => months.map((m) => [m.label, receivedByMonth.get(m.key)]));
 
     const today = todayLocal();
     const usableRooms = rooms.filter((room) => !["inactive", "out_of_service"].includes(room.status)).length;
@@ -224,6 +252,13 @@
       })),
       (value) => `${value}%`
     );
+    addExport(forecastPanel, "occupancy-forecast", ["Date", "Rooms booked", "Usable rooms", "Occupancy"],
+      () => days.map((d) => [
+        d,
+        occupiedBy.get(d).size,
+        usableRooms,
+        `${usableRooms ? Math.round((occupiedBy.get(d).size / usableRooms) * 100) : 0}%`
+      ]));
 
     const cancelPanel = addPanel(
       content,
@@ -246,6 +281,14 @@
       });
     const closedPanel = addPanel(cancelPanel, "Closed per month", "Bookings cancelled, rejected or marked no-show, by the month it happened (approximate).");
     addOverviewBarChart(closedPanel, months.map((m) => ({ label: m.label, value: closedByMonth.get(m.key) })));
+    addExport(cancelPanel, "cancellation-statistics", ["Section", "Item", "Value"], () => [
+      ["Summary", "Cancellation rate", `${rate}%`],
+      ["Summary", "Total bookings", total],
+      ["Summary", "Cancelled", cancelled],
+      ["Summary", "Rejected", rejected],
+      ["Summary", "No-shows", noShows],
+      ...months.map((m) => ["Closed per month", m.label, closedByMonth.get(m.key)])
+    ]);
   }
 
   /* ---------- routing used by front-desk.js / dashboard.js ---------- */

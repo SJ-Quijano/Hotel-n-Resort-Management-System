@@ -36,13 +36,28 @@
       <div id="toast" class="toast" role="status" aria-live="polite"></div>
     </main>
   </div>
+  <template id="invoice-extras-template">
+    <section class="panel invoice-extras-panel">
+      <div class="section-heading">
+        <div>
+          <h2>Invoice extras</h2>
+          <p>Services posted after the room invoice was issued. A second invoice containing only those services.</p>
+        </div>
+      </div>
+      <p class="muted-note" data-extra-state></p>
+      <form class="form-grid" data-extra-form>
+        <div class="form-actions">
+          <button class="button button-primary" type="submit">Create extras invoice</button>
+        </div>
+      </form>
+    </section>
+  </template>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script src="../shared/config.js"></script>
   <script src="../shared/role-guard.js"></script>
   <script src="../shared/staff-ui.js"></script>
   <script src="../shared/print-documents.js"></script>
   <script src="../staff/reservations.js"></script>
-  <script src="../staff/property.js"></script>
   <script src="front-desk.js"></script>
   <script src="receptionist.js"></script>
 </body>

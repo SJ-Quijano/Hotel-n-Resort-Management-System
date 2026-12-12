@@ -70,6 +70,50 @@
     return button;
   }
 
+  // Styled "are you sure" box for money actions. Resolves true or false.
+  function confirmAction({ title, message = "", confirmText = "Confirm" }) {
+    return new Promise((resolve) => {
+      const overlay = document.createElement("div");
+      overlay.style.cssText = "position:fixed;inset:0;z-index:2000;display:flex;align-items:center;justify-content:center;background:rgba(8,26,34,.5);padding:16px";
+      const card = document.createElement("div");
+      card.style.cssText = "width:min(440px,100%);padding:24px;border-radius:10px;background:#fff;box-shadow:0 20px 50px rgba(0,0,0,.3)";
+      const heading = document.createElement("h3");
+      heading.textContent = title;
+      heading.style.cssText = "margin:0 0 10px;color:#18313c;font-size:1.2rem";
+      const text = document.createElement("p");
+      text.textContent = message;
+      text.style.cssText = "margin:0 0 18px;font-size:.92rem;color:#35484e;line-height:1.6;white-space:pre-line";
+      const row = document.createElement("div");
+      row.style.cssText = "display:flex;justify-content:flex-end;gap:8px";
+      const finish = (value) => { overlay.remove(); resolve(value); };
+      const cancel = document.createElement("button");
+      cancel.type = "button";
+      cancel.textContent = "Cancel";
+      cancel.style.cssText = "padding:9px 16px;border:1px solid #cfd6d2;border-radius:6px;background:#fff;color:#18313c;font:inherit;cursor:pointer";
+      cancel.addEventListener("click", () => finish(false));
+      const ok = document.createElement("button");
+      ok.type = "button";
+      ok.textContent = confirmText;
+      ok.style.cssText = "padding:9px 16px;border:0;border-radius:6px;background:#122b3a;color:#fff;font:inherit;cursor:pointer";
+      ok.addEventListener("click", () => finish(true));
+      row.append(cancel, ok);
+      card.append(heading, text, row);
+      overlay.appendChild(card);
+      overlay.addEventListener("click", (event) => { if (event.target === overlay) finish(false); });
+      overlay.addEventListener("keydown", (event) => { if (event.key === "Escape") finish(false); });
+      document.body.appendChild(overlay);
+      ok.focus();
+    });
+  }
+
+    // Redraw the Payment page but stay where you were scrolled to
+  async function refreshKeepingPlace(name) {
+    const y = window.scrollY;
+    await renderModule(name);
+    window.scrollTo(0, y);
+  }
+
+
   /* ---------- printing (booking confirmations and receipts) ---------- */
   function printConfirmation(reservation) {
     printBookingConfirmation(reservation);
@@ -81,6 +125,7 @@
     const balance = Math.max(0, Number(invoice.total) - paidTotal);
     printDocument({
       heading: "Payment receipt",
+      layout: "receipt",
       reference: `Invoice ${invoice.invoice_number || `#${invoice.id}`}`,
       sections: [
         {
@@ -107,7 +152,7 @@
           rows: [
             ["Invoice total", currency(invoice.total)],
             ["Total paid", currency(paidTotal)],
-            ["Balance due", currency(balance)]
+            ["Balance due", currency(balance), true]
           ]
         },
         {
@@ -311,8 +356,12 @@
             return;
           }
           if (!isCheckIn && (!state.invoiced || state.balance > 0)) {
-            const reason = state.invoiced ? `${currency(state.balance)} is still due` : "no invoice has been issued yet";
-            if (!window.confirm(`${guestName(r)}: ${reason}. Check out anyway?`)) return;
+              const proceed = await confirmAction({
+              title: state.invoiced ? "Balance still due" : "No invoice issued yet",
+              message: `${guestName(r)} · Room ${r.rooms?.room_number || "—"}\n${state.invoiced ? `${currency(state.balance)} is still due.` : "No invoice has been issued for this stay."}\nCheck out anyway?`,
+              confirmText: "Check out anyway"
+            });
+            if (!proceed) return;
           }
           button.disabled = true;
           const { error } = await sb.rpc("transition_reservation", {
@@ -489,11 +538,12 @@
       const invoiceField = makeSelect(
         "Invoice",
         "fdPayInvoice",
-        outstanding.map((invoice) => [invoice.id, `${describe(invoice)} · ${currency(balanceOf(invoice))} due`])
+        outstanding.map((invoice) => [invoice.id, describe(invoice)])
       );
       const amountField = makeInput("Amount received", "fdPayAmount", "number");
       amountField.input.min = "0.01";
       amountField.input.step = "0.01";
+      amountField.input.readOnly = true; // always the invoice balance, never typed by hand
       const methodField = makeSelect("Method", "fdPayMethod", [
         ["cash", "Cash"],
         ["card", "Card"],
@@ -511,6 +561,14 @@
       invoiceField.input.addEventListener("change", syncAmount);
       syncAmount();
       makeForm(recordPanel, [invoiceField, amountField, methodField, referenceField], "Record payment", async () => {
+        const chosen = invoiceById.get(Number(invoiceField.input.value));
+        const proceed = await confirmAction({
+          title: "Record this payment?",
+          message: `${chosen ? describe(chosen) : "Invoice"}\nAmount: ${currency(Number(amountField.input.value))} · ${humanize(methodField.input.value)}`,
+          confirmText: "Record payment"
+        });
+
+        if (!proceed) return;
         const { error } = await sb.rpc("record_payment", {
           p_invoice_id: Number(invoiceField.input.value),
           p_amount: Number(amountField.input.value),
@@ -522,7 +580,7 @@
           return;
         }
         notify("Payment recorded. You can print the receipt below.");
-        await renderModule("Payment");
+        await refreshKeepingPlace("Payment");
       });
     }
 
@@ -554,6 +612,15 @@
       quantityField.input.step = "1";
       quantityField.input.value = "1";
       makeForm(servicePanel, [stayField, serviceField, quantityField], "Add service charge", async () => {
+        const stayChosen = stays.find((r) => String(r.id) === String(stayField.input.value));
+        const serviceChosen = services.find((item) => String(item.id) === String(serviceField.input.value));
+        const qty = Number(quantityField.input.value);
+        const proceed = await confirmAction({
+          title: "Post this service charge?",
+          message: `${serviceChosen?.name || "Service"} × ${qty} = ${currency(Number(serviceChosen?.unit_price || 0) * qty)}\nFor ${stayChosen ? guestName(stayChosen) : "the guest"} · Room ${stayChosen?.rooms?.room_number || "—"}`,
+          confirmText: "Add charge"
+        });
+        if (!proceed) return;
         const { error } = await sb.rpc("record_service_usage", {
           p_reservation_id: stayField.input.value,
           p_service_id: serviceField.input.value,
@@ -564,7 +631,7 @@
           return;
         }
         notify("Service charge added.");
-        await renderModule("Payment");
+        await refreshKeepingPlace("Payment");
       });
     }
 
@@ -594,7 +661,7 @@
           const { error } = await sb.rpc("delete_service_usage", { p_id: c.id });
           if (error) { notify(error.message, "error"); return; }
           notify("Service charge removed.");
-          await renderModule("Payment");
+          await refreshKeepingPlace("Payment");
         });
         td.appendChild(btn);
       }
@@ -605,20 +672,69 @@
       extrasTotals.set(c.reservation_id, (extrasTotals.get(c.reservation_id) || 0) + Number(c.unit_price) * Number(c.quantity));
     });
     const extraStays = reservations.filter((r) => extrasTotals.has(r.id) && invoices.some((inv) => inv.reservation_id === r.id));
-    const extrasPanel = addPanel(content, "Invoice extras", "Services posted after the room invoice was issued. A second invoice containing only those services.");
+    const extrasTemplate = document.getElementById("invoice-extras-template");
+    let extrasPanel;
+    let extrasState;
+    let extrasForm;
+    if (extrasTemplate) {
+      extrasPanel = extrasTemplate.content.firstElementChild.cloneNode(true);
+      extrasState = extrasPanel.querySelector("[data-extra-state]");
+      extrasForm = extrasPanel.querySelector("[data-extra-form]");
+      content.appendChild(extrasPanel);
+    } else {
+      extrasPanel = addPanel(content, "Invoice extras", "Services posted after the room invoice was issued. A second invoice containing only those services.");
+    }
     if (!extraStays.length) {
-      const note = document.createElement("p");
-      note.className = "muted-note";
-      note.textContent = "No unbilled extras. Every posted service is already on an invoice.";
-      extrasPanel.appendChild(note);
+      if (extrasState) {
+        extrasState.textContent = "No unbilled extras. Every posted service is already on an invoice.";
+        extrasForm.remove();
+      } else {
+        const note = document.createElement("p");
+        note.className = "muted-note";
+        note.textContent = "No unbilled extras. Every posted service is already on an invoice.";
+        extrasPanel.appendChild(note);
+      }
     } else {
       const extrasStay = makeSelect("Reservation", "extrasStay", extraStays.map((r) => [r.id, `${r.guests?.full_name || "Guest"} · Room ${r.rooms?.room_number || "—"} · ${currency(extrasTotals.get(r.id))} unbilled`]));
-      makeForm(extrasPanel, [extrasStay], "Create extras invoice", async () => {
-        const { data, error } = await sb.rpc("create_extras_invoice", { p_reservation_id: extrasStay.input.value });
-        if (error) { notify(error.message, "error"); return; }
-        notify("Extras invoice created. Record the payment next.");
-        await renderModule("Payment");
-      });
+      if (extrasForm) {
+        extrasState.textContent = "";
+        const actions = extrasForm.querySelector(".form-actions");
+        extrasForm.insertBefore(extrasStay.wrapper, actions);
+        const submitButton = extrasForm.querySelector("button[type='submit']");
+        extrasForm.addEventListener("submit", async (event) => {
+          event.preventDefault();
+          const extraChosen = extraStays.find((r) => String(r.id) === String(extrasStay.input.value));
+          const proceed = await confirmAction({
+            title: "Create an extras invoice?",
+            message: `${extraChosen ? guestName(extraChosen) : "Guest"} · Room ${extraChosen?.rooms?.room_number || "—"}\nUnbilled services: ${currency(extrasTotals.get(extrasStay.input.value) || 0)}`,
+            confirmText: "Create invoice"
+          });
+          if (!proceed) return;
+          submitButton.disabled = true;
+          try {
+            const { error } = await sb.rpc("create_extras_invoice", { p_reservation_id: extrasStay.input.value });
+            if (error) { notify(error.message, "error"); return; }
+            notify("Extras invoice created. Record the payment next.");
+            await refreshKeepingPlace("Payment");
+          } finally {
+            submitButton.disabled = false;
+          }
+        });
+      } else {
+        makeForm(extrasPanel, [extrasStay], "Create extras invoice", async () => {
+        const extraChosen = extraStays.find((r) => String(r.id) === String(extrasStay.input.value));
+        const proceed = await confirmAction({
+          title: "Create an extras invoice?",
+          message: `${extraChosen ? guestName(extraChosen) : "Guest"} · Room ${extraChosen?.rooms?.room_number || "—"}\nUnbilled services: ${currency(extrasTotals.get(extrasStay.input.value) || 0)}`,
+          confirmText: "Create invoice"
+        });
+        if (!proceed) return;
+          const { error } = await sb.rpc("create_extras_invoice", { p_reservation_id: extrasStay.input.value });
+          if (error) { notify(error.message, "error"); return; }
+          notify("Extras invoice created. Record the payment next.");
+          await refreshKeepingPlace("Payment");
+        });
+      }
     }
 
     // 2. Issue an invoice
@@ -642,13 +758,20 @@
         candidates.map((r) => [r.id, `${guestName(r)} · Room ${r.rooms?.room_number || "—"} · ${formatDate(r.check_in)}`])
       );
       makeForm(invoicePanel, [reservationField], "Issue invoice", async () => {
+        const stayChosen = candidates.find((r) => String(r.id) === String(reservationField.input.value));
+        const proceed = await confirmAction({
+          title: "Issue this invoice?",
+          message: `${stayChosen ? guestName(stayChosen) : "Guest"} · Room ${stayChosen?.rooms?.room_number || "—"}\nThe total is calculated from the booked rate and posted services.`,
+          confirmText: "Issue invoice"
+        });
+        if (!proceed) return;
         const { error } = await sb.rpc("create_invoice", { p_reservation_id: reservationField.input.value });
         if (error) {
           notify(error.message, "error");
           return;
         }
         notify("Invoice issued.");
-        await renderModule("Payment");
+        await refreshKeepingPlace("Payment");
       });
     }
 

@@ -71,6 +71,20 @@ function getRoomPresentation(room, index = 0) {
 }
 
 function createRoomArt(room, index, detail = false) {
+  const template = document.getElementById("roomCardTemplate");
+  if (template) {
+    const card = template.content.cloneNode(true);
+    const art = card.querySelector("[data-room-art]");
+    const image = card.querySelector("[data-room-image]");
+    const presentation = getRoomPresentation(room, index);
+    art.className = `room-art room-art--${(index % 3) + 1}${detail ? " room-detail-art" : ""}`;
+    if (detail) art.dataset.roomArt = "";
+    image.src = presentation.image;
+    image.alt = presentation.alt;
+    image.addEventListener("error", () => image.remove(), { once: true });
+    return art;
+  }
+
   const art = document.createElement("div");
   art.className = `room-art room-art--${(index % 3) + 1}${detail ? " room-detail-art" : ""}`;
   if (detail) art.dataset.roomArt = "";
@@ -92,6 +106,15 @@ function roomCurrency(value) {
 }
 
 function showRoomListStatus(message, isError = false) {
+  const template = document.getElementById("roomStatusTemplate");
+  if (template) {
+    const status = template.content.firstElementChild.cloneNode(true);
+    status.classList.toggle("error", isError);
+    status.textContent = message;
+    document.getElementById("publicRoomGrid").replaceChildren(status);
+    return;
+  }
+
   const status = document.createElement("p");
   status.className = `room-list-status${isError ? " error" : ""}`;
   status.textContent = message;
@@ -119,6 +142,25 @@ function openRoomDetails(room, index) {
 }
 
 function buildRoomCard(room, index) {
+  const template = document.getElementById("roomCardTemplate");
+  if (template) {
+    const card = template.content.firstElementChild.cloneNode(true);
+    const presentation = getRoomPresentation(room, index);
+    card.setAttribute("aria-label", `View details for ${room.name}`);
+    const art = card.querySelector("[data-room-art]");
+    art.className = `room-art room-art--${(index % 3) + 1}`;
+    const image = card.querySelector("[data-room-image]");
+    image.src = presentation.image;
+    image.alt = presentation.alt;
+    image.addEventListener("error", () => image.remove(), { once: true });
+    card.querySelector("[data-room-name]").textContent = room.name;
+    card.querySelector("[data-room-description]").textContent = presentation.description;
+    card.querySelector("[data-room-guests]").textContent = presentation.guestRange;
+    card.querySelector("[data-room-rate]").textContent = `${roomCurrency(room.nightly_rate)} / night`;
+    card.addEventListener("click", () => openRoomDetails(room, index));
+    return card;
+  }
+
   const card = document.createElement("button");
   card.className = "public-room-card";
   card.type = "button";
@@ -164,8 +206,11 @@ function renderRoomFilters() {
     ...[...new Set(allRooms.map((room) => room.name))]
       .map((name) => ({ label: name, value: normalizeRoomName(name) }))
   ];
+  const template = document.getElementById("roomFilterTemplate");
   container.replaceChildren(...filters.map((filter, index) => {
-    const button = document.createElement("button");
+    const button = template
+      ? template.content.firstElementChild.cloneNode(true)
+      : document.createElement("button");
     button.className = `kind-tab${index === 0 ? " is-active" : ""}`;
     button.type = "button";
     button.dataset.roomFilter = filter.value;

@@ -18,6 +18,20 @@
           #printArea table{width:100%;border-collapse:collapse;font-size:14px}
           #printArea th,#printArea td{text-align:left;padding:6px 4px;border-bottom:1px solid #ccc}
           #printArea .pa-foot{margin-top:28px;font-size:12px;color:#555}
+                    @page receipt{margin:0}
+          body.printing-doc #printArea.pa-receipt{page:receipt;width:80mm;max-width:80mm;padding:8mm 5mm;
+            font-family:"Courier New",Courier,monospace;font-size:12px;line-height:1.5;color:#000}
+          .pa-receipt .pa-brand{text-align:center;font-size:18px;font-weight:bold;letter-spacing:.25em;margin:0 0 2px}
+          .pa-receipt h1{text-align:center;font-size:13px;letter-spacing:.14em;text-transform:uppercase;margin:0;padding-bottom:8px;border-bottom:1px dashed #000}
+          .pa-receipt .pa-ref{text-align:center;color:#000;font-size:12px;margin:6px 0 0}
+          .pa-receipt h2{font-size:11px;letter-spacing:.12em;text-transform:uppercase;border-bottom:0;border-top:1px dashed #000;padding-top:8px;margin:12px 0 4px}
+          .pa-receipt dl{grid-template-columns:1fr auto;gap:2px 8px;font-size:12px}
+          .pa-receipt dt{color:#000}
+          .pa-receipt dd{text-align:right}
+          .pa-receipt .pa-strong{font-size:14px;font-weight:bold}
+          .pa-receipt table{font-size:11px}
+          .pa-receipt th,.pa-receipt td{padding:2px 0;border-bottom:1px dashed #999}
+          .pa-receipt .pa-foot{text-align:center;color:#000;margin-top:14px;padding-top:8px;border-top:1px dashed #000}
         }`;
       document.head.appendChild(style);
     }
@@ -30,9 +44,10 @@
     return area;
   }
 
-  function printDocument({ heading, reference, sections, footer }) {
+  function printDocument({ heading, reference, sections, footer, layout }) {
     const area = ensurePrintArea();
     area.replaceChildren();
+    area.className = layout === "receipt" ? "pa-receipt" : "";
     const brand = document.createElement("div");
     brand.className = "pa-brand";
     brand.textContent = "LUNARA · HOTEL & RESORT";
@@ -53,10 +68,11 @@
       }
       if (section.rows) {
         const list = document.createElement("dl");
-        section.rows.forEach(([label, value]) => {
+        section.rows.forEach(([label, value, strong]) => {
           const dt = document.createElement("dt");
           dt.textContent = label;
           const dd = document.createElement("dd");
+          if (strong) { dt.className = "pa-strong"; dd.className = "pa-strong"; }
           dd.textContent = value === null || value === undefined || value === "" ? "—" : String(value);
           list.append(dt, dd);
         });

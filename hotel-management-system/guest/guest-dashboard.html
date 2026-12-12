@@ -16,9 +16,6 @@
       <button class="nav-btn active" data-view="overview">
         <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 11l9-8 9 8"/><path d="M5 10v10h14V10"/></svg>Overview
       </button>
-      <button class="nav-btn" data-view="rooms">
-        <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 18V7"/><path d="M3 14h18v4"/><path d="M21 14v-2a3 3 0 0 0-3-3h-7v5"/><circle cx="7" cy="11" r="1.5"/></svg>Browse Rooms
-      </button>
       <a class="nav-btn" href="../public/book.html">
         <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>Book a Room
       </a>
@@ -63,12 +60,6 @@
       </div>
       <div class="card" id="nextStay"></div>
       <div class="card" id="hotelInfo"></div>
-    </section>
-
-    <!-- ROOMS (public room types) -->
-    <section class="view" id="view-rooms">
-      <p class="muted">Room types and nightly rates. Pick one and continue to the booking page to check availability for your dates.</p>
-      <div class="grid" id="roomGrid"></div>
     </section>
 
     <!-- RESERVATIONS -->
@@ -123,6 +114,11 @@
         <label>Address <input id="pAddress" maxlength="200" /></label>
         <button class="btn primary" type="submit">Save changes</button>
       </form>
+      <div class="card account-delete-card">
+        <h2>Delete account</h2>
+        <p class="muted">Permanently remove this account. Your hotel stay history will be kept without linking it to a new account.</p>
+        <button class="btn danger" type="button" id="deleteAccountBtn">Delete account</button>
+      </div>
     </section>
   </main>
 
