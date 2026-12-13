@@ -374,6 +374,124 @@ async function renderFeedback(content, title = "Guest feedback") {
     cell(row, record.comments);
     cell(row, new Date(record.created_at).toLocaleDateString());
   });
+
+  if (!["manager", "admin"].includes(activeRole)) return;
+  const complaints = await loadRowsByRole(
+    "guest_complaints",
+    "id,guest_profile_id,guest_name,room_number,category,description,status,staff_reply,resolution_note,assigned_to,is_escalated,escalation_reason,created_at,resolved_at",
+    "created_at"
+  );
+  const assignedIds = [...new Set(complaints.map((item) => item.assigned_to).filter(Boolean))];
+  const handlers = assignedIds.length
+    ? await sb.from("profiles").select("id,full_name,email").in("id", assignedIds)
+    : { data: [], error: null };
+  if (handlers.error) console.error("Unable to load complaint handlers:", handlers.error);
+  const handlerNames = new Map((handlers.data || []).map((profile) => [profile.id, profile.full_name || profile.email || "Staff"]));
+  const overdueAfter = 24 * 60 * 60 * 1000;
+  const overdue = (item) => item.status !== "resolved" && Date.now() - Date.parse(item.created_at) >= overdueAfter;
+  const escalated = complaints.filter((item) => item.is_escalated || overdue(item));
+  const resolvedTimes = complaints
+    .filter((item) => item.status === "resolved" && item.resolved_at)
+    .map((item) => Math.max(0, Date.parse(item.resolved_at) - Date.parse(item.created_at)) / 60000);
+  const averageMinutes = resolvedTimes.length
+    ? Math.round(resolvedTimes.reduce((sum, value) => sum + value, 0) / resolvedTimes.length)
+    : null;
+
+  const reportPanel = addPanel(content, "Complaint reports", "Common issues, repeat rooms, escalation and resolution time.");
+  const metrics = document.createElement("div");
+  metrics.className = "stat-grid";
+  const addMetric = (label, value) => {
+    const item = document.createElement("article");
+    item.className = "stat-card";
+    const title = document.createElement("span");
+    title.textContent = label;
+    const number = document.createElement("strong");
+    number.textContent = value;
+    item.append(title, number);
+    metrics.appendChild(item);
+  };
+  addMetric("All complaints", String(complaints.length));
+  addMetric("Escalated / overdue", String(escalated.length));
+  addMetric("Average resolution", averageMinutes === null ? "—" : `${(averageMinutes / 60).toFixed(1)} h`);
+  reportPanel.appendChild(metrics);
+
+  const categoryCounts = new Map();
+  const roomCounts = new Map();
+  complaints.forEach((item) => {
+    categoryCounts.set(item.category, (categoryCounts.get(item.category) || 0) + 1);
+    if (item.room_number) roomCounts.set(item.room_number, (roomCounts.get(item.room_number) || 0) + 1);
+  });
+  const reports = document.createElement("p");
+  reports.className = "muted-note";
+  const commonCategory = [...categoryCounts].sort((a, b) => b[1] - a[1])[0];
+  const repeatRooms = [...roomCounts].filter(([, count]) => count > 1).sort((a, b) => b[1] - a[1]);
+  reports.textContent = `Most reported: ${commonCategory ? `${humanize(commonCategory[0])} (${commonCategory[1]})` : "—"}. Repeat-problem rooms: ${repeatRooms.length ? repeatRooms.map(([room, count]) => `${room} (${count})`).join(", ") : "—"}.`;
+  reportPanel.appendChild(reports);
+
+  const allComplaintsPanel = addPanel(content, "All complaints", "Every complaint with its current owner and status.");
+  makeTable(allComplaintsPanel, ["Guest / Room", "Category", "Issue", "Submitted", "Status", "Handled by"], complaints, (item, row) => {
+    cell(row, `${item.guest_name || "Guest"}${item.room_number ? ` · Room ${item.room_number}` : ""}`);
+    cell(row, humanize(item.category));
+    cell(row, item.description);
+    cell(row, formatDate(item.created_at));
+    cell(row, humanize(item.status));
+    cell(row, handlerNames.get(item.assigned_to) || "Unassigned");
+  });
+
+  const escalationPanel = addPanel(content, "Escalated complaints", "Staff complaints, billing disputes, and complaints open for at least 24 hours.");
+  const actionPanel = addPanel(content, "Complaint details", "Review the complaint and record a staff response.");
+  actionPanel.hidden = true;
+  makeTable(escalationPanel, ["Guest / Room", "Category", "Issue", "Status", "Handled by", "Escalation", "Action"], escalated, (item, row) => {
+    cell(row, `${item.guest_name || "Guest"}${item.room_number ? ` · Room ${item.room_number}` : ""}`);
+    cell(row, humanize(item.category));
+    cell(row, item.description);
+    cell(row, humanize(item.status));
+    cell(row, handlerNames.get(item.assigned_to) || "Unassigned");
+    cell(row, item.escalation_reason || (overdue(item) ? "Over 24 hours" : "—"));
+    const action = document.createElement("td");
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "button button-outline button-small";
+    button.textContent = "Handle";
+    button.addEventListener("click", () => {
+      actionPanel.replaceChildren();
+      const heading = document.createElement("h3");
+      heading.textContent = `${item.guest_name || "Guest"}${item.room_number ? ` · Room ${item.room_number}` : ""} · ${humanize(item.category)}`;
+      const description = document.createElement("p");
+      description.textContent = item.description;
+      actionPanel.append(heading, description);
+      const status = makeSelect("Status", `managerComplaintStatus-${item.id}`, [
+        ["submitted", "Submitted"], ["in_progress", "In Progress"], ["resolved", "Resolved"]
+      ]);
+      status.input.value = item.status;
+      const reply = makeInput("Reply to guest", `managerComplaintReply-${item.id}`, "textarea", false);
+      reply.input.value = item.staff_reply || "";
+      const resolution = makeInput("Resolution note (required to resolve)", `managerComplaintResolution-${item.id}`, "textarea", false);
+      resolution.input.value = item.resolution_note || "";
+      makeForm(actionPanel, [status, reply, resolution], "Save complaint update", async () => {
+        if (status.input.value === "resolved" && !resolution.input.value.trim()) {
+          notify("Add a resolution note before closing this complaint.", "error");
+          resolution.input.focus();
+          return;
+        }
+        const { error } = await sb.from("guest_complaints").update({
+          status: status.input.value,
+          staff_reply: reply.input.value.trim() || item.staff_reply,
+          resolution_note: status.input.value === "resolved" ? resolution.input.value.trim() : item.resolution_note,
+          assigned_to: currentUser.id,
+          resolved_at: status.input.value === "resolved" ? new Date().toISOString() : null,
+          updated_at: new Date().toISOString()
+        }).eq("id", item.id);
+        if (error) return notify(error.message, "error");
+        notify("Complaint update saved.");
+        await renderModule("Customer Feedback");
+      });
+      actionPanel.hidden = false;
+      actionPanel.scrollIntoView({ behavior: "smooth", block: "start" });
+    });
+    action.appendChild(button);
+    row.appendChild(action);
+  });
 }
 
 async function renderReports(content, title = "Reports") {

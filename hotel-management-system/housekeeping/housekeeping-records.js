@@ -10,16 +10,14 @@ function renderLostFound() {
       record.item_name,
       record.description,
       record.found_location,
-      record.reported_by_name,
-      record.claimant_name,
-      record.claimant_contact
+      record.reported_by_name
     ].some((value) => String(value || "").toLowerCase().includes(search));
     return matchesSearch && (!status || record.item_status === status);
   });
 
   body.replaceChildren();
   if (!records.length) {
-    emptyRow(body, 9, data.lostFound.length ? "No records match your search." : "No found items have been recorded.");
+    emptyRow(body, 6, data.lostFound.length ? "No records match your search." : "No found items have been recorded.");
     return;
   }
   records.forEach((record) => {
@@ -32,23 +30,6 @@ function renderLostFound() {
     const statusCell = document.createElement("td");
     statusCell.appendChild(statusBadge(record.item_status.toUpperCase()));
     row.appendChild(statusCell);
-    appendCell(row, record.claimant_name || "—");
-    appendCell(row, displayDate(record.date_returned));
-    const actions = document.createElement("td");
-    const group = element("div", "task-actions");
-    const edit = element("button", "hk-button hk-button-secondary hk-button-small", "Edit");
-    edit.type = "button";
-    edit.dataset.action = "edit-lost-item";
-    edit.dataset.recordId = record.id;
-    const remove = element("button", "hk-button hk-button-danger hk-button-small", "Delete");
-    remove.type = "button";
-    remove.dataset.action = "delete-lost-item";
-    remove.dataset.recordId = record.id;
-    remove.disabled = record.item_status !== "unclaimed";
-    if (remove.disabled) remove.title = "Claimed and returned records are preserved as history.";
-    group.append(edit, remove);
-    actions.appendChild(group);
-    row.appendChild(actions);
     body.appendChild(row);
   });
 }
@@ -56,114 +37,39 @@ function renderLostFound() {
 function resetLostFoundForm() {
   const form = document.getElementById("lostFoundForm");
   form.reset();
-  form.elements.namedItem("id").value = "";
   document.getElementById("lostDateFound").value = localDate();
-  document.getElementById("lostFoundFormTitle").textContent = "Record a found item";
-  document.getElementById("lostFoundSubmit").textContent = "＋ Add found item";
-  document.getElementById("lostFoundCancel").hidden = true;
-}
-
-function editLostFoundRecord(recordId) {
-  const record = data.lostFound.find((entry) => String(entry.id) === String(recordId));
-  if (!record) return;
-  const form = document.getElementById("lostFoundForm");
-  form.elements.namedItem("id").value = record.id;
-  form.elements.namedItem("item_name").value = record.item_name;
-  form.elements.namedItem("room").value = record.room_id || "";
-  form.elements.namedItem("found_location").value = record.found_location;
-  form.elements.namedItem("date_found").value = record.date_found || "";
-  form.elements.namedItem("description").value = record.description || "";
-  form.elements.namedItem("item_status").value = record.item_status;
-  form.elements.namedItem("claimant_name").value = record.claimant_name || "";
-  form.elements.namedItem("claimant_contact").value = record.claimant_contact || "";
-  form.elements.namedItem("date_returned").value = record.date_returned || "";
-  document.getElementById("lostFoundFormTitle").textContent = "Update found item";
-  document.getElementById("lostFoundSubmit").textContent = "Save changes";
-  document.getElementById("lostFoundCancel").hidden = false;
-  form.scrollIntoView({ behavior: "smooth", block: "start" });
 }
 
 async function handleLostFoundSubmit(event) {
   event.preventDefault();
   const form = event.currentTarget;
   const values = new FormData(form);
-  const recordId = String(values.get("id") || "");
-  const itemStatus = String(values.get("item_status") || "unclaimed");
-  const claimantName = String(values.get("claimant_name") || "").trim();
-  const dateReturned = String(values.get("date_returned") || "");
   const dateFound = String(values.get("date_found") || "");
-  if (itemStatus !== "unclaimed" && !claimantName) {
-    notify("Enter the claimant name before marking the item claimed or returned.", "error");
-    return;
-  }
-  if (itemStatus === "returned" && !dateReturned) {
-    notify("Enter the return date before marking the item returned.", "error");
-    return;
-  }
-  if (dateReturned && dateReturned < dateFound) {
-    notify("The return date cannot be earlier than the date found.", "error");
-    return;
-  }
-
   const record = {
     item_name: String(values.get("item_name") || "").trim(),
     description: String(values.get("description") || "").trim() || null,
     found_location: String(values.get("found_location") || "").trim(),
     room_id: String(values.get("room") || "") || null,
     date_found: dateFound,
-    item_status: itemStatus,
-    claimant_name: claimantName || null,
-    claimant_contact: String(values.get("claimant_contact") || "").trim() || null,
-    date_returned: dateReturned || null
+    item_status: "unclaimed"
   };
 
   const button = document.getElementById("lostFoundSubmit");
   button.disabled = true;
   try {
-    const result = recordId
-      ? await sb.from("housekeeping_lost_found").update({ ...record, updated_at: new Date().toISOString() }).eq("id", recordId).select("id").maybeSingle()
-      : await sb.from("housekeeping_lost_found").insert({
-        ...record,
-        reported_by: currentUser.id,
-        reported_by_name: currentUser.user_metadata?.full_name || currentUser.email || "Housekeeping staff"
-      }).select("id").single();
+    const result = await sb.from("housekeeping_lost_found").insert({
+      ...record,
+      reported_by: currentUser.id,
+      reported_by_name: currentUser.user_metadata?.full_name || currentUser.email || "Housekeeping staff"
+    }).select("id").single();
     if (result.error) throw result.error;
-    if (recordId && !result.data) throw new Error("No lost-property record was updated. Check your access and try again.");
     await loadFeatureData();
     resetLostFoundForm();
-    notify(recordId ? "Lost-property record updated." : "Found item recorded.");
+    notify("Found item recorded.");
   } catch (error) {
     reportError(error, "Unable to save the found item:");
   } finally {
     button.disabled = false;
-  }
-}
-
-async function deleteLostFoundRecord(recordId) {
-  const record = data.lostFound.find((entry) => String(entry.id) === String(recordId));
-  if (!record) return;
-  if (record.item_status !== "unclaimed") {
-    notify("Claimed and returned lost-property records are preserved as history.", "error");
-    return;
-  }
-  if (!window.confirm("Delete this unclaimed lost-property record? This cannot be undone.")) return;
-  try {
-    const { data: deleted, error } = await sb.from("housekeeping_lost_found")
-      .delete()
-      .eq("id", recordId)
-      .select("id")
-      .maybeSingle();
-    if (error) throw error;
-    if (!deleted) throw new Error("The record was not deleted. It may have been claimed, returned, or you may not have permission.");
-    await loadFeatureData();
-    const state = document.getElementById("lostFoundState");
-    if (state.classList.contains("error")) {
-      notify("Lost-property record deleted, but the list could not be refreshed. See the Lost & Found message.", "error");
-      return;
-    }
-    notify("Lost-property record deleted.");
-  } catch (error) {
-    reportError(error, "Unable to delete the found item:");
   }
 }
 

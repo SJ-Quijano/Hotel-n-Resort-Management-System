@@ -1,8 +1,6 @@
 // Maintenance: shared state, small helpers and navigation. Loaded first.
 "use strict";
 
-const STORAGE_KEY = "lunara.maintenance.records.v1";
-
 const CATEGORIES = [
   "Air Conditioning",
   "Electrical Problems",
@@ -57,7 +55,8 @@ let data = {
   rooms: [],
   spareParts: [],
   inventoryTransactions: [],
-  inventoryError: null
+  inventoryError: null,
+  staffProfiles: []
 };
 
 let currentUser;

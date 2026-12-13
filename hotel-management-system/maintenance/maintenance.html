@@ -120,7 +120,7 @@
 
       <section class="mt-panel" id="workOrders" aria-labelledby="workOrdersTitle" data-page="work-orders">
         <div class="mt-section-title">
-          <div><p class="mt-kicker">FIELD OPERATIONS</p><h2 id="workOrdersTitle">Work orders</h2><p>Assign a technician from any request’s Edit action; technicians can update status here.</p></div>
+          <div><p class="mt-kicker">FIELD OPERATIONS</p><h2 id="workOrdersTitle">Work orders</h2><p>Accept a request first, then update its work status here.</p></div>
           <span class="mt-count" id="workOrderCount"></span>
         </div>
         <div class="mt-table-wrap">
@@ -290,6 +290,7 @@
         <div class="mt-field"><label for="requestPriority">Priority</label><select id="requestPriority" name="priority" required></select></div>
         <div class="mt-field"><label for="requestDate">Date reported</label><input id="requestDate" name="dateReported" type="date" required readonly /></div>
         <div class="mt-field"><label for="requestReporter">Reported by</label><input id="requestReporter" name="reportedBy" required maxlength="80" readonly /></div>
+        <div class="mt-field field-wide"><label for="requestCompletionNote">Completion note <span class="mt-optional">Required when completed</span></label><textarea id="requestCompletionNote" name="completionNote" maxlength="700" rows="2" placeholder="Describe what was fixed"></textarea></div>
         <div class="mt-field"><label for="requestTechnician">Assigned technician <span class="mt-optional">Optional</span></label><select id="requestTechnician" name="technician"></select></div>
         <div class="mt-field"><label for="requestDueDate">Work order due date <span class="mt-optional">Optional</span></label><input id="requestDueDate" name="dueDate" type="date" /></div>
         <div class="mt-field"><label for="requestStatus">Maintenance status</label><select id="requestStatus" name="status" required></select></div>
@@ -305,7 +306,7 @@
         <button type="button" class="mt-dialog-close" id="closeViewDialog" aria-label="Close dialog">×</button>
       </div>
       <dl class="mt-detail-grid" id="requestDetails"></dl>
-      <div class="mt-dialog-actions"><button class="mt-button mt-button-outline" type="button" id="closeViewButton">Close</button><button class="mt-button mt-button-primary" type="button" id="editFromViewButton">Edit request</button></div>
+      <div class="mt-dialog-actions"><button class="mt-button mt-button-outline" type="button" id="closeViewButton">Close</button></div>
     </div>
   </dialog>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>

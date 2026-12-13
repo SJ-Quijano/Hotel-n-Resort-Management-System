@@ -196,44 +196,6 @@ function renderActivities() {
   });
 }
 
-function readData() {
-  try {
-    const saved = localStorage.getItem(STORAGE_KEY);
-    const parsed = saved ? JSON.parse(saved) : {};
-    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
-      throw new Error("Saved maintenance schedule has an unexpected format.");
-    }
-    data.schedule = Array.isArray(parsed.schedule)
-      ? parsed.schedule.filter((task) => !LEGACY_SAMPLE_SCHEDULE_IDS.has(task.id))
-      : [];
-    storageWarning = "";
-  } catch (error) {
-    data.schedule = [];
-    storageWarning = `Saved maintenance schedule could not be loaded: ${error.message}`;
-    console.error("Unable to load the maintenance schedule:", error);
-  }
-}
-
-function saveData() {
-  try {
-    const saved = localStorage.getItem(STORAGE_KEY);
-    const stored = saved ? JSON.parse(saved) : {};
-    if (!stored || typeof stored !== "object" || Array.isArray(stored)) {
-      throw new Error("Saved maintenance data has an unexpected format.");
-    }
-    stored.schedule = data.schedule;
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(stored));
-    storageWarning = "";
-    updateStorageNotice();
-    return true;
-  } catch (error) {
-    storageWarning = `Schedule changes could not be saved in this browser: ${error.message}`;
-    console.error("Unable to save the maintenance schedule:", error);
-    updateStorageNotice();
-    return false;
-  }
-}
-
 function renderSchedule() {
   const list = $("scheduleList");
   list.replaceChildren();
@@ -269,31 +231,37 @@ function openScheduleForm(show) {
   }
 }
 
-function handleScheduleSubmit(event) {
+async function handleScheduleSubmit(event) {
   event.preventDefault();
   const formData = new FormData(event.currentTarget);
   const task = {
-    id: `MS-${Date.now().toString().slice(-8)}`,
     title: String(formData.get("title")).trim(),
     type: String(formData.get("type")),
     location: String(formData.get("location")).trim(),
     technician: String(formData.get("technician") || "").trim(),
     date: String(formData.get("date"))
   };
-  data.schedule.push(task);
+  const { error } = await sb.from("maintenance_schedule").insert({
+    title: task.title,
+    task_type: task.type,
+    location: task.location,
+    technician: task.technician || null,
+    scheduled_for: task.date,
+    created_by: currentUser.id
+  });
+  if (error) return notify(`Schedule could not be saved: ${error.message}`, "error");
   addActivity("scheduled", task.title, `${task.location} · ${formatDate(task.date)}`);
-  const saved = saveData();
-  renderAll();
   openScheduleForm(false);
-  notify(saved ? "Maintenance added to the schedule." : "Schedule updated, but this browser could not save it.", saved ? "" : "error");
+  await loadData();
+  notify("Maintenance added to the shared schedule.");
 }
 
-function removeSchedule(id) {
+async function removeSchedule(id) {
   const task = data.schedule.find((item) => item.id === id);
   if (!task || !window.confirm(`Remove "${task.title}" from the maintenance schedule?`)) return;
-  data.schedule = data.schedule.filter((item) => item.id !== id);
+  const { error } = await sb.from("maintenance_schedule").delete().eq("id", id);
+  if (error) return notify(`Schedule item could not be removed: ${error.message}`, "error");
   addActivity("unscheduled", task.title, task.location);
-  const saved = saveData();
-  renderAll();
-  notify(saved ? "Scheduled maintenance removed." : "Schedule changed, but this browser could not save it.", saved ? "" : "error");
+  await loadData();
+  notify("Scheduled maintenance removed.");
 }

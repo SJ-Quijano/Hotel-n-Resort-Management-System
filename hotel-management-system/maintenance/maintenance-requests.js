@@ -70,6 +70,9 @@ function mapRequest(record) {
   const details = parseRequestDescription(record.description, roomNumber);
   const parsedTitle = parseRequestTitle(record.title || "Maintenance request");
   const status = displayStatus(record.status, record.assigned_to);
+  const profileName = (id) => data.staffProfiles.find((profile) => profile.id === id)?.full_name
+    || data.staffProfiles.find((profile) => profile.id === id)?.email
+    || (id === currentUser.id ? currentUserName : "Staff");
   return {
     id: record.id,
     title: parsedTitle.title,
@@ -79,13 +82,14 @@ function mapRequest(record) {
     category: parsedTitle.category,
     priority: displayPriority(record.priority),
     dateReported: String(record.created_at || "").slice(0, 10),
-    reportedBy: record.reported_by === currentUser.id ? currentUserName : "Staff",
+    reportedBy: record.reported_by_name || profileName(record.reported_by),
     assignedTo: record.assigned_to || "",
-    technician: record.assigned_to
-      ? record.assigned_to === currentUser.id ? currentUserName : "Assigned staff"
-      : "",
+    technician: record.assigned_to ? profileName(record.assigned_to) : "",
     dueDate: details.dueDate,
     status,
+    source: record.source || "maintenance",
+    completionNote: record.completion_note || "",
+    cancellationReason: record.cancellation_reason || "",
     completedAt: record.resolved_at || "",
     createdAt: record.created_at || ""
   };
@@ -149,8 +153,14 @@ function renderRequests() {
     row.appendChild(statusCell);
     const actions = document.createElement("td");
     const group = node("div", "mt-row-actions");
-    [["view", "View"], ["edit", "Edit"], ["delete", "Delete"]].forEach(([action, label]) => {
-      const button = node("button", `mt-icon-button${action === "delete" ? " delete" : ""}`, label);
+    const actionsToShow = [];
+    if (request.status !== "Completed" && request.status !== "Cancelled" && !request.assignedTo) actionsToShow.push(["accept", "Accept"]);
+    actionsToShow.push(["view", "View"]);
+    if (request.status !== "Completed" && request.status !== "Cancelled") {
+      actionsToShow.push(["cancel", request.source === "maintenance" ? "Cancel" : "Return"]);
+    }
+    actionsToShow.forEach(([action, label]) => {
+      const button = node("button", `mt-icon-button${action === "cancel" ? " delete" : ""}`, label);
       button.type = "button";
       button.dataset.action = action;
       button.dataset.requestId = request.id;
@@ -204,11 +214,15 @@ function renderWorkOrders() {
 }
 
 function openRequestDialog(request) {
+  if (request) {
+    notify("Submitted maintenance requests cannot be edited. Accept the request and update its work status instead.", "error");
+    return;
+  }
   const form = $("requestForm");
   form.reset();
   $("requestId").value = request ? request.id : "";
-  $("requestDialogTitle").textContent = request ? "Edit maintenance request" : "New maintenance request";
-  $("saveRequestButton").textContent = request ? "Save changes" : "Save request";
+  $("requestDialogTitle").textContent = "New maintenance request";
+  $("saveRequestButton").textContent = "Save request";
   $("requestTitle").value = request ? request.title : "";
   $("requestCategory").value = request ? request.category : "";
   $("requestLocation").value = request ? request.location : "";
@@ -233,6 +247,7 @@ function openRequestDialog(request) {
   technician.value = request ? request.assignedTo : "";
   $("requestDueDate").value = request ? request.dueDate || "" : "";
   $("requestStatus").value = request ? request.status : "Pending";
+  $("requestCompletionNote").value = request ? request.completionNote : "";
   $("requestDialog").showModal();
   $("requestTitle").focus();
 }
@@ -254,6 +269,7 @@ function openViewDialog(request) {
     ["Assigned technician", request.technician || "Unassigned"],
     ["Due date", formatDate(request.dueDate)],
     ["Description", request.description]
+    , ["Completion note", request.completionNote], ["Cancellation / return reason", request.cancellationReason]
   ];
   entries.forEach(([label, value]) => {
     const wrapper = document.createElement("div");
@@ -282,6 +298,16 @@ async function handleRequestSubmit(event) {
       return;
     }
     const existing = id ? data.requests.find((item) => String(item.id) === id) : null;
+    if (existing) {
+      notify("Submitted maintenance requests cannot be edited.", "error");
+      return;
+    }
+    const completionNote = String(formData.get("completionNote") || "").trim();
+    if (status === "Completed" && !completionNote) {
+      notify("Enter a completion note before completing this request.", "error");
+      $("requestCompletionNote").focus();
+      return;
+    }
     const roomNumber = String(formData.get("room") || "").trim();
     const room = data.rooms.find((item) => String(item.room_number) === roomNumber);
     if (roomNumber && !room) {
@@ -301,6 +327,7 @@ async function handleRequestSubmit(event) {
       priority: databasePriority(String(formData.get("priority") || "Medium")),
       status: databaseStatus(status),
       assigned_to: assignedTo || null,
+      completion_note: status === "Completed" ? completionNote : existing?.completionNote || null,
       resolved_at: status === "Completed"
         ? (existing && existing.completedAt) || new Date().toISOString()
         : null
@@ -308,7 +335,12 @@ async function handleRequestSubmit(event) {
 
     const result = existing
       ? await sb.from("maintenance_requests").update(requestPayload).eq("id", existing.id).select("id").maybeSingle()
-      : await sb.from("maintenance_requests").insert({ ...requestPayload, reported_by: currentUser.id }).select("id").single();
+      : await sb.from("maintenance_requests").insert({
+        ...requestPayload,
+        reported_by: currentUser.id,
+        reported_by_name: currentUserName,
+        source: "maintenance"
+      }).select("id").single();
     if (result.error) {
       notify(`Unable to save the maintenance request: ${result.error.message}`, "error");
       return;
@@ -326,41 +358,65 @@ async function handleRequestSubmit(event) {
   }
 }
 
-async function removeRequest(id) {
+async function cancelRequest(id) {
   const request = data.requests.find((item) => String(item.id) === String(id));
   if (!request) return;
-  if (!window.confirm(`Delete "${request.title}"? This will also remove its work order and history record.`)) return;
+  const reason = window.prompt(`${request.source === "maintenance" ? "Cancel" : "Return"} "${request.title}". Enter a reason:`);
+  if (!reason?.trim()) return;
   try {
-    const { data: deleted, error } = await sb.from("maintenance_requests")
-      .delete()
+    const { data: updated, error } = await sb.from("maintenance_requests")
+      .update({ status: "cancelled", cancellation_reason: reason.trim(), updated_at: new Date().toISOString() })
       .eq("id", request.id)
       .select("id")
       .maybeSingle();
     if (error) throw error;
-    if (!deleted) {
-      notify("The maintenance request was not deleted. Check your access and try again.", "error");
+    if (!updated) {
+      notify("The request was not changed. Check your access and try again.", "error");
       return;
     }
     await loadData();
-    notify("Maintenance request deleted.");
+    notify(request.source === "maintenance" ? "Request cancelled and retained in history." : "Request returned with the reason recorded.");
   } catch (error) {
-    console.error("Unable to delete the maintenance request:", error);
-    notify(`Unable to delete the maintenance request: ${error.message}`, "error");
+    console.error("Unable to cancel the maintenance request:", error);
+    notify(`Unable to update the maintenance request: ${error.message}`, "error");
   }
+}
+
+async function acceptRequest(id) {
+  const request = data.requests.find((item) => String(item.id) === String(id));
+  if (!request || request.assignedTo || !isOpenRequest(request)) return;
+  const { data: updated, error } = await sb.from("maintenance_requests")
+    .update({ assigned_to: currentUser.id, status: "open", updated_at: new Date().toISOString() })
+    .eq("id", request.id)
+    .select("id")
+    .maybeSingle();
+  if (error || !updated) return notify(error?.message || "The request could not be accepted.", "error");
+  await loadData();
+  notify(`Accepted ${request.title}.`);
 }
 
 async function updateStatus(id, status) {
   const request = data.requests.find((item) => String(item.id) === String(id));
   if (!request || !STATUSES.includes(status) || request.status === status) return;
   if (status === "Assigned" && !request.assignedTo) {
-    notify("Assign a technician using Edit before marking this request as assigned.", "error");
+    notify("Accept the request before updating its work status.", "error");
     renderAll();
     return;
+  }
+  let completionNote = request.completionNote;
+  if (status === "Completed" && !completionNote) {
+    completionNote = window.prompt("Describe what was fixed:")?.trim() || "";
+    if (!completionNote) {
+      notify("A completion note is required.", "error");
+      renderAll();
+      return;
+    }
   }
   try {
     const { data: updated, error } = await sb.from("maintenance_requests").update({
       status: databaseStatus(status),
       assigned_to: status === "Pending" ? null : request.assignedTo || null,
+      completion_note: status === "Completed" ? completionNote : request.completionNote || null,
       resolved_at: status === "Completed" ? request.completedAt || new Date().toISOString() : null
     }).eq("id", request.id).select("id").maybeSingle();
     if (error) throw error;

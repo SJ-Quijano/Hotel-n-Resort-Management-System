@@ -24,7 +24,7 @@ const cls = (s) => String(s || "").toLowerCase().replace(/[^a-z_]/g, "");
 
 const state = {
   uid: null, email: "", profile: {}, guest: null,
-  reservations: [], invoices: [], payments: [], proofs: [], feedback: [],
+  reservations: [], invoices: [], payments: [], proofs: [], feedback: [], complaints: [], complaintAlerts: [], serviceRequests: [],
   filter: "all", warnings: []
 };
 
@@ -80,6 +80,25 @@ async function load() {
   const fb = await sb.from("feedback").select("*").eq("guest_id", gid).order("created_at", { ascending: false });
   note("Feedback", fb.error);
   state.feedback = fb.data || [];
+
+  const [complaints, alerts] = await Promise.all([
+    sb.from("guest_complaints").select("*").eq("guest_profile_id", state.uid).order("created_at", { ascending: false }),
+    sb.from("guest_complaint_alerts").select("id,complaint_id,message,created_at,read_at").eq("guest_profile_id", state.uid).order("created_at", { ascending: false }).limit(20)
+  ]);
+  note("Complaints", complaints.error);
+  note("Complaint alerts", alerts.error);
+  state.complaints = complaints.data || [];
+  state.complaintAlerts = alerts.data || [];
+  await loadServiceRequests();
+}
+
+async function loadServiceRequests(silent = false) {
+  const { data, error } = await sb.from("guest_service_requests")
+    .select("id,reservation_id,room_number,request_type,description,status,created_at,completed_at")
+    .eq("guest_profile_id", state.uid)
+    .order("created_at", { ascending: false });
+  if (!silent) note("Service requests", error);
+  state.serviceRequests = data || [];
 }
 
 /* ---------- derived helpers ---------- */
@@ -120,7 +139,7 @@ function toast(msg) {
 const openModal = (html) => { $("#modalBody").innerHTML = html; $("#modal").hidden = false; };
 const closeModal = () => { $("#modal").hidden = true; };
 
-const titles = { overview: "Overview", bookings: "My Reservations", billing: "Billing & Receipts", reviews: "Feedback & Reviews", profile: "My Profile" };
+const titles = { overview: "Overview", bookings: "My Reservations", billing: "Billing & Receipts", reviews: "Feedback & Reviews", services: "Service Requests", profile: "My Profile" };
 function show(view) {
   $$(".view").forEach((v) => v.classList.toggle("active", v.id === `view-${view}`));
   $$(".nav-btn[data-view]").forEach((b) => b.classList.toggle("active", b.dataset.view === view));
@@ -212,6 +231,49 @@ function renderReviews() {
   }).join("");
 }
 
+function renderComplaints() {
+  const stay = $("#complaintStay");
+  const stays = state.reservations;
+  stay.innerHTML = `<option value="">No specific stay</option>${stays.map((reservation) =>
+    `<option value="${esc(reservation.id)}">${esc(roomLabel(reservation))} · ${fmtDate(reservation.check_in)}</option>`
+  ).join("")}`;
+
+  $("#complaintAlerts").innerHTML = state.complaintAlerts.length
+    ? state.complaintAlerts.map((alert) => `<p class="muted">${esc(alert.message)} · ${fmtDate(alert.created_at.slice(0, 10))}</p>`).join("")
+    : "";
+  $("#complaintList").innerHTML = state.complaints.length ? state.complaints.map((complaint) => {
+    const reservation = resById(complaint.reservation_id);
+    const statusText = { submitted: "Submitted", in_progress: "In Progress", resolved: "Resolved" }[complaint.status] || complaint.status;
+    return `<article class="card">
+      <h3>${esc(complaint.category.replaceAll("_", " "))} <span class="badge ${cls(complaint.status)}">${esc(statusText)}</span></h3>
+      <p>${esc(complaint.description)}</p>
+      <p class="muted">${reservation ? `${esc(roomLabel(reservation))} · ` : ""}${fmtDate(complaint.created_at.slice(0, 10))}</p>
+      ${complaint.staff_reply ? `<p><strong>Staff reply:</strong> ${esc(complaint.staff_reply)}</p>` : ""}
+      ${complaint.resolution_note ? `<p><strong>Resolution:</strong> ${esc(complaint.resolution_note)}</p>` : ""}
+      ${complaint.status === "resolved" ? `<button class="btn sm" type="button" data-reopen-complaint="${esc(complaint.id)}">Reopen complaint</button>` : ""}
+    </article>`;
+  }).join("") : '<p class="muted">You have not submitted any complaints.</p>';
+}
+
+function renderServiceRequests() {
+  const activeStays = state.reservations.filter((reservation) => status(reservation) === "checked_in" && reservation.check_out >= localToday());
+  const select = $("#serviceReservation");
+  select.innerHTML = activeStays.length
+    ? activeStays.map((reservation) => `<option value="${esc(reservation.id)}">${esc(roomLabel(reservation))}</option>`).join("")
+    : '<option value="">No active checked-in stay</option>';
+  $("#serviceRequestForm button[type='submit']").disabled = !activeStays.length;
+  $("#serviceRequestList").innerHTML = state.serviceRequests.length ? state.serviceRequests.map((request) => {
+    const typeLabel = { towels: "Extra towels", bottled_water: "Bottled water", room_cleaning: "Room cleaning", other: "Other" }[request.request_type] || request.request_type;
+    const statusLabel = { sent: "Sent", accepted: "Accepted", done: "Done", confirmed: "Confirmed" }[request.status] || request.status;
+    return `<article class="card">
+      <h3>${esc(typeLabel)} · Room ${esc(request.room_number)} <span class="badge ${cls(request.status)}">${esc(statusLabel)}</span></h3>
+      ${request.description ? `<p>${esc(request.description)}</p>` : ""}
+      <p class="muted">Sent ${fmtDate(request.created_at.slice(0, 10))}</p>
+      ${request.status === "done" ? `<button class="btn sm" type="button" data-confirm-service="${esc(request.id)}">Confirm completed</button>` : ""}
+    </article>`;
+  }).join("") : '<p class="muted">No service requests yet.</p>';
+}
+
 function renderProfile() {
   $("#pName").value = state.guest?.full_name || state.profile.full_name || "";
   $("#pEmail").value = state.guest?.email || state.profile.email || state.email;
@@ -220,7 +282,7 @@ function renderProfile() {
 }
 
 function renderAll() {
-  renderBanner(); renderOverview(); renderBookings(); renderBilling(); renderReviews(); renderProfile();
+  renderBanner(); renderOverview(); renderBookings(); renderBilling(); renderReviews(); renderComplaints(); renderServiceRequests(); renderProfile();
 }
 
 /* ---------- actions ---------- */
@@ -458,6 +520,81 @@ function wire() {
     renderReviews();
     toast("Thanks for your feedback!");
   };
+
+  $("#complaintForm").onsubmit = async (e) => {
+    e.preventDefault();
+    const submitButton = $("#complaintForm button[type='submit']");
+    if (submitButton.disabled || !state.guest) return;
+    const reservation = resById($("#complaintStay").value);
+    submitButton.disabled = true;
+    const { data, error } = await sb.from("guest_complaints").insert({
+      guest_profile_id: state.uid,
+      guest_id: String(state.guest.id),
+      reservation_id: reservation ? String(reservation.id) : null,
+      room_id: reservation?.room_id == null ? null : String(reservation.room_id),
+      guest_name: state.guest.full_name || state.profile.full_name || state.email,
+      room_number: reservation?.rooms?.room_number == null ? null : String(reservation.rooms.room_number),
+      category: $("#complaintCategory").value,
+      description: $("#complaintText").value.trim()
+    }).select().single();
+    submitButton.disabled = false;
+    if (error) {
+      console.error(error);
+      return toast(`Couldn't submit complaint: ${error.message}`);
+    }
+    state.complaints.unshift(data);
+    $("#complaintText").value = "";
+    $("#complaintCategory").value = "";
+    renderComplaints();
+    toast("Your complaint was submitted.");
+  };
+
+  $("#complaintList").addEventListener("click", async (event) => {
+    const button = event.target.closest("[data-reopen-complaint]");
+    if (!button) return;
+    button.disabled = true;
+    const { data, error } = await sb.rpc("reopen_guest_complaint", { p_complaint_id: button.dataset.reopenComplaint });
+    if (error || !data) {
+      button.disabled = false;
+      return toast(error?.message || "That complaint could not be reopened.");
+    }
+    const complaint = state.complaints.find((item) => item.id === button.dataset.reopenComplaint);
+    if (complaint) complaint.status = "submitted";
+    renderComplaints();
+    toast("Your complaint was reopened.");
+  });
+
+  $("#serviceRequestForm").onsubmit = async (event) => {
+    event.preventDefault();
+    const button = $("#serviceRequestForm button[type='submit']");
+    if (button.disabled) return;
+    button.disabled = true;
+    const { error } = await sb.rpc("submit_guest_service_request", {
+      p_reservation_id: $("#serviceReservation").value,
+      p_request_type: $("#serviceRequestType").value,
+      p_description: $("#serviceRequestText").value.trim() || null
+    });
+    button.disabled = false;
+    if (error) return toast(`Couldn't send request: ${error.message}`);
+    $("#serviceRequestText").value = "";
+    await loadServiceRequests(true);
+    renderServiceRequests();
+    toast("Service request sent to the front desk.");
+  };
+
+  $("#serviceRequestList").addEventListener("click", async (event) => {
+    const button = event.target.closest("[data-confirm-service]");
+    if (!button) return;
+    button.disabled = true;
+    const { data, error } = await sb.rpc("confirm_guest_service_request", { p_request_id: button.dataset.confirmService });
+    if (error || !data) {
+      button.disabled = false;
+      return toast(error?.message || "That request could not be confirmed.");
+    }
+    await loadServiceRequests();
+    renderServiceRequests();
+    toast("Request marked confirmed.");
+  });
 }
 
 (async function init() {
@@ -471,4 +608,19 @@ function wire() {
     state.warnings.push(err.message || "Unexpected error");
   }
   renderAll();
+  window.setInterval(async () => {
+    const previousAlertIds = new Set(state.complaintAlerts.map((alert) => alert.id));
+    const [complaints, alerts] = await Promise.all([
+      sb.from("guest_complaints").select("*").eq("guest_profile_id", state.uid).order("created_at", { ascending: false }),
+      sb.from("guest_complaint_alerts").select("id,complaint_id,message,created_at,read_at").eq("guest_profile_id", state.uid).order("created_at", { ascending: false }).limit(20)
+    ]);
+    if (!complaints.error) state.complaints = complaints.data || [];
+    if (!alerts.error) {
+      state.complaintAlerts = alerts.data || [];
+      alerts.data?.filter((alert) => !previousAlertIds.has(alert.id)).forEach((alert) => toast(alert.message));
+    }
+    await loadServiceRequests();
+    renderComplaints();
+    renderServiceRequests();
+  }, 30000);
 })();

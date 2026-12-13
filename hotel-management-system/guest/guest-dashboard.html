@@ -31,6 +31,9 @@
       <button class="nav-btn" data-view="reviews">
         <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1L3.2 9.5l6.1-.9z"/></svg>Feedback &amp; Reviews
       </button>
+      <button class="nav-btn" data-view="services">
+        <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v14H4z"/><path d="M8 9h8M8 13h5"/></svg>Service Requests
+      </button>
 
     </nav>
     <button class="nav-btn logout" id="logoutBtn">
@@ -103,6 +106,47 @@
         <button class="btn primary" type="submit">Submit feedback</button>
       </form>
       <div id="reviewList" class="list"></div>
+      <form class="card" id="complaintForm">
+        <h2>Submit a complaint</h2>
+        <label>Category
+          <select id="complaintCategory" required>
+            <option value="">Choose a category</option>
+            <option value="room">Room or facilities</option>
+            <option value="cleanliness">Cleanliness</option>
+            <option value="maintenance">Maintenance</option>
+            <option value="staff">Staff service</option>
+            <option value="billing">Billing</option>
+            <option value="service">Other service</option>
+            <option value="other">Other</option>
+          </select>
+        </label>
+        <label>Related stay (optional) <select id="complaintStay"></select></label>
+        <label>Describe the problem <textarea id="complaintText" rows="4" maxlength="2000" required placeholder="Tell us what happened"></textarea></label>
+        <button class="btn primary" type="submit">Submit complaint</button>
+      </form>
+      <section aria-labelledby="complaintTitle">
+        <h2 id="complaintTitle">My complaints</h2>
+        <div id="complaintAlerts" aria-live="polite"></div>
+        <div id="complaintList" class="list"></div>
+      </section>
+    </section>
+
+    <section class="view" id="view-services">
+      <form class="card" id="serviceRequestForm">
+        <h2>Request a service</h2>
+        <label>Active stay <select id="serviceReservation" required></select></label>
+        <label>Request type
+          <select id="serviceRequestType" required>
+            <option value="towels">Extra towels</option>
+            <option value="bottled_water">Bottled water</option>
+            <option value="room_cleaning">Room cleaning</option>
+            <option value="other">Other</option>
+          </select>
+        </label>
+        <label>Details <textarea id="serviceRequestText" rows="3" maxlength="500" placeholder="Optional details"></textarea></label>
+        <button class="btn primary" type="submit">Send request</button>
+      </form>
+      <div id="serviceRequestList" class="list"></div>
     </section>
 
     <!-- PROFILE -->

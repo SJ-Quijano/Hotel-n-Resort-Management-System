@@ -806,23 +806,329 @@
     );
   }
 
+  async function renderComplaintManagement(content, complaints, inHouse) {
+    const panel = addPanel(content, "Guest complaints", "Review, reply to, forward, and resolve guest complaints.");
+    const createPanel = addPanel(content, "Record a guest complaint", "Reception can record an issue for an in-house guest.");
+    const complaintGuest = makeSelect("Guest / stay", "deskComplaintGuest", inHouse.map((reservation) => [
+      reservation.id,
+      `${guestName(reservation)} · Room ${reservation.rooms?.room_number || "—"}`
+    ]));
+    const complaintCategory = makeSelect("Category", "deskComplaintCategory", [
+      ["room", "Room or facilities"], ["cleanliness", "Cleanliness"], ["maintenance", "Maintenance"],
+      ["staff", "Staff service"], ["billing", "Billing"], ["service", "Other service"], ["other", "Other"]
+    ]);
+    const complaintDescription = makeInput("Describe the problem", "deskComplaintDescription", "textarea");
+    makeForm(createPanel, [complaintGuest, complaintCategory, complaintDescription], "Record complaint", async (form) => {
+      const reservation = inHouse.find((item) => String(item.id) === complaintGuest.input.value);
+      const profileId = reservation?.guests?.profile_id;
+      if (!profileId) {
+        notify("This guest has no linked account, so complaint tracking cannot notify them.", "error");
+        return;
+      }
+      const { error } = await sb.from("guest_complaints").insert({
+        guest_profile_id: profileId,
+        guest_id: String(reservation.guest_id),
+        reservation_id: String(reservation.id),
+        room_id: reservation.room_id == null ? null : String(reservation.room_id),
+        guest_name: guestName(reservation),
+        room_number: reservation.rooms?.room_number == null ? null : String(reservation.rooms.room_number),
+        category: complaintCategory.input.value,
+        description: complaintDescription.input.value.trim()
+      });
+      if (error) return notify(error.message, "error");
+      notify("Complaint recorded.");
+      form.reset();
+      await renderModule("Guest Requests");
+    });
+    const statusFilter = makeSelect("Status", "complaintStatusFilter", [
+        ["", "All statuses"], ["submitted", "Submitted"], ["in_progress", "In Progress"], ["resolved", "Resolved"]
+    ], false);
+    const categoryFilter = makeSelect("Category", "complaintCategoryFilter", [
+      ["", "All categories"], ["room", "Room or facilities"], ["cleanliness", "Cleanliness"],
+      ["maintenance", "Maintenance"], ["staff", "Staff service"], ["billing", "Billing"],
+      ["service", "Other service"], ["other", "Other"]
+    ], false);
+    const filters = document.createElement("div");
+    filters.className = "toolbar";
+    filters.append(statusFilter.wrapper, categoryFilter.wrapper);
+    panel.appendChild(filters);
+    const tableHost = document.createElement("div");
+    panel.appendChild(tableHost);
+    const detail = addPanel(content, "Complaint details", "Select a complaint to respond or forward it.");
+    detail.hidden = true;
+
+    const draw = () => {
+      tableHost.replaceChildren();
+      const rows = complaints.filter((item) =>
+        (!statusFilter.input.value || item.status === statusFilter.input.value) &&
+        (!categoryFilter.input.value || item.category === categoryFilter.input.value)
+      );
+      makeTable(tableHost, ["Guest / Room", "Category", "Complaint", "Submitted", "Status", "Handled by", "Action"], rows, (item, row) => {
+        cell(row, `${item.guest_name || "Guest"}${item.room_number ? ` · Room ${item.room_number}` : ""}`);
+        cell(row, humanize(item.category));
+        cell(row, item.description);
+        cell(row, new Date(item.created_at).toLocaleString());
+        cell(row, humanize(item.status));
+        cell(row, item.assigned_to === currentUser.id ? currentUserName : item.assigned_to ? "Other staff" : "Unassigned");
+        const actionCell = document.createElement("td");
+        actionCell.appendChild(smallButton("Open", false, () => openComplaint(item)));
+        row.appendChild(actionCell);
+      });
+    };
+
+    function openComplaint(complaint) {
+      detail.replaceChildren();
+      const heading = document.createElement("h3");
+      heading.textContent = `${complaint.guest_name || "Guest"}${complaint.room_number ? ` · Room ${complaint.room_number}` : ""} · ${humanize(complaint.category)}`;
+      const description = document.createElement("p");
+      description.textContent = complaint.description;
+      detail.append(heading, description);
+
+      const status = makeSelect("Status", `complaintStatus-${complaint.id}`, [
+        ["submitted", "Submitted"], ["in_progress", "In Progress"], ["resolved", "Resolved"]
+      ]);
+      status.input.value = complaint.status;
+      const reply = makeInput("Reply to guest", `complaintReply-${complaint.id}`, "textarea", false);
+      reply.input.value = complaint.staff_reply || "";
+      const resolution = makeInput("Resolution note (required to resolve)", `complaintResolution-${complaint.id}`, "textarea", false);
+      resolution.input.value = complaint.resolution_note || "";
+      const form = document.createElement("form");
+      form.className = "form-grid";
+      form.append(status.wrapper, reply.wrapper, resolution.wrapper);
+      const save = document.createElement("button");
+      save.type = "submit";
+      save.className = "button button-primary";
+      save.textContent = "Save update";
+      form.appendChild(save);
+      form.addEventListener("submit", async (event) => {
+        event.preventDefault();
+        const nextStatus = status.input.value;
+        if (nextStatus === "resolved" && !resolution.input.value.trim()) {
+          notify("Add a resolution note before closing this complaint.", "error");
+          resolution.input.focus();
+          return;
+        }
+        save.disabled = true;
+        const { data, error } = await sb.from("guest_complaints").update({
+          status: nextStatus,
+          staff_reply: reply.input.value.trim() || complaint.staff_reply,
+          resolution_note: nextStatus === "resolved" ? resolution.input.value.trim() : complaint.resolution_note,
+          assigned_to: currentUser.id,
+          resolved_at: nextStatus === "resolved" ? new Date().toISOString() : null,
+          updated_at: new Date().toISOString()
+        }).eq("id", complaint.id).select().maybeSingle();
+        save.disabled = false;
+        if (error || !data) return notify(error?.message || "The complaint was not updated.", "error");
+        Object.assign(complaint, data);
+        notify("Complaint updated.");
+        draw();
+        openComplaint(complaint);
+      });
+      detail.appendChild(form);
+
+      const forward = makeSelect("Forward to", "complaintForwardTo", [["", "Do not forward"], ["housekeeping", "Housekeeping"], ["maintenance", "Maintenance"]], false);
+      const maintenanceCategory = makeSelect("Maintenance category", "complaintMaintenanceCategory", [
+        ["", "Choose a category"],
+        ["Air Conditioning", "Air Conditioning"], ["Electrical Problems", "Electrical Problems"],
+        ["Plumbing and Water Leakage", "Plumbing and Water Leakage"], ["Furniture Damage", "Furniture Damage"],
+        ["Appliance Problems", "Appliance Problems"], ["General Facility Repairs", "General Facility Repairs"]
+      ], false);
+      const forwardForm = document.createElement("form");
+      forwardForm.className = "form-grid";
+      forwardForm.append(forward.wrapper, maintenanceCategory.wrapper);
+      const forwardButton = document.createElement("button");
+      forwardButton.type = "submit";
+      forwardButton.className = "button button-outline";
+      forwardButton.textContent = "Forward";
+      forwardForm.appendChild(forwardButton);
+      forwardForm.addEventListener("submit", async (event) => {
+        event.preventDefault();
+        const target = forward.input.value;
+        if (!target) return notify("Choose a team to forward this complaint to.", "error");
+        if (target === "maintenance" && !maintenanceCategory.input.value) return notify("Choose a maintenance category.", "error");
+        if (!complaint.room_id) return notify("This complaint needs a room before it can be forwarded.", "error");
+        forwardButton.disabled = true;
+        let result;
+        if (target === "maintenance") {
+          result = await sb.from("maintenance_requests").insert({
+            title: `${maintenanceCategory.input.value || "General Facility Repairs"} · Guest complaint`,
+            description: `${complaint.guest_name}: ${complaint.description}`,
+            priority: ["staff", "billing"].includes(complaint.category) ? "high" : "normal",
+            room_id: Number(complaint.room_id),
+            reported_by: currentUser.id,
+            reported_by_name: currentUserName,
+            source: "receptionist"
+          });
+        } else {
+          result = await sb.from("housekeeping_tasks").insert({
+            room_id: Number(complaint.room_id),
+            task_type: "cleaning",
+            request_type: "guest_complaint",
+            request_status: "sent",
+            status: "pending",
+            notes: `Complaint ${complaint.id}: ${complaint.description}`
+          });
+        }
+        if (!result.error) {
+          const updated = await sb.from("guest_complaints").update({
+            forwarded_to: target,
+            status: "in_progress",
+            assigned_to: currentUser.id,
+            updated_at: new Date().toISOString()
+          }).eq("id", complaint.id).select().maybeSingle();
+          result.error = updated.error;
+          if (updated.data) Object.assign(complaint, updated.data);
+        }
+        forwardButton.disabled = false;
+        if (result.error) return notify(result.error.message, "error");
+        notify(`Complaint forwarded to ${humanize(target)}.`);
+        draw();
+        openComplaint(complaint);
+      });
+      detail.appendChild(forwardForm);
+      detail.hidden = false;
+      detail.scrollIntoView({ behavior: "smooth", block: "start" });
+    }
+
+    statusFilter.input.addEventListener("change", draw);
+    categoryFilter.input.addEventListener("change", draw);
+    draw();
+  }
+
+  async function renderReceptionLostFound(content) {
+    const records = await loadRowsByRole(
+      "housekeeping_lost_found",
+      "id,item_name,description,found_location,date_found,reported_by_name,item_status,claimant_name,claimant_contact,date_returned,updated_at",
+      "date_found"
+    );
+    const panel = addPanel(content, "Lost & Found", "Search found items and record claimant details or returns.");
+    const search = document.createElement("input");
+    search.type = "search";
+    search.placeholder = "Search item, description, location, or claimant";
+    search.setAttribute("aria-label", "Search lost and found records");
+    const status = makeSelect("Status", "lostFoundStatus", [
+      ["", "All statuses"], ["unclaimed", "Unclaimed"], ["claimed", "Claimed"], ["returned", "Returned"]
+    ], false);
+    const toolbar = document.createElement("div");
+    toolbar.className = "toolbar";
+    const searchWrap = document.createElement("label");
+    searchWrap.textContent = "Search records";
+    searchWrap.appendChild(search);
+    toolbar.append(searchWrap, status.wrapper);
+    panel.appendChild(toolbar);
+    const tableHost = document.createElement("div");
+    panel.appendChild(tableHost);
+    const details = addPanel(content, "Update lost-property record", "Claimant details are recorded by reception.");
+    details.hidden = true;
+
+    const draw = () => {
+      tableHost.replaceChildren();
+      const term = search.value.trim().toLowerCase();
+      const filtered = records.filter((record) =>
+        (!status.input.value || record.item_status === status.input.value) &&
+        (!term || [record.item_name, record.description, record.found_location, record.claimant_name, record.claimant_contact]
+          .some((value) => String(value || "").toLowerCase().includes(term)))
+      );
+      makeTable(tableHost, ["Item", "Description", "Found at", "Date found", "Status", "Claimant", "Returned", "Action"], filtered, (record, row) => {
+        cell(row, record.item_name);
+        cell(row, record.description);
+        cell(row, record.found_location);
+        cell(row, formatDate(record.date_found));
+        cell(row, humanize(record.item_status));
+        cell(row, record.claimant_name);
+        cell(row, formatDate(record.date_returned));
+        const action = document.createElement("td");
+        action.appendChild(smallButton("Update", false, () => openRecord(record)));
+        row.appendChild(action);
+      });
+    };
+
+    function openRecord(record) {
+      details.replaceChildren();
+      const heading = document.createElement("h3");
+      heading.textContent = `${record.item_name} · ${record.found_location}`;
+      const description = document.createElement("p");
+      description.textContent = record.description || "No description provided.";
+      details.append(heading, description);
+      const itemStatus = makeSelect("Status", `lostItemStatus-${record.id}`, [
+        ["unclaimed", "Unclaimed"], ["claimed", "Claimed"], ["returned", "Returned"]
+      ]);
+      itemStatus.input.value = record.item_status;
+      const claimant = makeInput("Claimant name", `lostItemClaimant-${record.id}`, "text", false);
+      claimant.input.maxLength = 120;
+      claimant.input.value = record.claimant_name || "";
+      const contact = makeInput("Claimant contact", `lostItemContact-${record.id}`, "text", false);
+      contact.input.maxLength = 160;
+      contact.input.value = record.claimant_contact || "";
+      const returned = makeInput("Date returned", `lostItemReturned-${record.id}`, "date", false);
+      returned.input.value = record.date_returned || "";
+      const form = document.createElement("form");
+      form.className = "form-grid";
+      form.append(itemStatus.wrapper, claimant.wrapper, contact.wrapper, returned.wrapper);
+      const save = document.createElement("button");
+      save.type = "submit";
+      save.className = "button button-primary";
+      save.textContent = "Save record";
+      form.appendChild(save);
+      form.addEventListener("submit", async (event) => {
+        event.preventDefault();
+        if (itemStatus.input.value !== "unclaimed" && !claimant.input.value.trim()) {
+          notify("Enter the claimant name before marking the item claimed or returned.", "error");
+          claimant.input.focus();
+          return;
+        }
+        if (itemStatus.input.value === "returned" && !returned.input.value) {
+          notify("Enter the return date before marking the item returned.", "error");
+          returned.input.focus();
+          return;
+        }
+        if (returned.input.value && returned.input.value < record.date_found) {
+          notify("The return date cannot be earlier than the date found.", "error");
+          return;
+        }
+        save.disabled = true;
+        const { data, error } = await sb.from("housekeeping_lost_found").update({
+          item_status: itemStatus.input.value,
+          claimant_name: claimant.input.value.trim() || null,
+          claimant_contact: contact.input.value.trim() || null,
+          date_returned: itemStatus.input.value === "returned" ? returned.input.value : null,
+          updated_at: new Date().toISOString()
+        }).eq("id", record.id).select().maybeSingle();
+        save.disabled = false;
+        if (error || !data) return notify(error?.message || "The lost-property record was not updated.", "error");
+        Object.assign(record, data);
+        notify("Lost-property record updated.");
+        draw();
+        openRecord(record);
+      });
+      details.appendChild(form);
+      details.hidden = false;
+      details.scrollIntoView({ behavior: "smooth", block: "start" });
+    }
+
+    search.addEventListener("input", draw);
+    status.input.addEventListener("change", draw);
+    draw();
+  }
+
   /* ---------- forward a complaint or request ---------- */
   async function renderGuestRequests(content) {
-    const [rooms, reservations, tasks, issues] = await Promise.all([
+    const [rooms, reservations, tasks, issues, complaints, serviceRequests] = await Promise.all([
       loadRowsByRole("rooms", "id,room_number", "room_number"),
-      loadRowsByRole("reservations", "id,room_id,status,guests(full_name),rooms(room_number)", "check_in"),
-      loadRowsByRole("housekeeping_tasks", "id,task_type,status,notes,scheduled_for,rooms(room_number)", "scheduled_for"),
-      loadRowsByRole("maintenance_requests", "id,title,priority,status,created_at,rooms(room_number)", "created_at")
+      loadRowsByRole("reservations", "id,guest_id,room_id,status,guests(full_name,profile_id),rooms(room_number)", "check_in"),
+      loadRowsByRole("housekeeping_tasks", "id,task_type,status,request_type,request_status,notes,scheduled_for,rooms(room_number)", "scheduled_for"),
+      loadRowsByRole("maintenance_requests", "id,title,priority,status,created_at,rooms(room_number)", "created_at"),
+      loadRowsByRole("guest_complaints", "id,guest_profile_id,guest_id,room_id,guest_name,room_number,category,description,status,staff_reply,resolution_note,assigned_to,forwarded_to,is_escalated,created_at,resolved_at", "created_at"),
+      loadRowsByRole("guest_service_requests", "id,guest_name,room_number,request_type,description,status,created_at,accepted_at,completed_at,confirmed_at", "created_at")
     ]);
     const inHouse = reservations.filter((r) => r.status === "checked_in");
     const roomNumberOf = (id) => rooms.find((room) => String(room.id) === String(id))?.room_number;
 
     const panel = addPanel(
       content,
-      "Forward a complaint or request",
-      "Send a guest's complaint or request to housekeeping or maintenance. It appears in that team's queue straight away."
+      "Create and forward a guest request",
+      "Send a service request to housekeeping or a repair need to maintenance. Complaints are tracked separately above."
     );
-    const kind = makeSelect("Type", "frKind", [["complaint", "Complaint"], ["request", "Request"]]);
     const dept = makeSelect("Send to", "frDept", [["housekeeping", "Housekeeping"], ["maintenance", "Maintenance"]]);
     const guest = makeSelect(
       "Guest",
@@ -838,16 +1144,34 @@
       false
     );
     priority.input.value = "normal";
+    const maintenanceCategory = makeSelect("Maintenance category", "frMaintenanceCategory", [
+      ["", "Choose a category"],
+      ["Air Conditioning", "Air Conditioning"], ["Electrical Problems", "Electrical Problems"],
+      ["Plumbing and Water Leakage", "Plumbing and Water Leakage"], ["Furniture Damage", "Furniture Damage"],
+      ["Appliance Problems", "Appliance Problems"], ["General Facility Repairs", "General Facility Repairs"]
+    ], false);
     const details = makeInput("Details", "frDetails", "textarea");
-    guest.input.addEventListener("change", () => {
+    const syncGuestRoom = () => {
       const match = inHouse.find((r) => r.id === guest.input.value);
-      if (match) room.input.value = String(match.room_id);
-    });
+      if (guest.input.value) {
+        room.input.value = match?.room_id == null ? "" : String(match.room_id);
+        room.input.disabled = true;
+        room.input.title = "Room is linked to the selected guest's in-house stay.";
+      } else {
+        room.input.disabled = false;
+        room.input.title = "Choose a room when the request is not linked to an in-house guest.";
+      }
+    };
+    guest.input.addEventListener("change", syncGuestRoom);
 
-    makeForm(panel, [kind, dept, guest, room, priority, details], "Forward", async (form) => {
+    makeForm(panel, [dept, guest, room, priority, maintenanceCategory, details], "Forward request", async (form) => {
       const selectedGuest = inHouse.find((r) => r.id === guest.input.value);
       const roomId = room.input.value ? Number(room.input.value) : null;
-      const label = kind.input.value === "complaint" ? "Guest complaint" : "Guest request";
+      if (dept.input.value === "maintenance" && !maintenanceCategory.input.value) {
+        notify("Choose a maintenance category.", "error");
+        return;
+      }
+      const label = "Guest request";
       const text = details.input.value.trim();
       const note = `${label}${selectedGuest ? ` (${guestName(selectedGuest)})` : ""}: ${text}`;
       let result;
@@ -856,14 +1180,23 @@
           notify("Choose the room for a housekeeping task.", "error");
           return;
         }
-        result = await sb.from("housekeeping_tasks").insert({ room_id: roomId, task_type: "cleaning", notes: note });
+        result = await sb.from("housekeeping_tasks").insert({
+          room_id: roomId,
+          task_type: "cleaning",
+          request_type: "guest_service",
+          request_status: "sent",
+          status: "pending",
+          notes: note
+        });
       } else {
         result = await sb.from("maintenance_requests").insert({
-          title: `${label}${roomId ? ` · Room ${roomNumberOf(roomId) || roomId}` : ""}`,
+          title: `${maintenanceCategory.input.value} · ${label}${roomId ? ` · Room ${roomNumberOf(roomId) || roomId}` : ""}`,
           description: note,
           priority: priority.input.value || "normal",
           room_id: roomId,
-          reported_by: currentUser.id
+          reported_by: currentUser.id,
+          reported_by_name: currentUserName,
+          source: "receptionist"
         });
       }
       if (result.error) {
@@ -888,6 +1221,52 @@
         cell(row, humanize(task.status));
       }
     );
+    const completedTaskPanel = addPanel(content, "Completed housekeeping requests", "Finished work stays visible as a completed record.");
+    makeTable(
+      completedTaskPanel,
+      ["Room", "Request", "Notes", "Completed", "Action"],
+      tasks.filter((task) => task.request_type && task.status === "done").slice(0, 30),
+      (task, row) => {
+        cell(row, task.rooms?.room_number);
+        cell(row, humanize(task.request_type));
+        cell(row, task.notes);
+        cell(row, task.scheduled_for ? new Date(task.scheduled_for).toLocaleString() : "—");
+        const action = document.createElement("td");
+        if (task.request_status === "done") {
+          action.appendChild(smallButton("Confirm", true, async (button) => {
+            button.disabled = true;
+            const { data, error } = await sb.rpc("confirm_housekeeping_guest_request", {
+              p_task_id: task.id
+            });
+            if (error || data !== true) {
+              button.disabled = false;
+              return notify(error?.message || "The request could not be confirmed.", "error");
+            }
+            notify("Housekeeping request confirmed.");
+            await renderModule("Guest Requests");
+          }));
+        } else {
+          action.textContent = humanize(task.request_status || "done");
+        }
+        row.appendChild(action);
+      }
+    );
+    const openServices = addPanel(content, "Guest service requests", "Requests are tracked through Sent, Accepted, Done, and guest-confirmed.");
+    makeTable(openServices, ["Guest", "Room", "Request", "Sent", "Status"], serviceRequests.filter((request) => ["sent", "accepted"].includes(request.status)), (request, row) => {
+      cell(row, request.guest_name);
+      cell(row, request.room_number);
+      cell(row, `${humanize(request.request_type)}${request.description ? ` · ${request.description}` : ""}`);
+      cell(row, new Date(request.created_at).toLocaleString());
+      cell(row, humanize(request.status));
+    });
+    const completedServices = addPanel(content, "Completed service requests", "Completed requests stay visible while the guest confirms them.");
+    makeTable(completedServices, ["Guest", "Room", "Request", "Completed", "Status"], serviceRequests.filter((request) => ["done", "confirmed"].includes(request.status)), (request, row) => {
+      cell(row, request.guest_name);
+      cell(row, request.room_number);
+      cell(row, `${humanize(request.request_type)}${request.description ? ` · ${request.description}` : ""}`);
+      cell(row, request.completed_at ? new Date(request.completed_at).toLocaleString() : "—");
+      cell(row, humanize(request.status));
+    });
     const issuePanel = addPanel(content, "Open maintenance requests", "Where forwarded maintenance requests stand.");
     makeTable(
       issuePanel,
@@ -901,6 +1280,21 @@
         cell(row, humanize(issue.status));
       }
     );
+    const completedIssuePanel = addPanel(content, "Completed maintenance requests", "Resolved, completed, and returned work remains available for follow-up.");
+    makeTable(
+      completedIssuePanel,
+      ["Room", "Request", "Priority", "Reported", "Status"],
+      issues.filter((issue) => ["resolved", "completed", "cancelled"].includes(issue.status)).slice(0, 30),
+      (issue, row) => {
+        cell(row, issue.rooms?.room_number || "—");
+        cell(row, issue.title);
+        cell(row, humanize(issue.priority));
+        cell(row, new Date(issue.created_at).toLocaleDateString());
+        cell(row, humanize(issue.status));
+      }
+    );
+    await renderComplaintManagement(content, complaints, inHouse);
+    await renderReceptionLostFound(content);
   }
 
   /* ---------- room availability (look only, no booking) ---------- */

@@ -114,21 +114,21 @@ function renderTasks() {
     row.appendChild(statusCell);
 
     const actionCell = document.createElement("td");
-    const actionGroup = element("div", "task-actions");
-    const select = element("select", "status-select");
-    select.setAttribute("aria-label", `New cleaning status for room ${task.room}`);
-    CLEANING_STATUSES.forEach((status) => {
-      const option = element("option", "", cleaningLabel(status));
-      option.value = status;
-      select.appendChild(option);
-    });
-    select.value = CLEANING_STATUSES.includes(task.status) ? task.status : "dirty";
-    const button = element("button", "hk-button hk-button-primary hk-button-small", "Update");
-    button.type = "button";
-    button.dataset.action = "update-task";
-    button.dataset.taskId = task.id;
-    actionGroup.append(select, button);
-    actionCell.appendChild(actionGroup);
+    if (task.status === "dirty") {
+      const button = element("button", "hk-button hk-button-primary hk-button-small", "Accept room");
+      button.type = "button";
+      button.dataset.action = "update-task";
+      button.dataset.taskId = task.id;
+      actionCell.appendChild(button);
+    } else if (task.status === "cleaning") {
+      const button = element("button", "hk-button hk-button-primary hk-button-small", "Mark done");
+      button.type = "button";
+      button.dataset.action = "update-task";
+      button.dataset.taskId = task.id;
+      actionCell.appendChild(button);
+    } else {
+      actionCell.appendChild(element("span", "", task.status === "clean" ? "Awaiting inspection" : "Complete"));
+    }
     row.appendChild(actionCell);
     body.appendChild(row);
   });
@@ -195,21 +195,21 @@ function renderRequests() {
     statusCell.appendChild(statusBadge(request.status.replaceAll("_", " ").toUpperCase()));
     row.appendChild(statusCell);
     const actionCell = document.createElement("td");
-    const group = element("div", "task-actions");
-    const select = element("select", "status-select");
-    select.setAttribute("aria-label", `New request status for ${request.id}`);
-    REQUEST_STATUSES.forEach((status) => {
-      const option = element("option", "", status.replaceAll("_", " "));
-      option.value = status;
-      select.appendChild(option);
-    });
-    select.value = request.status;
-    const button = element("button", "hk-button hk-button-primary hk-button-small", "Update");
+    const nextStatus = request.status === "sent" ? "accepted"
+      : request.status === "accepted" && !(request.source === "service" && request.requestType === "room_cleaning") ? "done"
+        : null;
+    const isWaitingForInspection = request.source === "service" && request.requestType === "room_cleaning" && request.status === "accepted";
+    const label = nextStatus === "accepted" ? "Accept"
+      : nextStatus === "done" ? "Mark done"
+        : isWaitingForInspection ? "Awaiting inspection"
+          : request.status === "done" ? "Await receptionist"
+            : "Confirmed";
+    const button = element("button", "hk-button hk-button-primary hk-button-small", label);
     button.type = "button";
     button.dataset.action = "update-request";
     button.dataset.requestId = request.id;
-    group.append(select, button);
-    actionCell.appendChild(group);
+    button.disabled = !nextStatus;
+    actionCell.appendChild(button);
     row.appendChild(actionCell);
     body.appendChild(row);
   });
@@ -219,7 +219,7 @@ function renderReports() {
   const body = document.getElementById("reportsBody");
   body.replaceChildren();
   if (!data.reports.length) {
-    emptyRow(body, 4, "No maintenance or damage reports submitted yet.");
+    emptyRow(body, 5, "No maintenance or damage reports submitted yet.");
     return;
   }
   data.reports.forEach((report) => {
@@ -228,6 +228,7 @@ function renderReports() {
     appendCell(row, report.category);
     appendCell(row, report.description);
     appendCell(row, displayDate(report.date));
+    appendCell(row, report.status.replaceAll("_", " "));
     body.appendChild(row);
   });
 }
@@ -274,22 +275,28 @@ function renderAll() {
 
 async function updateTask(button) {
   const task = data.tasks.find((entry) => String(entry.id) === button.dataset.taskId);
-  const select = button.closest("tr").querySelector("select");
-  if (!task || !select || !CLEANING_STATUSES.includes(select.value)) {
+  const nextStatus = task?.status === "dirty" ? "cleaning"
+    : task?.status === "cleaning" ? "clean"
+      : null;
+  if (!task || !nextStatus) {
     notify("That cleaning task could not be updated. Refresh and try again.", "error");
     return;
   }
   button.disabled = true;
   try {
     const { data: updated, error } = await sb.from("housekeeping_tasks")
-      .update({ cleaning_status: select.value, assigned_to: currentUser.id })
+      .update({
+        cleaning_status: nextStatus,
+        status: nextStatus === "cleaning" ? "in_progress" : "done",
+        assigned_to: currentUser.id
+      })
       .eq("id", task.id)
       .select("id")
       .maybeSingle();
     if (error) throw error;
     if (!updated) throw new Error("No task was updated. Check your housekeeping access and try again.");
     await loadData();
-    notify(`Room ${task.room} updated to ${cleaningLabel(select.value)}.`);
+    notify(nextStatus === "cleaning" ? `Room ${task.room} accepted for cleaning.` : `Room ${task.room} marked done and set to Clean.`);
   } catch (error) {
     reportError(error, "Unable to update the cleaning task:");
     button.disabled = false;
@@ -321,23 +328,31 @@ async function inspectTask(button) {
 
 async function updateRequest(button) {
   const request = data.requests.find((entry) => String(entry.id) === button.dataset.requestId);
-  const select = button.closest("tr").querySelector("select");
-  const cleaningStatus = {
-    pending: "dirty",
-    in_progress: "cleaning",
-    completed: "clean"
-  }[select?.value];
-  if (!request || !cleaningStatus) {
+  const nextStatus = request?.status === "sent" ? "accepted"
+    : request?.status === "accepted" && !(request.source === "service" && request.requestType === "room_cleaning") ? "done"
+      : null;
+  if (!request || !nextStatus) {
     notify("That request could not be updated. Refresh and try again.", "error");
     return;
   }
   button.disabled = true;
   try {
-    const { data: updated, error } = await sb.from("housekeeping_tasks")
-      .update({ cleaning_status: cleaningStatus, assigned_to: currentUser.id })
-      .eq("id", request.taskId)
-      .select("id")
-      .maybeSingle();
+    const result = request.source === "service"
+      ? await sb.from("guest_service_requests")
+        .update({ status: nextStatus, assigned_to: currentUser.id })
+        .eq("id", request.taskId)
+        .select("id")
+        .maybeSingle()
+      : await sb.from("housekeeping_tasks")
+        .update({
+          request_status: nextStatus,
+          status: ({ accepted: "in_progress", done: "done" })[nextStatus],
+          assigned_to: currentUser.id
+        })
+        .eq("id", request.taskId)
+        .select("id")
+        .maybeSingle();
+    const { data: updated, error } = result;
     if (error) throw error;
     if (!updated) throw new Error("No request was updated. Check your housekeeping access and try again.");
     await loadData();
@@ -345,34 +360,6 @@ async function updateRequest(button) {
   } catch (error) {
     reportError(error, "Unable to update the cleaning request:");
     button.disabled = false;
-  }
-}
-
-async function handleRequestSubmit(event) {
-  event.preventDefault();
-  const form = event.currentTarget;
-  const formData = new FormData(form);
-  const roomNumber = String(formData.get("room") || "").trim();
-  const description = String(formData.get("description") || "").trim();
-  const room = data.rooms.find((entry) => entry.number === roomNumber);
-  if (!room || !description) {
-    notify("Choose a room and enter a request description.", "error");
-    return;
-  }
-
-  try {
-    const { error } = await sb.from("housekeeping_tasks").insert({
-      room_id: room.id,
-      task_type: "cleaning",
-      notes: `Guest request: ${description}`,
-      cleaning_status: "dirty"
-    });
-    if (error) throw error;
-    await loadData();
-    form.reset();
-    notify(`Cleaning request for room ${room.number} added.`);
-  } catch (error) {
-    reportError(error, "Unable to save the cleaning request:");
   }
 }
 
@@ -397,7 +384,9 @@ async function handleReportSubmit(event) {
       priority: "normal",
       room_id: room.id,
       reported_by: currentUser.id,
-      reported_on: date
+      reported_by_name: currentUser.user_metadata?.full_name || currentUser.email || "Housekeeping staff",
+      reported_on: date,
+      source: "housekeeping"
     });
     if (error) throw error;
     await loadData();

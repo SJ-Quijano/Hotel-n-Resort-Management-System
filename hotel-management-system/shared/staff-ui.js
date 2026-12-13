@@ -354,6 +354,15 @@ function addNavigation(role) {
     } else {
       button.textContent = entry.label;
     }
+    if (role === "receptionist" && entry.go === "Guest Requests") {
+      button.classList.add("nav-item-with-count");
+      const count = document.createElement("span");
+      count.id = "complaintNavBadge";
+      count.className = "nav-count";
+      count.hidden = true;
+      count.setAttribute("aria-label", "New complaints");
+      button.appendChild(count);
+    }
     button.addEventListener("click", () => {
       if (entry.go === "Logout") {
         signOut();

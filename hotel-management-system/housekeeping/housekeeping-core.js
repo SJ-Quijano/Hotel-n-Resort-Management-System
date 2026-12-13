@@ -3,7 +3,7 @@
 
 const CLEANING_STATUSES = ["dirty", "cleaning", "clean", "inspected"];
 
-const REQUEST_STATUSES = ["pending", "in_progress", "completed"];
+const REQUEST_STATUSES = ["sent", "accepted", "done", "confirmed"];
 
 //NAVIGATIONS
 const VIEWS = new Map([  
@@ -42,6 +42,7 @@ const data = {
 };
 
 let currentUser;
+let currentRole = "";
 
 let toastTimer;
 

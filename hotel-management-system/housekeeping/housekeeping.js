@@ -2,16 +2,19 @@
 "use strict";
 
 async function loadData() {
-  const [roomsResult, tasksResult, reportsResult] = await Promise.all([
+  const [roomsResult, tasksResult, reportsResult, serviceRequestsResult] = await Promise.all([
     sb.from("rooms")
       .select("id,room_number,status,cleaning_status,room_types(name)")
       .order("room_number"),
     sb.from("housekeeping_tasks")
-      .select("id,room_id,task_type,status,cleaning_status,notes,scheduled_for,checkout_date,checkout_reservation_id,assigned_to,cleaned_at,created_at,rooms(room_number,room_types(name))")
+      .select("id,room_id,task_type,status,cleaning_status,request_type,request_status,inspection_note,priority,notes,scheduled_for,checkout_date,checkout_reservation_id,assigned_to,cleaned_at,created_at,rooms(room_number,room_types(name))")
       .order("scheduled_for", { ascending: true, nullsFirst: false }),
     sb.from("maintenance_requests")
       .select("id,room_id,title,description,priority,status,reported_on,created_at,rooms(room_number)")
       .like("title", "% · Housekeeping report")
+      .order("created_at", { ascending: false }),
+    sb.from("guest_service_requests")
+      .select("id,guest_name,room_number,request_type,description,status,priority,created_at")
       .order("created_at", { ascending: false })
   ]);
   const failed = [roomsResult, tasksResult].find((result) => result.error);
@@ -37,36 +40,61 @@ async function loadData() {
       type: checkout ? "Check-out Cleaning" : String(task.task_type || "Cleaning").replaceAll("_", " "),
       staff: task.assigned_to ? "Assigned" : "Unassigned",
       assignedTo: task.assigned_to || "",
-      priority: checkout ? "High" : "Normal",
+      priority: task.priority || (checkout ? "high" : "normal"),
+      inspectionNote: task.inspection_note || "",
       status: task.cleaning_status || "dirty",
       date: task.scheduled_for || task.created_at || task.checkout_date,
       time: task.scheduled_for || task.created_at,
       checkoutDate: task.checkout_date,
       notes: task.notes || "",
       isCheckout: checkout,
-      isRequest: /^Guest (?:request|complaint)(?: \([^)]*\))?:/i.test(task.notes || ""),
+      isRequest: task.request_type
+        ? task.request_type !== "room_cleaning"
+        : /^Guest (?:request|complaint)(?: \([^)]*\))?:/i.test(task.notes || ""),
       completedAt: task.cleaned_at
     };
   });
-  data.requests = (tasksResult.data || [])
-    .filter((task) => /^Guest (?:request|complaint)(?: \([^)]*\))?:/i.test(task.notes || ""))
+  const legacyRequests = (tasksResult.data || [])
+    .filter((task) => (task.request_type && task.request_type !== "room_cleaning") ||
+      (!task.request_type && /^Guest (?:request|complaint)(?: \([^)]*\))?:/i.test(task.notes || "")))
     .map((task) => ({
       id: task.id,
       taskId: task.id,
+      source: "task",
       room: task.rooms?.room_number || "—",
       description: String(task.notes || "").replace(/^Guest (?:request|complaint)(?: \([^)]*\))?:\s*/i, ""),
       time: task.created_at,
-      status: task.cleaning_status === "clean" || task.cleaning_status === "inspected"
-        ? "completed"
-        : task.cleaning_status === "cleaning" ? "in_progress" : "pending"
+      requestType: task.request_type || "guest_service",
+      priority: task.priority || "normal",
+      status: task.request_status || (task.cleaning_status === "clean" || task.cleaning_status === "inspected"
+        ? "done"
+        : task.cleaning_status === "cleaning" ? "accepted" : "sent")
     }));
+  if (serviceRequestsResult.error) {
+    console.error("Unable to load guest service requests:", serviceRequestsResult.error);
+  }
+  data.requests = [
+    ...(serviceRequestsResult.data || []).map((request) => ({
+      id: request.id,
+      taskId: request.id,
+      source: "service",
+      room: request.room_number || "—",
+      description: `${String(request.request_type || "service").replaceAll("_", " ")}${request.description ? ` · ${request.description}` : ""} · ${request.guest_name}`,
+      time: request.created_at,
+      status: request.status,
+      requestType: request.request_type,
+      priority: request.priority || "normal"
+    })),
+    ...legacyRequests
+  ];
   if (reportsResult.error) console.error("Unable to load maintenance reports:", reportsResult.error);
   data.reports = (reportsResult.data || []).map((report) => ({
     id: report.id,
     room: report.rooms?.room_number || "—",
     category: String(report.title || "Maintenance report").replace(/ · Housekeeping report$/, ""),
     description: report.description || "",
-    date: report.reported_on || report.created_at
+    date: report.reported_on || report.created_at,
+    status: report.status || "open"
   }));
   data.history = data.tasks
     .filter((task) => !task.isRequest && ["clean", "inspected"].includes(task.status))
@@ -90,7 +118,7 @@ async function loadFeatureData() {
   setFeatureState("checklistState", "Loading cleaning checklists...");
   const [lostResult, inventoryResult, transactionResult, templateResult, checklistResult, checklistItemResult] = await Promise.all([
     sb.from("housekeeping_lost_found")
-      .select("id,item_name,description,found_location,room_id,date_found,reported_by,reported_by_name,item_status,claimant_name,claimant_contact,date_returned")
+      .select("id,item_name,description,found_location,room_id,date_found,reported_by,reported_by_name,item_status")
       .order("date_found", { ascending: false }),
     sb.from("housekeeping_inventory_items")
       .select("id,item_name,category,unit,current_stock,minimum_stock,created_at")
@@ -160,6 +188,8 @@ async function loadFeatureData() {
   renderInventoryHistory();
   renderChecklists();
   renderLowStock();
+  renderTasks();
+  renderInspections();
 }
 
 function bindEvents() {
@@ -175,18 +205,10 @@ function bindEvents() {
     const button = event.target.closest("[data-action='inspect-task']");
     if (button) void inspectTask(button);
   });
-  document.getElementById("requestForm").addEventListener("submit", (event) => void handleRequestSubmit(event));
   document.getElementById("reportForm").addEventListener("submit", (event) => void handleReportSubmit(event));
   document.getElementById("lostFoundForm").addEventListener("submit", (event) => void handleLostFoundSubmit(event));
-  document.getElementById("lostFoundCancel").addEventListener("click", resetLostFoundForm);
   document.getElementById("lostFoundSearch").addEventListener("input", renderLostFound);
   document.getElementById("lostFoundFilter").addEventListener("change", renderLostFound);
-  document.getElementById("lostFoundBody").addEventListener("click", (event) => {
-    const button = event.target.closest("button[data-action]");
-    if (!button) return;
-    if (button.dataset.action === "edit-lost-item") editLostFoundRecord(button.dataset.recordId);
-    if (button.dataset.action === "delete-lost-item") void deleteLostFoundRecord(button.dataset.recordId);
-  });
 
   document.getElementById("inventoryForm").addEventListener("submit", (event) => void handleInventorySubmit(event));
   document.getElementById("inventoryCancel").addEventListener("click", resetInventoryForm);
@@ -232,6 +254,7 @@ async function initialize() {
     window.location.replace("../auth/index.html");
     return;
   }
+  currentRole = role;
   const { data: userData, error: userError } = await sb.auth.getUser();
   if (userError) throw userError;
   if (!userData.user) throw new Error("Your session has expired. Sign in again.");

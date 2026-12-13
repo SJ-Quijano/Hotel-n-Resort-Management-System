@@ -26,6 +26,21 @@ async function signOut() {
   }
 }
 
+async function refreshComplaintBadge() {
+  const badge = document.getElementById("complaintNavBadge");
+  if (!badge) return;
+  const { count, error } = await sb.from("guest_complaints")
+    .select("id", { count: "exact", head: true })
+    .eq("status", "submitted");
+  if (error) {
+    console.error("Unable to refresh the new-complaint badge:", error);
+    badge.hidden = true;
+    return;
+  }
+  badge.textContent = count > 99 ? "99+" : String(count || 0);
+  badge.hidden = !count;
+}
+
 async function initReceptionist() {
   if (!(await RoleGuard.require("staff", ["receptionist"]))) return;
   const { data, error } = await sb.auth.getSession();
@@ -67,6 +82,8 @@ async function initReceptionist() {
   document.getElementById("userName").textContent = profile.full_name || profile.email;
   document.getElementById("roleBadge").textContent = ROLE_TITLES[activeRole] || humanize(activeRole);
   addNavigation(activeRole);
+  await refreshComplaintBadge();
+  window.setInterval(refreshComplaintBadge, 30000);
   await renderModule("Dashboard");
 
   if (legacyProfileSchema) {

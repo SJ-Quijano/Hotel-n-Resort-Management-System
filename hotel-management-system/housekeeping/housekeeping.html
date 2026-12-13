@@ -138,12 +138,6 @@
         <div class="section-title">
           <div><p class="panel-kicker">GUEST CARE</p><h2 id="requestsTitle">Cleaning requests</h2><p>Special requests from guests and the front desk.</p></div>
         </div>
-        <form class="hk-form request-form" id="requestForm">
-          <div class="form-intro"><strong>Add a cleaning request</strong><span>Log a new request to keep it on the team’s list.</span></div>
-          <div class="form-field"><label for="requestRoom">Room number</label><input id="requestRoom" name="room" required maxlength="12" placeholder="e.g. 204" /></div>
-          <div class="form-field request-description"><label for="requestDescription">Request description</label><input id="requestDescription" name="description" required maxlength="180" placeholder="e.g. Extra towels, please" /></div>
-          <button class="hk-button hk-button-primary" type="submit">＋ Add request</button>
-        </form>
         <div class="table-wrap">
           <table>
             <thead><tr><th>Request ID</th><th>Room</th><th>Description</th><th>Request time</th><th>Request status</th><th>Action</th></tr></thead>
@@ -217,22 +211,17 @@
       <!--        LOST AND FOUND            -->
       <section class="hk-panel" aria-labelledby="lostFoundTitle" data-page="lost-found">
         <div class="section-title">
-          <div><p class="panel-kicker">GUEST CARE</p><h2 id="lostFoundTitle">Lost &amp; Found</h2><p>Record found items and maintain a searchable claim and return history.</p></div>
+          <div><p class="panel-kicker">GUEST CARE</p><h2 id="lostFoundTitle">Lost &amp; Found</h2><p>Record and search items found on the property.</p></div>
         </div>
         <div class="hk-feature-state" id="lostFoundState" role="status" hidden></div>
         <form class="hk-form hk-feature-form" id="lostFoundForm">
-          <input type="hidden" name="id" />
-          <div class="form-intro"><strong id="lostFoundFormTitle">Record a found item</strong><span>New items start with Unclaimed status.</span></div>
+          <div class="form-intro"><strong>Record a found item</strong><span>Reception handles claimant details and returns.</span></div>
           <div class="form-field"><label for="lostItemName">Item name</label><input id="lostItemName" name="item_name" required maxlength="120" /></div>
           <div class="form-field"><label for="lostRoom">Room number, if known</label><select id="lostRoom" name="room"><option value="">Not linked to a room</option></select></div>
           <div class="form-field"><label for="lostLocation">Found location</label><input id="lostLocation" name="found_location" required maxlength="160" placeholder="e.g. Lobby, Room 204" /></div>
           <div class="form-field"><label for="lostDateFound">Date found</label><input id="lostDateFound" name="date_found" type="date" required /></div>
           <div class="form-field"><label for="lostDescription">Description</label><input id="lostDescription" name="description" maxlength="500" /></div>
-          <div class="form-field"><label for="lostStatus">Item status</label><select id="lostStatus" name="item_status"><option value="unclaimed">Unclaimed</option><option value="claimed">Claimed</option><option value="returned">Returned</option></select></div>
-          <div class="form-field"><label for="lostClaimant">Claimant name</label><input id="lostClaimant" name="claimant_name" maxlength="120" /></div>
-          <div class="form-field"><label for="lostContact">Claimant contact</label><input id="lostContact" name="claimant_contact" maxlength="160" /></div>
-          <div class="form-field"><label for="lostDateReturned">Date returned</label><input id="lostDateReturned" name="date_returned" type="date" /></div>
-          <div class="hk-form-actions"><button class="hk-button hk-button-primary" id="lostFoundSubmit" type="submit">＋ Add found item</button><button class="hk-button hk-button-secondary" id="lostFoundCancel" type="button" hidden>Cancel edit</button></div>
+          <div class="hk-form-actions"><button class="hk-button hk-button-primary" id="lostFoundSubmit" type="submit">＋ Add found item</button></div>
         </form>
         <div class="history-filters">
           <div class="form-field"><label for="lostFoundSearch">Search items</label><input id="lostFoundSearch" type="search" placeholder="Search name, location or claimant" /></div>
@@ -240,7 +229,7 @@
         </div>
         <div class="table-wrap">
           <table>
-            <thead><tr><th>Item</th><th>Description</th><th>Found location</th><th>Date found</th><th>Reported by</th><th>Status</th><th>Claimant</th><th>Date returned</th><th>Actions</th></tr></thead>
+            <thead><tr><th>Item</th><th>Description</th><th>Found location</th><th>Date found</th><th>Reported by</th><th>Status</th></tr></thead>
             <tbody id="lostFoundBody"></tbody>
           </table>
         </div>
@@ -272,7 +261,7 @@
         </form>
         <div class="table-wrap">
           <table>
-            <thead><tr><th>Room</th><th>Category</th><th>Description</th><th>Date</th></tr></thead>
+            <thead><tr><th>Room</th><th>Category</th><th>Description</th><th>Date</th><th>Maintenance status</th></tr></thead>
             <tbody id="reportsBody"></tbody>
           </table>
         </div>

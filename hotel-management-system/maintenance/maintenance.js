@@ -2,18 +2,38 @@
 "use strict";
 
 async function loadData() {
-  const [requestsResult, roomsResult] = await Promise.all([
+  const [requestsResult, roomsResult, scheduleResult] = await Promise.all([
     sb.from("maintenance_requests")
-      .select("id,title,priority,status,description,created_at,reported_by,assigned_to,room_id,resolved_at,rooms(room_number)")
+      .select("id,title,priority,status,description,created_at,reported_by,reported_by_name,assigned_to,room_id,resolved_at,completion_note,cancellation_reason,source,rooms(room_number)")
       .order("created_at", { ascending: false }),
     sb.from("rooms")
       .select("id,room_number")
-      .order("room_number")
+      .order("room_number"),
+    sb.from("maintenance_schedule")
+      .select("id,title,task_type,location,technician,scheduled_for,created_by,created_at")
+      .order("scheduled_for")
   ]);
-  const failed = [requestsResult, roomsResult].find((result) => result.error);
+  const failed = [requestsResult, roomsResult, scheduleResult].find((result) => result.error);
   if (failed) throw failed.error;
 
   data.rooms = roomsResult.data || [];
+  const staffIds = [...new Set((requestsResult.data || []).flatMap((record) => [record.reported_by, record.assigned_to]).filter(Boolean))];
+  if (staffIds.length) {
+    const { data: profiles, error: profilesError } = await sb.from("profiles").select("id,full_name,email").in("id", staffIds);
+    if (profilesError) console.error("Unable to load maintenance staff names:", profilesError);
+    data.staffProfiles = profiles || [];
+  } else {
+    data.staffProfiles = [];
+  }
+  data.schedule = (scheduleResult.data || []).map((task) => ({
+    id: task.id,
+    title: task.title,
+    type: task.task_type,
+    location: task.location,
+    technician: task.technician || "",
+    date: task.scheduled_for,
+    createdBy: task.created_by
+  }));
   $("roomOptions").replaceChildren(...data.rooms.map((room) => {
     const option = document.createElement("option");
     option.value = room.room_number;
@@ -29,6 +49,42 @@ async function loadData() {
   }));
   renderAll();
   await loadInventoryData();
+}
+
+async function importLegacySchedule() {
+  const key = "lunara.maintenance.records.v1";
+  const saved = localStorage.getItem(key);
+  if (!saved) return;
+  try {
+    const parsed = JSON.parse(saved);
+    if (!Array.isArray(parsed?.schedule)) throw new Error("Saved schedule has an unexpected format.");
+    const legacy = parsed.schedule.filter((task) => task && !LEGACY_SAMPLE_SCHEDULE_IDS.has(task.id));
+    if (!legacy.length) {
+      localStorage.removeItem(key);
+      return;
+    }
+    const rows = legacy.map((task) => ({
+      title: String(task.title || "").trim(),
+      task_type: String(task.type || "Preventive maintenance"),
+      location: String(task.location || "Property"),
+      technician: String(task.technician || "").trim() || null,
+      scheduled_for: String(task.date || ""),
+      legacy_id: String(task.id || ""),
+      created_by: currentUser.id
+    })).filter((task) => task.title && task.scheduled_for);
+    if (!rows.length) throw new Error("No valid scheduled work was found to import.");
+    const { error } = await sb.from("maintenance_schedule").upsert(rows, {
+      onConflict: "legacy_id",
+      ignoreDuplicates: true
+    });
+    if (error) throw error;
+    localStorage.removeItem(key);
+    notify("Your browser’s preventive schedule was moved to the shared database.");
+  } catch (error) {
+    storageWarning = `The previous browser schedule could not be imported: ${error.message}`;
+    updateStorageNotice();
+    console.error("Unable to import the old maintenance schedule:", error);
+  }
 }
 
 function renderAll() {
@@ -62,19 +118,14 @@ function bindEvents() {
   $("viewDialog").addEventListener("click", (event) => {
     if (event.target === $("viewDialog")) closeDialog($("viewDialog"));
   });
-  $("editFromViewButton").addEventListener("click", () => {
-    const request = data.requests.find((item) => String(item.id) === String(viewedRequestId));
-    closeDialog($("viewDialog"));
-    if (request) openRequestDialog(request);
-  });
   $("requestsBody").addEventListener("click", (event) => {
     const button = event.target.closest("button[data-action]");
     if (!button) return;
     const request = data.requests.find((item) => String(item.id) === String(button.dataset.requestId));
     if (!request) return;
     if (button.dataset.action === "view") openViewDialog(request);
-    if (button.dataset.action === "edit") openRequestDialog(request);
-    if (button.dataset.action === "delete") removeRequest(request.id);
+    if (button.dataset.action === "cancel") void cancelRequest(request.id);
+    if (button.dataset.action === "accept") void acceptRequest(request.id);
   });
   $("workOrdersBody").addEventListener("change", (event) => {
     const select = event.target.closest("select[data-status-id]");
@@ -115,12 +166,6 @@ function bindEvents() {
   $("movementType").addEventListener("change", updateMovementRequestVisibility);
   ["partSearch", "partCategoryFilter", "partStockFilter"].forEach((id) =>
     $(id).addEventListener(id === "partSearch" ? "input" : "change", renderSpareParts));
-  window.addEventListener("storage", (event) => {
-    if (event.key !== STORAGE_KEY) return;
-    readData();
-    renderAll();
-    notify("Maintenance records updated in another tab.");
-  });
 }
 
 function initialize() {
@@ -156,9 +201,8 @@ async function initializeWorkspace() {
       weekday: "long", month: "long", day: "numeric", year: "numeric"
     }).format(new Date());
     initializeSelects();
-    readData();
     bindEvents();
-    renderAll();
+    await importLegacySchedule();
     await loadData();
   } catch (error) {
     console.error("Unable to initialize the maintenance workspace:", error);
