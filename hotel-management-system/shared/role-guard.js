@@ -7,16 +7,33 @@ const RoleGuard = (() => {
   const ADMIN_HOME = "../admin/admin.html";
   const GUEST_HOME = "../guest/guest-dashboard.html";
 
+  async function inactiveAccountNotice() {
+    const { data: { session }, error: sessionError } = await sb.auth.getSession();
+    if (sessionError || !session) return "Login failed. Please try again.";
+
+    const { data: profile, error } = await sb
+      .from("profiles")
+      .select("roles!inner(name)")
+      .eq("id", session.user.id)
+      .maybeSingle();
+    if (error || !profile) return "Login failed. Please try again.";
+
+    const role = Array.isArray(profile.roles)
+      ? profile.roles[0]?.name
+      : profile.roles?.name;
+    return role && role !== "guest"
+      ? "This account is not active. Please contact the administrator."
+      : "Login failed. Please try again.";
+  }
+
   async function getRole() {
     const { data: { session } } = await sb.auth.getSession();
     if (!session) return null;
     const { data, error } = await sb.rpc("current_role");
     if (error) return "guest"; // least privilege if the role can't be read
     if (!data) {
-      // The database answered but there is no active profile: the account is deactivated.
-      // It must be signed out, never treated as a guest.
       try {
-        sessionStorage.setItem("hotel_auth_notice", "This account is not active. Please contact the administrator.");
+        sessionStorage.setItem("hotel_auth_notice", await inactiveAccountNotice());
       } catch (storageError) {
         console.error("Unable to store the deactivation notice:", storageError);
       }
@@ -36,6 +53,57 @@ const RoleGuard = (() => {
       .eq("id", session.user.id)
       .single();
     return !error && data?.must_change_password === true;
+  }
+
+
+  /* ---------- two-step verification (email code) ---------- */
+  const MFA_KEY = "lunara_mfa_ok";
+
+  function mfaVerifiedFor(userId) {
+    try { return sessionStorage.getItem(MFA_KEY) === userId; } catch (error) { return false; }
+  }
+  function markMfaVerified(userId) {
+    try { sessionStorage.setItem(MFA_KEY, userId); } catch (error) { console.error(error); }
+  }
+  function clearMfa() {
+    try { sessionStorage.removeItem(MFA_KEY); } catch (error) { console.error(error); }
+  }
+  // Any sign-out, from any page, clears the "code already entered" mark.
+  if (typeof sb !== "undefined") {
+    sb.auth.onAuthStateChange((event) => {
+      if (event === "SIGNED_OUT") clearMfa();
+    });
+  }
+
+  // Calls the email-otp edge function and turns its error into a plain message.
+  async function otpCall(body) {
+    const { data, error } = await sb.functions.invoke("email-otp", { body });
+    if (error) {
+      let message = error.message;
+      try {
+        const detail = await error.context.json();
+        if (detail?.error) message = detail.error;
+      } catch (parseError) { /* keep the default message */ }
+      throw new Error(message);
+    }
+    return data;
+  }
+
+  // True when this account needs no code, or already entered it in this browser tab.
+  async function mfaSatisfied() {
+    const { data: { session } } = await sb.auth.getSession();
+    if (!session) return false;
+    if (mfaVerifiedFor(session.user.id)) return true;
+    try {
+      const status = await otpCall({ action: "status" });
+      if (!status.required) {
+        markMfaVerified(session.user.id);
+        return true;
+      }
+    } catch (error) {
+      console.error("Two-step check failed:", error);
+    }
+    return false;
   }
 
   // Each kind of account has its own home page.
@@ -77,6 +145,12 @@ const RoleGuard = (() => {
               window.location.replace(LOGIN_PAGE);
               return;
             }
+          } else if (!(await mfaSatisfied())) {
+            // Password was right but the email code is still missing: the sign-in page asks for it.
+            if (!onLoginPage()) {
+              window.location.replace(LOGIN_PAGE);
+              return;
+            }
           } else {
             window.location.replace(homeFor(role));
             return;
@@ -106,6 +180,10 @@ const RoleGuard = (() => {
       }
       const isGuest = role === "guest";
       if (!isGuest && await mustChangePassword()) {
+        window.location.replace(LOGIN_PAGE);
+        return false;
+      }
+      if (!(await mfaSatisfied())) {
         window.location.replace(LOGIN_PAGE);
         return false;
       }
@@ -159,6 +237,7 @@ const RoleGuard = (() => {
   async function signOutWithConfirmation(redirectTo) {
     if (!(await askLogout())) return false;
     const auditError = typeof recordAuthEvent === "function" ? await recordAuthEvent("logout") : null;
+    clearMfa();
     const { error } = await sb.auth.signOut();
     if (error) throw error;
     if (auditError) window.alert(`You were signed out, but the activity event could not be recorded: ${auditError.message}`);
@@ -166,5 +245,8 @@ const RoleGuard = (() => {
     return true;
   }
 
-  return { getRole, mustChangePassword, redirectByRole, redirectIfLoggedIn, require, signOutWithConfirmation };
+  return {
+    getRole, inactiveAccountNotice, mustChangePassword, redirectByRole, redirectIfLoggedIn, require, signOutWithConfirmation,
+    otpCall, mfaSatisfied, mfaVerifiedFor, markMfaVerified, clearMfa
+  };
 })();

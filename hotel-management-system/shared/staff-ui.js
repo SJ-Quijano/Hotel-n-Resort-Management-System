@@ -250,7 +250,7 @@ async function applyRoleModuleOverrides(role) {
 /* ---------- Manager menu: a few main sections, each opening a row of tabs for its pages ---------- */
 const MANAGER_GROUPS = [
   { label: "Room Management", icon: "▤", modules: ["Room Management", "Room Types"] },
-  { label: "Reservations", icon: "◷", modules: ["Online Reservation", "Guest Registration", "Check-in", "Check-out", "Room Assignment", "Cancellation", "Cancellation Records"] },
+  { label: "Reservations", icon: "◷", modules: ["Online Reservation", "Guest Registration", "Check-in", "Check-out", "Cancellation", "Cancellation Records"] },
   { label: "Payment Management", icon: "◈", modules: ["Billing", "Payment"] },
   { label: "Guest Services", icon: "✦", modules: ["Facilities & Amenities", "Customer Feedback"] },
   { label: "Reports & Analytics", icon: "▲", modules: ["Reports"] }

@@ -2,7 +2,8 @@ const bookingState = {
   user: null,
   room: null,
   search: null,
-  contact: null
+  contact: null,
+  profile: null
 };
 
 /* ---------- dates ---------- */
@@ -65,6 +66,19 @@ function clearBookingStatus() {
   const status = document.getElementById("bookingStatus");
   status.textContent = "";
   status.className = "booking-status";
+}
+
+async function requireGuestAccount() {
+  const { data, error } = await sb.auth.getSession();
+  if (error) {
+    showBookingStatus(`Unable to check your sign-in: ${error.message}`);
+    return false;
+  }
+  bookingState.user = data.session?.user || null;
+  if (bookingState.user) return true;
+
+  window.location.assign("../auth/signup.html?next=book.html");
+  return false;
 }
 
 // The steps and the progress list are in the HTML; each carries a data-step name.
@@ -189,12 +203,13 @@ function renderAvailableRooms(rooms) {
     field("number").textContent = `Room ${room.room_number}`;
     field("capacity").textContent = `Up to ${room.capacity} guests`;
     field("rate").textContent = `${bookingCurrency(room.nightly_rate)} / night`;
-    card.querySelector("[data-choose]").addEventListener("click", () => {
+    card.querySelector("[data-choose]").addEventListener("click", async () => {
+      if (!await requireGuestAccount()) return;
       bookingState.room = room;
       const { user, contact } = bookingState;
-      document.getElementById("guestName").value = contact?.fullName || user?.user_metadata?.full_name || "";
+      document.getElementById("guestName").value = contact?.fullName || bookingState.profile?.full_name || user?.user_metadata?.full_name || "";
       document.getElementById("guestEmail").value = user?.email || contact?.email || "";
-      document.getElementById("guestPhone").value = contact?.phone || user?.user_metadata?.phone || "";
+      document.getElementById("guestPhone").value = contact?.phone || bookingState.profile?.phone || user?.user_metadata?.phone || "";
       showBookingStep("guest");
     });
     grid.appendChild(card);
@@ -210,6 +225,17 @@ async function initBookingPage() {
     return;
   }
   bookingState.user = data.session?.user || null;
+
+    if (bookingState.user) {
+    const { data: guestRow } = await sb
+      .from("guests")
+      .select("full_name,phone")
+      .eq("profile_id", bookingState.user.id)
+      .order("created_at", { ascending: false })
+      .limit(1)
+      .maybeSingle();
+    bookingState.profile = guestRow || null;
+  }
 
   // Signed-in guests go back to their own dashboard instead of the public home page.
   // The link texts for that case are written in book.html (data-member-text).
@@ -352,8 +378,9 @@ async function initBookingPage() {
 
   /* ---- step 2: guest details ----
      The browser checks the name, email and phone before this runs (rules are in book.html). */
-  document.getElementById("guestForm").addEventListener("submit", (event) => {
+  document.getElementById("guestForm").addEventListener("submit", async (event) => {
     event.preventDefault();
+    if (!await requireGuestAccount()) return;
     bookingState.contact = {
       fullName: document.getElementById("guestName").value.trim(),
       email: guestEmail.value.trim(),
@@ -374,6 +401,7 @@ async function initBookingPage() {
   /* ---- step 5: complete the booking ---- */
   document.getElementById("completeBooking").addEventListener("click", async (event) => {
     const button = event.currentTarget;
+    if (!await requireGuestAccount()) return;
     if (!bookingState.room || !bookingState.search || !bookingState.contact) {
       showBookingStatus("Complete the room search and guest details before confirming your reservation.");
       return;
@@ -391,7 +419,6 @@ async function initBookingPage() {
     button.textContent = "Completing booking…";
     clearBookingStatus();
     try {
-      const rpcName = bookingState.user ? "reserve_room_with_details" : "reserve_room_without_account";
       const reservationParams = {
         p_room_id: String(bookingState.room.id),
         p_check_in: bookingState.search.checkIn,
@@ -404,8 +431,10 @@ async function initBookingPage() {
         p_phone: bookingState.contact.phone,
         p_special_requests: bookingState.contact.specialRequests || null
       };
-      if (!bookingState.user) reservationParams.p_email = bookingState.contact.email;
-      const { data: reservationId, error: reservationError } = await sb.rpc(rpcName, reservationParams);
+      const { data: reservationId, error: reservationError } = await sb.rpc(
+        "reserve_room_with_details",
+        reservationParams
+      );
       if (reservationError) throw new Error(reservationError.message);
 
       setText("confRef", reservationId);

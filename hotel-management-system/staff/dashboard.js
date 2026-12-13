@@ -209,7 +209,6 @@ async function renderModule(name) {
 
     const { content } = setContentTitle(name, "");
     if (name === "Guest Registration") return await renderGuestRegistration(content);
-    if (name === "Room Assignment") return await renderRoomAssignment(content);
     if (name === "Room Management") return await renderRooms(content);
     if (name === "Room Types") return await renderRooms(content, "Room Types");
     if (name === "Reservations") return await renderReservations(content, "all");
@@ -217,9 +216,7 @@ async function renderModule(name) {
     if (name === "Check-out") return await renderReservations(content, "checkout");
     if (name === "Cancellation") return await renderReservations(content, "cancel");
     if (name === "Cancellation Records" && window.ReservationDeskRecords) return await ReservationDeskRecords.renderCancellations(content);
-    if (name === "Online Reservation") return activeRole === "manager"
-      ? await renderOnlineReservations(content)
-      : await renderAvailability(content, activeRole !== "guest");
+        if (name === "Online Reservation") return activeRole === "manager" ? await renderOnlineReservations(content) : await renderAvailability(content, activeRole !== "guest"); 
     if (name === "Facilities & Amenities") return await renderFacilities(content);
     if (name === "Billing") return await renderBilling(content);
     if (name === "Payment") return await renderBilling(content, true);

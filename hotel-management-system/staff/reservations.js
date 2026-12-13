@@ -750,3 +750,89 @@ async function renderGuestRegistration(content) {
   search.wrapper.hidden = isGuest || limited;
   drawGuests();
 }
+
+/* Manager: bookings that guests made themselves on the website */
+async function renderOnlineReservations(content) {
+  const { content: page } = setContentTitle("Online reservations", "Bookings made by guests themselves through the website. The reservation officer confirms or rejects them.");
+  const all = await loadRowsByRole(
+    "reservations",
+    "id,created_by,status,status_note,check_in,check_out,adults,children,total_amount,created_at,guests(full_name,email,phone,profile_id),rooms(room_number,room_types(name))",
+    "created_at"
+  );
+  // Online = booked by the guest (with an account, or as a visitor). Bookings entered by staff are not listed here.
+  const online = all
+    .filter((r) => !r.created_by || r.created_by === r.guests?.profile_id)
+    .sort((a, b) => String(b.created_at).localeCompare(String(a.created_at)));
+
+  const byHotel = /^(Cancelled by hotel|Rejected)/;
+  const statusText = (r) => {
+    if (r.status === "pending") return "Awaiting confirmation";
+    if (r.status === "reserved") return "Confirmed";
+    if (r.status === "cancelled") return byHotel.test(String(r.status_note || "")) ? "Cancelled by hotel" : "Cancelled by guest";
+    return humanize(r.status);
+  };
+  const dayOfIso = (iso) => {
+    const d = new Date(iso);
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+  };
+  const nightsOf = (r) => Math.max(0, Math.round((new Date(`${r.check_out}T00:00:00`) - new Date(`${r.check_in}T00:00:00`)) / 86400000));
+
+  const summary = addPanel(page, "Online bookings at a glance", "Counts of every booking guests made online.");
+  const stats = document.createElement("div");
+  stats.className = "stat-grid";
+  addOverviewStat(stats, "Online bookings", online.length, "All time");
+  addOverviewStat(stats, "Awaiting confirmation", online.filter((r) => r.status === "pending").length, "Need a decision");
+  addOverviewStat(stats, "Confirmed", online.filter((r) => r.status === "reserved").length, "Upcoming stays");
+  addOverviewStat(stats, "Checked in", online.filter((r) => r.status === "checked_in").length, "In the hotel now");
+  addOverviewStat(stats, "Cancelled", online.filter((r) => r.status === "cancelled").length, "By guest or hotel");
+  summary.appendChild(stats);
+
+  const panel = addPanel(page, "Online reservations", "");
+  const monthNames = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+  const years = [...new Set(online.filter((r) => r.created_at).map((r) => dayOfIso(r.created_at).slice(0, 4)).concat(todayLocal().slice(0, 4)))].sort().reverse();
+  const status = makeSelect("Status", "onlineStatus", [
+    ["", "All statuses"], ["pending", "Awaiting confirmation"], ["reserved", "Confirmed"],
+    ["checked_in", "Checked in"], ["checked_out", "Checked out"], ["cancelled", "Cancelled"], ["no_show", "No show"]
+  ], false);
+  const month = makeSelect("Booked in month", "onlineMonth", [["", "All months"], ...monthNames.map((name, i) => [String(i + 1).padStart(2, "0"), name])], false);
+  const year = makeSelect("Year", "onlineYear", [["", "All years"], ...years.map((y) => [y, y])], false);
+  const search = makeInput("Search guest, phone, email or room", "onlineSearch", "search", false);
+  const bar = document.createElement("div");
+  bar.className = "toolbar";
+  bar.append(status.wrapper, month.wrapper, year.wrapper, search.wrapper);
+  panel.appendChild(bar);
+  const host = document.createElement("div");
+  panel.appendChild(host);
+
+  const draw = () => {
+    host.replaceChildren();
+    const q = search.input.value.trim().toLowerCase();
+    const shown = online.filter((r) => {
+      const booked = r.created_at ? dayOfIso(r.created_at) : "";
+      return (!status.input.value || r.status === status.input.value)
+        && (!year.input.value || booked.slice(0, 4) === year.input.value)
+        && (!month.input.value || booked.slice(5, 7) === month.input.value)
+        && (!q || [r.guests?.full_name, r.guests?.phone, r.guests?.email, r.rooms?.room_number].some((v) => String(v || "").toLowerCase().includes(q)));
+    });
+    const count = document.createElement("p");
+    count.className = "muted-note";
+    count.textContent = `${shown.length} online booking(s)`;
+    host.appendChild(count);
+    makeTable(host, ["Reference", "Guest", "Contact", "Room", "Stay", "Guests", "Total", "Status", "Booked"], shown, (r, row) => {
+      const ref = cell(row, String(r.id).slice(0, 8).toUpperCase());
+      ref.title = String(r.id);
+      cell(row, r.guests?.full_name || "Guest");
+      cell(row, [r.guests?.phone, r.guests?.email].filter(Boolean).join(" · ") || "—");
+      cell(row, r.rooms ? `${r.rooms.room_number} · ${r.rooms.room_types?.name || "Room"}` : "—");
+      cell(row, `${formatDate(r.check_in)} → ${formatDate(r.check_out)} (${nightsOf(r)} night/s)`);
+      cell(row, Number(r.adults || 0) + Number(r.children || 0));
+      cell(row, currency(r.total_amount));
+      cell(row, statusText(r));
+      const booked = cell(row, r.created_at ? `${new Date(r.created_at).toLocaleDateString()}\n${new Date(r.created_at).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}` : "—");
+      booked.style.whiteSpace = "pre-line";
+    });
+  };
+  [status.input, month.input, year.input].forEach((input) => input.addEventListener("change", draw));
+  search.input.addEventListener("input", draw);
+  draw();
+}

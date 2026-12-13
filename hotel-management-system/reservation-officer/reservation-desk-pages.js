@@ -80,7 +80,7 @@
     const panel = addPanel(
       content,
       "Guest booking details",
-      "View all bookings, guest details, status, and history. Confirm or reject pending bookings, edit or cancel active ones, and send confirmations."
+      "View all bookings, guest details, status, and history. Edit active bookings and send confirmations. Pending bookings are confirmed or declined in Reservation Requests, and cancellations are made in Reservation Requests or Booking Changes."
     );
     const status = makeSelect(
       "Status",
@@ -136,7 +136,7 @@
       );
       makeTable(
         box,
-        ["Reference", "Guest", "Contact", "Room", "Stay", "Guests", "Rate / night", "Status", "Booked", "Requests", "Confirmation email", "Actions"],
+        ["Reference", "Guest", "Contact", "Room", "Stay", "Guests", "Status", "Requests", "Confirmation email", "Actions"],
         shown,
         (r, row) => {
           cell(row, String(r.id).slice(0, 8).toUpperCase());
@@ -145,9 +145,7 @@
           cell(row, roomLabel(r));
           cell(row, stayOf(r));
           cell(row, guestCountOf(r));
-          cell(row, currency(r.nightly_rate));
           cell(row, `${statusLabel(r)}${r.status_note ? ` · ${r.status_note}` : ""}`);
-          cell(row, r.created_at ? new Date(r.created_at).toLocaleDateString() : "—");
           cell(row, r.special_requests);
           const confirmationStatus = emailStatuses[r.id]?.status || "not-sent";
           const emailStatusCell = document.createElement("td");
@@ -160,39 +158,10 @@
           if (emailStatuses[r.id]?.last_error) emailStatusCell.title = emailStatuses[r.id].last_error;
           row.appendChild(emailStatusCell);
           const td = document.createElement("td");
-          if (r.status === "pending") {
-            td.appendChild(
-              smallButton("Confirm", true, async (button) => {
-                button.disabled = true;
-                const ok = await runRpc(
-                  "transition_reservation",
-                  { p_reservation_id: r.id, p_status: "reserved" },
-                  "Reservation confirmed.",
-                  "Guest Booking Details"
-                );
-                if (!ok) button.disabled = false;
-              })
-            );
-            td.appendChild(
-              smallButton("Reject", false, async () => {
-                const reason = await askReason(`Reason for rejecting ${guestName(r)}'s booking:`);
-                if (!reason) return;
-                await runRpc("reject_reservation", { p_reservation_id: r.id, p_reason: reason }, "Booking rejected.", "Guest Booking Details");
-              })
-            );
-          }
           if (["pending", "reserved"].includes(r.status)) {
             td.appendChild(smallButton("Edit", false, () => openEditPanel(editHost, r, "Guest Booking Details")));
-            td.appendChild(
-              smallButton("Cancel", false, async () => {
-                const reason = await askReason(`Reason for cancelling ${guestName(r)}'s reservation:`);
-                if (!reason) return;
-                await runRpc("cancel_reservation", { p_reservation_id: r.id, p_reason: reason }, "Reservation cancelled.", "Guest Booking Details");
-              })
-            );
           }
           if (["pending", "reserved", "checked_in"].includes(r.status)) {
-            td.appendChild(smallButton("Print", false, () => printConfirmation(r)));
             td.appendChild(smallButton(
               emailStatuses[r.id] ? "Resend email" : "Send email",
               false,

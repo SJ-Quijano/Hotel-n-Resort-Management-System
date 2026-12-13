@@ -236,9 +236,26 @@ function showDetails(id) {
     <p class="muted">Please bring a valid ID.</p>`);
 }
 
-async function cancelReservation(id) {
-  if (!confirm("Cancel this reservation?")) return;
+let pendingCancelId = null;
+
+function cancelReservation(id) {
+  const r = resById(id);
+  pendingCancelId = id;
+  if (!$("#cancelModal")) { if (confirm("Cancel this reservation?")) confirmCancel(); else pendingCancelId = null; return; }
+  $("#cancelModalText").textContent = r ? `${roomLabel(r)} · ${fmtDate(r.check_in)} → ${fmtDate(r.check_out)}` : "";
+  $("#cancelModal").hidden = false;
+  $("#cancelKeep").focus();
+}
+
+async function confirmCancel() {
+  const id = pendingCancelId;
+  if (!id) return;
+  const button = $("#cancelConfirm") || { disabled: false };
+  button.disabled = true;
   const { error } = await sb.rpc("guest_cancel_reservation", { p_reservation: id });
+  button.disabled = false;
+  if ($("#cancelModal")) $("#cancelModal").hidden = true;
+  pendingCancelId = null;
   if (error) { console.error(error); return toast(`Couldn't cancel: ${error.message}`); }
   const r = resById(id);
   if (r) r.status = "cancelled";
@@ -338,11 +355,32 @@ function wire() {
   $("#modalClose").onclick = closeModal;
   $("#modal").onclick = (e) => { if (e.target.id === "modal") closeModal(); };
 
-  $("#logoutBtn").onclick = async () => {
-    try { if (typeof recordAuthEvent === "function") await recordAuthEvent("logout"); } catch (_) { /* ignore */ }
-    await sb.auth.signOut();
-    window.location.replace("../auth/index.html");
-  };
+  $("#logoutBtn").onclick = () => {
+  $("#logoutModal").hidden = false;
+  $("#logoutConfirm").focus();
+};
+  $("#logoutCancel").onclick = () => { $("#logoutModal").hidden = true; };
+  $("#logoutModal").addEventListener("click", (e) => {
+  if (e.target.id === "logoutModal") $("#logoutModal").hidden = true;
+});
+  $("#logoutConfirm").onclick = async () => {
+  try {
+    if (typeof recordAuthEvent === "function") await recordAuthEvent("logout");
+    const { error } = await sb.auth.signOut();
+    if (error) throw error;
+    window.location.replace("../public/home.html");
+  } catch (error) {
+    toast(`Couldn't log out: ${error.message}`);
+  }
+};
+
+  if ($("#cancelModal")) {
+    $("#cancelKeep").onclick = () => { $("#cancelModal").hidden = true; pendingCancelId = null; };
+    $("#cancelModal").addEventListener("click", (e) => {
+      if (e.target.id === "cancelModal") { e.target.hidden = true; pendingCancelId = null; }
+    });
+    $("#cancelConfirm").onclick = confirmCancel;
+  }
 
   $("#profileForm").onsubmit = async (e) => {
     e.preventDefault();
@@ -400,14 +438,21 @@ function wire() {
     }
   });
 
-  $("#reviewForm").onsubmit = async (e) => {
+    $("#reviewForm").onsubmit = async (e) => {
     e.preventDefault();
+    const submitBtn = $("#reviewForm button[type='submit']");
+    if (submitBtn.disabled) return;
     const reservationId = $("#reviewReservation").value;
     if (!reservationId || !state.guest) return;
+    submitBtn.disabled = true;
     const { data, error } = await sb.from("feedback")
       .insert({ guest_id: state.guest.id, reservation_id: reservationId, rating: Number($("#reviewRating").value), comments: $("#reviewText").value.trim() || null })
       .select().single();
-    if (error) { console.error(error); return toast(`Couldn't submit: ${error.message}`); }
+    submitBtn.disabled = false;
+    if (error) {
+      console.error(error);
+      return toast(error.code === "23505" ? "You already reviewed this stay." : `Couldn't submit: ${error.message}`);
+    }
     state.feedback.unshift(data);
     $("#reviewText").value = "";
     renderReviews();

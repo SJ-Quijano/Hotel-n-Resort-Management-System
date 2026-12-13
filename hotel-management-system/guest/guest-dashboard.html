@@ -114,6 +114,12 @@
         <label>Address <input id="pAddress" maxlength="200" /></label>
         <button class="btn primary" type="submit">Save changes</button>
       </form>
+      <div class="card" id="mfaCard">
+        <h2>Two-step verification</h2>
+        <p class="muted" id="mfaStatus">Checking…</p>
+        <p class="muted">When it is on, we email a 6-digit code every time you sign in.</p>
+        <button class="btn primary" type="button" id="mfaToggleBtn" disabled>Loading…</button>
+      </div>
       <div class="card account-delete-card">
         <h2>Delete account</h2>
         <p class="muted">Permanently remove this account. Your hotel stay history will be kept without linking it to a new account.</p>
@@ -128,12 +134,130 @@
       <div id="modalBody"></div>
     </div>
   </div>
+
+  <div class="modal" id="logoutModal" hidden>
+    <div class="modal-box logout-box">
+      <h3>Log out?</h3>
+      <p>Are you sure you want to log out?</p>
+      <div class="logout-actions">
+        <button class="btn" type="button" id="logoutCancel">Cancel</button>
+        <button class="btn primary" type="button" id="logoutConfirm">Log out</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="modal" id="cancelModal" hidden>
+    <div class="modal-box logout-box">
+      <h3>Cancel this reservation?</h3>
+      <p id="cancelModalText"></p>
+      <p>This cannot be undone. You can book again later if rooms are available.</p>
+      <div class="logout-actions">
+        <button class="btn" type="button" id="cancelKeep">Keep booking</button>
+        <button class="btn danger" type="button" id="cancelConfirm">Yes, cancel</button>
+      </div>
+    </div>
+  </div>
+
   <div class="toast" id="toast" hidden></div>
 
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script src="../shared/config.js"></script>
   <script src="../shared/role-guard.js"></script>
   <script src="guest-dashboard.js"></script>
+
+  <!-- Two-step verification switch for guests -->
+  <script>
+    (function () {
+      var statusText = document.getElementById('mfaStatus');
+      var button = document.getElementById('mfaToggleBtn');
+      if (!statusText || !button) return;
+      var enabled = false;
+
+      function say(text, isError) {
+        statusText.textContent = text;
+        statusText.style.color = isError ? '#b3261e' : '';
+      }
+
+      function draw() {
+        say(enabled ? 'Status: ON. A code is emailed each time you sign in.' : 'Status: OFF. Only your password protects this account.');
+        button.textContent = enabled ? 'Turn off two-step verification' : 'Turn on two-step verification';
+        button.className = enabled ? 'btn danger' : 'btn primary';
+        button.disabled = false;
+      }
+
+      async function load() {
+        var result = await sb.rpc('get_my_mfa');
+        if (result.error) {
+          say('Two-step verification is unavailable right now.', true);
+          button.textContent = 'Unavailable';
+          return;
+        }
+        enabled = result.data === true;
+        draw();
+      }
+
+      // Same kind of "are you sure" box used elsewhere on the site. Resolves true or false.
+      function confirmBox(title, message, confirmText) {
+        return new Promise(function (resolve) {
+          var overlay = document.createElement('div');
+          overlay.style.cssText = 'position:fixed;inset:0;z-index:2000;display:flex;align-items:center;justify-content:center;background:rgba(8,26,34,.5);padding:16px';
+          var card = document.createElement('div');
+          card.style.cssText = 'width:min(440px,100%);padding:24px;border-radius:10px;background:#fff;box-shadow:0 20px 50px rgba(0,0,0,.3)';
+          var heading = document.createElement('h3');
+          heading.textContent = title;
+          heading.style.cssText = 'margin:0 0 10px;color:#18313c;font-size:1.2rem';
+          var text = document.createElement('p');
+          text.textContent = message;
+          text.style.cssText = 'margin:0 0 18px;font-size:.92rem;color:#35484e;line-height:1.6';
+          var row = document.createElement('div');
+          row.style.cssText = 'display:flex;justify-content:flex-end;gap:8px';
+          function finish(value) { overlay.remove(); resolve(value); }
+          var cancel = document.createElement('button');
+          cancel.type = 'button';
+          cancel.textContent = 'Cancel';
+          cancel.style.cssText = 'padding:9px 16px;border:1px solid #cfd6d2;border-radius:6px;background:#fff;color:#18313c;font:inherit;cursor:pointer';
+          cancel.addEventListener('click', function () { finish(false); });
+          var ok = document.createElement('button');
+          ok.type = 'button';
+          ok.textContent = confirmText;
+          ok.style.cssText = 'padding:9px 16px;border:0;border-radius:6px;background:#122b3a;color:#fff;font:inherit;cursor:pointer';
+          ok.addEventListener('click', function () { finish(true); });
+          row.append(cancel, ok);
+          card.append(heading, text, row);
+          overlay.appendChild(card);
+          overlay.addEventListener('click', function (event) { if (event.target === overlay) finish(false); });
+          overlay.addEventListener('keydown', function (event) { if (event.key === 'Escape') finish(false); });
+          document.body.appendChild(overlay);
+          ok.focus();
+        });
+      }
+
+      button.addEventListener('click', async function () {
+        var turnOn = !enabled;
+        var email = (document.getElementById('pEmail') || {}).value || 'your email';
+        var proceed = await confirmBox(
+          turnOn ? 'Turn on two-step verification?' : 'Turn off two-step verification?',
+          turnOn
+            ? 'From now on, when you sign in we will email a 6-digit code to ' + email + '. You must enter it to open your account.'
+            : 'Your account will be protected by your password only. You will no longer be asked for an email code when you sign in.',
+          turnOn ? 'Turn on' : 'Turn off'
+        );
+        if (!proceed) return;
+        button.disabled = true;
+        var result = await sb.rpc('set_my_mfa', { p_enabled: turnOn });
+        if (result.error) {
+          say(result.error.message, true);
+          button.disabled = false;
+          return;
+        }
+        enabled = turnOn;
+        draw();
+        say(turnOn ? 'Two-step verification is now ON.' : 'Two-step verification is now OFF.');
+      });
+
+      load();
+    })();
+  </script>
 
   <!-- Copies the guest's first name into the welcome hero once the dashboard script sets it -->
   <script>

@@ -14,9 +14,11 @@ function postAuthDestination() {
 async function roleHome() {
   const { data, error } = await sb.rpc("current_role");
   if (!error && !data) {
-    // The database found no active profile: a deactivated account must not be treated as a guest.
+    const notice = typeof RoleGuard !== "undefined"
+      ? await RoleGuard.inactiveAccountNotice()
+      : "Login failed. Please try again.";
     try {
-      sessionStorage.setItem("hotel_auth_notice", "This account is not active. Please contact the administrator.");
+      sessionStorage.setItem("hotel_auth_notice", notice);
     } catch (storageError) {
       console.error("Unable to store the deactivation notice:", storageError);
     }
@@ -34,7 +36,7 @@ async function afterAuthDestination() {
 
 // Staff sign in with an employee code. Supabase needs an email-shaped login, so the code is
 // turned into an internal address that never receives mail.
-// This value MUST match STAFF_EMAIL_DOMAIN in supabase/functions/create-employee/index.ts.
+// This value MUST match STAFF_EMAIL_DOMAIN in supabase/functions/employee-invitations/index.ts.
 const STAFF_EMAIL_DOMAIN = "staff.lunarahotels.com";
 const EMPLOYEE_CODE_PATTERN = /^[A-Za-z0-9-]{3,20}$/;
 
@@ -72,6 +74,11 @@ async function initLogin() {
   }
   const loginForm = document.getElementById("loginForm");
   const loginId = document.getElementById("email");
+  const resetEmployeeCode = new URLSearchParams(window.location.search)
+    .get("employee_code");
+  if (resetEmployeeCode && EMPLOYEE_CODE_PATTERN.test(resetEmployeeCode)) {
+    loginId.value = resetEmployeeCode;
+  }
   const forgotLink = document.getElementById("forgotPasswordLink");
   const recoveryPanel = document.getElementById("recoveryPanel");
   const recoveryEmail = document.getElementById("recoveryEmail");
@@ -87,6 +94,11 @@ async function initLogin() {
   const confirmNewPassword = document.getElementById("confirmNewPassword");
   const message = document.getElementById("msg");
   const changePasswordMessage = document.getElementById("changePasswordMsg");
+  const mfaPanel = document.getElementById("mfaPanel");
+  const mfaForm = document.getElementById("mfaForm");
+  const mfaCode = document.getElementById("mfaCode");
+  const mfaHint = document.getElementById("mfaHint");
+  const mfaResend = document.getElementById("mfaResend");
 
   // Shown after a deactivated account was signed out.
   try {
@@ -97,6 +109,9 @@ async function initLogin() {
     }
   } catch (storageError) {
     console.error("Unable to read the sign-in notice:", storageError);
+  }
+  if (new URLSearchParams(window.location.search).get("password_reset") === "success") {
+    showAuthMessage("Your password was changed. Sign in with your new password.", "success");
   }
 
   let signedInPassword = ""; // remembered only to refuse "new password = temporary password"
@@ -118,6 +133,7 @@ async function initLogin() {
     loginSignupSwitch.hidden = section !== "login";
     recoveryPanel.hidden = section !== "recovery";
     changePanel.hidden = section !== "change";
+    mfaPanel.hidden = section !== "mfa";
     clearMessage();
   }
 
@@ -147,9 +163,9 @@ async function initLogin() {
   });
 
   // ---- forgot password ----
-  // An email gets a recovery code by email. An employee code sends a request to the administrator.
+  // Email addresses use Supabase recovery; employee codes go to the admin reset queue.
   document.getElementById("requestRecoveryCodeBtn").addEventListener("click", async () => {
-    const entry = recoveryEmail.value.trim();
+    const entry = recoveryEmail.value.trim().toLowerCase();
     if (!entry) {
       showAuthMessage("Enter your email or your employee code.", "error");
       return;
@@ -171,7 +187,7 @@ async function initLogin() {
         }
         recoveryCodeFields.hidden = true;
         // Same answer whether or not the code exists, so codes cannot be guessed from this page.
-        showAuthMessage("If the provided email is associated with an active employee account, your password reset request will be submitted for administrator review", "success");
+        showAuthMessage("If the email or employee code belongs to an active employee account, a password reset request has been submitted for administrator review.", "success");
       } catch (requestError) {
         const detail = requestError instanceof Error ? requestError.message : String(requestError);
         showAuthMessage(`Unable to send the request: ${detail}`, "error");
@@ -186,6 +202,7 @@ async function initLogin() {
       showAuthMessage("Enter a valid email address.", "error");
       return;
     }
+    recoveryEmail.value = entry;
     button.disabled = true;
     button.textContent = "Sending code…";
     try {
@@ -194,7 +211,12 @@ async function initLogin() {
         showAuthMessage(`Unable to send a recovery code: ${recoveryError.message}`, "error");
         return;
       }
+      recoveryCode.value = "";
       recoveryCodeFields.hidden = false;
+      showAuthMessage(
+        "If an account matches this email, a 6-digit code has been requested. Check your inbox and spam folder.",
+        "success"
+      );
       recoveryCode.focus();
     } catch (requestError) {
       const detail = requestError instanceof Error ? requestError.message : String(requestError);
@@ -208,14 +230,15 @@ async function initLogin() {
   recoveryCodeForm.addEventListener("submit", async (event) => {
     event.preventDefault();
     const button = document.getElementById("resetPasswordBtn");
-    const email = recoveryEmail.value.trim();
+    const email = recoveryEmail.value.trim().toLowerCase();
     const password = recoveryPassword.value;
     if (!isValidPassword(password)) {
       showAuthMessage(PASSWORD_REQUIREMENTS_TEXT, "error");
       return;
     }
     if (password !== recoveryConfirmation.value) {
-    return;
+      showAuthMessage("The passwords do not match.", "error");
+      return;
     }
 
     button.disabled = true;
@@ -258,6 +281,105 @@ async function initLogin() {
     }
   });
 
+  // ---- two-step verification: a 6-digit code emailed after the password is accepted ----
+  let mfaCooldown = null;
+  let mfaSecondsLeft = 0;
+
+  function startMfaCooldown(seconds) {
+    mfaSecondsLeft = seconds;
+    clearInterval(mfaCooldown);
+    const tick = () => {
+      if (mfaSecondsLeft <= 0) {
+        clearInterval(mfaCooldown);
+        mfaResend.textContent = "Resend code";
+        return;
+      }
+      mfaResend.textContent = `Resend code in ${mfaSecondsLeft}s`;
+      mfaSecondsLeft -= 1;
+    };
+    tick();
+    mfaCooldown = setInterval(tick, 1000);
+  }
+
+  async function sendMfaCode() {
+    try {
+      const result = await RoleGuard.otpCall({ action: "send" });
+      mfaHint.textContent = `We sent a 6-digit code to ${result.email_hint}. It expires in 10 minutes.`;
+      startMfaCooldown(30);
+      showAuthMessage("Verification code sent. Check your inbox and spam folder.", "success");
+    } catch (sendError) {
+      showAuthMessage(sendError.message, "error");
+    }
+  }
+
+  // Runs once the password is right: skips the code when it is not needed or already entered.
+  async function continueAfterPassword() {
+    const { data: { session } } = await sb.auth.getSession();
+    if (!session) {
+      showOnly("login");
+      return;
+    }
+    if (RoleGuard.mfaVerifiedFor(session.user.id)) {
+      window.location.replace(await afterAuthDestination());
+      return;
+    }
+    try {
+      const status = await RoleGuard.otpCall({ action: "status" });
+      if (!status.required) {
+        RoleGuard.markMfaVerified(session.user.id);
+        window.location.replace(await afterAuthDestination());
+        return;
+      }
+    } catch (statusError) {
+      await sb.auth.signOut();
+      showOnly("login");
+      showAuthMessage(`Could not check two-step verification: ${statusError.message}`, "error");
+      return;
+    }
+    mfaCode.value = "";
+    showOnly("mfa");
+    mfaCode.focus();
+    await sendMfaCode();
+  }
+
+  mfaForm.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const button = document.getElementById("mfaBtn");
+    const code = mfaCode.value.trim();
+    if (!/^\d{6}$/.test(code)) {
+      showAuthMessage("Enter the 6-digit code.", "error");
+      return;
+    }
+    button.disabled = true;
+    button.textContent = "Verifying…";
+    try {
+      await RoleGuard.otpCall({ action: "verify", code });
+      const { data: { session } } = await sb.auth.getSession();
+      RoleGuard.markMfaVerified(session.user.id);
+      button.textContent = "Verified. Redirecting…";
+      window.location.replace(await afterAuthDestination());
+    } catch (verifyError) {
+      showAuthMessage(verifyError.message, "error");
+      mfaCode.value = "";
+      mfaCode.focus();
+      button.disabled = false;
+      button.textContent = "Verify and continue";
+    }
+  });
+
+  mfaResend.addEventListener("click", async (event) => {
+    event.preventDefault();
+    if (mfaSecondsLeft > 0) return;
+    await sendMfaCode();
+  });
+
+  document.getElementById("mfaCancel").addEventListener("click", async (event) => {
+    event.preventDefault();
+    await recordAuthEvent("logout");
+    await sb.auth.signOut();
+    window.location.replace("index.html");
+  });
+
   // ---- sign in (email or employee code, one form for everyone) ----
   loginForm.addEventListener("submit", async (event) => {
     event.preventDefault();
@@ -282,14 +404,15 @@ async function initLogin() {
       return;
     }
     await recordAuthEvent("login");
+    RoleGuard.clearMfa(); // every sign-in asks for a fresh code
+    button.disabled = false;
+    button.textContent = "Sign in";
     if (await mustChangePassword()) {
       signedInPassword = password;
-      button.disabled = false;
-      button.textContent = "Sign in";
       showChangePassword();
       return;
     }
-    window.location.replace(await afterAuthDestination());
+    await continueAfterPassword();
   });
 
   // ---- first sign-in: choose your own password ----
@@ -322,7 +445,7 @@ async function initLogin() {
         return;
       }
       await recordAuthEvent("password_change");
-      window.location.replace(await afterAuthDestination());
+      await continueAfterPassword();
     } catch (changeError) {
       const detail = changeError instanceof Error ? changeError.message : String(changeError);
       showChangePasswordMessage(`Unable to update your password: ${detail}`, "error");
@@ -343,25 +466,8 @@ async function initLogin() {
       showChangePassword();
       return;
     }
-    window.location.replace(await afterAuthDestination());
+    await continueAfterPassword();
   }
-}
-
-// Eye buttons that show/hide a password. Works on every .password-field in the page.
-function setupPasswordEyes() {
-  document.querySelectorAll(".password-field").forEach((field) => {
-    const input = field.querySelector("input");
-    const toggle = field.querySelector(".password-toggle");
-    if (!input || !toggle) return;
-    // Let the wrapper carry the spacing so the eye stays centred on the box.
-    toggle.addEventListener("click", () => {
-      const show = input.type === "password";
-      input.type = show ? "text" : "password";
-      toggle.setAttribute("aria-pressed", String(show));
-      toggle.setAttribute("aria-label", show ? "Hide password" : "Show password");
-      toggle.classList.toggle("is-showing", show);
-    });
-  });
 }
 
 // Requirements checklist that follows PASSWORD_RULES (shared/config.js) and
@@ -415,7 +521,7 @@ function initSignup() {
     const phoneDigits = document.getElementById("phone").value.replace(/\D/g, "");
     const phoneNationalNumber = phoneDigits.replace(/^(?:63)?0?/, "");
     const phone = phoneNationalNumber ? `+63${phoneNationalNumber}` : "";
-    const email = document.getElementById("email").value.trim();
+    const email = document.getElementById("email").value.trim().toLowerCase();
     const password = document.getElementById("password").value;
     const confirmation = document.getElementById("confirm").value;
 
@@ -432,11 +538,23 @@ function initSignup() {
 
     button.disabled = true;
     button.textContent = "Creating account…";
-    const { data, error } = await sb.auth.signUp({
-      email,
-      password,
-      options: { data: { full_name: fullName, phone } }
-    });
+    let data;
+    let error;
+    try {
+      ({ data, error } = await sb.auth.signUp({
+        email,
+        password,
+        options: { data: { full_name: fullName, phone } }
+      }));
+    } catch (signupError) {
+      showAuthMessage(
+        `Unable to create the account: ${signupError instanceof Error ? signupError.message : String(signupError)}`,
+        "error"
+      );
+      button.disabled = false;
+      button.textContent = "Create account";
+      return;
+    }
     button.disabled = false;
     button.textContent = "Create account";
 
@@ -489,7 +607,10 @@ function showSignupOtp(email) {
 
   signupForm.hidden = true;
   signupForm.after(form);
-  showAuthMessage("Account created. Check your email for the code.", "success");
+  showAuthMessage(
+    `A verification email was requested for ${email}. Check your inbox and spam folder.`,
+    "success"
+  );
 
   const getCode = () => boxes.map((b) => b.value).join("");
   const refreshStyles = () => boxes.forEach((b) => b.classList.toggle("filled", b.value !== ""));

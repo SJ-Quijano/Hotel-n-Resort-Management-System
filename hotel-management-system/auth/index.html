@@ -38,10 +38,10 @@
       <div class="msg" id="msg" role="status" aria-live="polite"></div>
       <p class="switch" id="loginSignupSwitch">New to LUNARA? <a id="signupLink" href="signup.html">Create an account</a></p>
 
-      <!-- Forgot password: an email gets a code by email, an employee code asks the administrator di na kaya ng powers ko -->
       <section id="recoveryPanel" hidden>
         <p class="eyebrow">ACCOUNT RECOVERY</p>
         <h1>Reset your password</h1>
+        <p class="sub">We’ll request a 6-digit recovery code for this email. Check your inbox and spam folder.</p>
         <label for="recoveryEmail">Email</label>
         <input type="text" id="recoveryEmail" maxlength="254" autocomplete="username" autocapitalize="none" spellcheck="false" />
         <button class="button button-primary button-wide" type="button" id="requestRecoveryCodeBtn">Reset my password</button>
@@ -72,7 +72,6 @@
         <p class="switch"><a id="backToLoginLink" href="#login">Back to sign in</a></p>
       </section>
 
-      <!-- Shown after signing in with an administrator-issued temporary password yarn?-->
       <section id="changePasswordPanel" hidden>
         <p class="eyebrow">FIRST SIGN-IN</p>
         <h1>Choose your password</h1>
@@ -100,10 +99,23 @@
         <div class="msg" id="changePasswordMsg" role="status" aria-live="polite"></div>
         <p class="switch"><a id="changeCancelLink" href="#signout">Sign out</a></p>
       </section>
+
+      <section id="mfaPanel" hidden>
+        <p class="eyebrow">TWO-STEP VERIFICATION</p>
+        <h1>Enter your code</h1>
+        <p class="sub" id="mfaHint">We sent a 6-digit code to your email.</p>
+        <form id="mfaForm">
+          <label for="mfaCode">Verification code</label>
+          <input type="text" id="mfaCode" required minlength="6" maxlength="6" pattern="[0-9]{6}" autocomplete="one-time-code" inputmode="numeric" />
+          <button class="button button-primary button-wide" type="submit" id="mfaBtn">Verify and continue</button>
+        </form>
+        <p class="switch"><a id="mfaResend" href="#resend">Resend code</a> &middot; <a id="mfaCancel" href="#signout">Sign out</a></p>
+      </section>
     </section>
   </main>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script src="../shared/config.js"></script>
+  <script src="password-visibility.js"></script>
   <script src="auth.js"></script>
   <script>initLogin();</script>
   <script src="../shared/role-guard.js"></script>

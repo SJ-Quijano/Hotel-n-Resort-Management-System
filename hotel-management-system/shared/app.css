@@ -606,3 +606,16 @@ tbody tr:last-child td {
    color: #fff;
    background: var(--navy);
 }
+
+/* Action buttons: equal size, side by side, no wrapping text */
+td:has(> .button-small + .button-small) {
+  min-width: 250px;
+}
+td:has(> .button-small + .button-small) > .button-small {
+  min-width: 104px;
+  margin: 0 6px 6px 0;
+  text-align: center;
+  white-space: nowrap;
+  vertical-align: top;
+}
+

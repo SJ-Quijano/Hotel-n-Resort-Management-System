@@ -10,7 +10,6 @@ const EMPLOYEE_ROLES = [
 
 let administratorId;
 let allUsers = [];
-let resetTarget = null;
 
 // Styled replacement for prompt()/confirm(). Resolves null on cancel, otherwise the typed text ("" if no input).
 function askDialog({ title, message = "", confirmText = "OK", input = null, danger = false }) {
@@ -80,6 +79,40 @@ function appendCell(row, value) {
   return td;
 }
 
+function employeeEmail(user) {
+  const personalEmail = String(user.personal_email || "").trim();
+  if (personalEmail) return personalEmail;
+  const accountEmail = String(user.email || "").trim();
+  return accountEmail.toLowerCase().endsWith("@staff.lunarahotels.com")
+    ? ""
+    : accountEmail;
+}
+
+function initAdminNavigation() {
+  const nav = document.getElementById("nav");
+  [
+    "Overview", "User Management", "Room Categories", "System Settings",
+    "Activity Logs", "Login & Security", "Database & Backup", "Reports"
+  ].forEach((name) => {
+    const item = document.createElement("button");
+    item.type = "button";
+    item.textContent = name;
+    item.dataset.name = name;
+    if (name === "User Management") {
+      item.classList.add("active");
+    } else {
+      item.addEventListener("click", () => {
+        window.location.href = "admin.html" +
+          (name === "Overview" ? "" : `#${encodeURIComponent(name)}`);
+      });
+    }
+    nav.appendChild(item);
+  });
+  document.getElementById("menuBtn").addEventListener("click", () => {
+    document.getElementById("sideBar").classList.toggle("open");
+  });
+}
+
 function messageRow(body, text, columns = 5) {
   const row = document.createElement("tr");
   const cell = document.createElement("td");
@@ -89,27 +122,16 @@ function messageRow(body, text, columns = 5) {
   body.appendChild(row);
 }
 
-function randomInt(max) {
-  const limit = Math.floor(0x100000000 / max) * max;
-  const buffer = new Uint32Array(1);
-  do { crypto.getRandomValues(buffer); } while (buffer[0] >= limit);
-  return buffer[0] % max;
+function resetLinkValidity(expiresAt) {
+  const remainingMs = Number(expiresAt) - Date.now();
+  if (!Number.isFinite(remainingMs) || remainingMs <= 0) return "Expired";
+  return `Expires in ${Math.ceil(remainingMs / 60000)} min`;
 }
 
-// 14 characters, always at least 3 uppercase letters and 3 digits; no look-alike characters.
-function generateTemporaryPassword() {
-  const upper = "ABCDEFGHJKLMNPQRSTUVWXYZ";
-  const lower = "abcdefghijkmnopqrstuvwxyz";
-  const digits = "23456789";
-  const pick = (set) => set[randomInt(set.length)];
-  const chars = [];
-  for (let i = 0; i < 3; i += 1) chars.push(pick(upper), pick(digits));
-  while (chars.length < 14) chars.push(pick(upper + lower + digits));
-  for (let i = chars.length - 1; i > 0; i -= 1) {
-    const j = randomInt(i + 1);
-    [chars[i], chars[j]] = [chars[j], chars[i]];
-  }
-  return chars.join("");
+function refreshResetLinkValidity() {
+  document.querySelectorAll("[data-reset-link-expiry]").forEach((cell) => {
+    cell.textContent = resetLinkValidity(cell.dataset.resetLinkExpiry);
+  });
 }
 
 async function functionFailure(functionError, result, fallback) {
@@ -129,11 +151,13 @@ function drawSummary() {
   const box = document.getElementById("summary");
   box.replaceChildren();
   const active = allUsers.filter((u) => u.active).length;
+  const pending = allUsers.filter((u) => u.invitation_status === "pending").length;
   const admins = allUsers.filter((u) => u.active && u.roles?.name === "admin").length;
   [
     ["Employees", allUsers.length],
     ["Active", active],
-    ["Deactivated", allUsers.length - active],
+    ["Pending", pending],
+    ["Deactivated", allUsers.length - active - pending],
     ["Administrators", admins]
   ].forEach(([label, value]) => {
     const card = document.createElement("div");
@@ -147,64 +171,6 @@ function drawSummary() {
   });
 }
 
-/* ------------------------------------------------------------ password reset */
-function openReset(target) {
-  resetTarget = target;
-  const panel = document.getElementById("resetPanel");
-  document.getElementById("resetTitle").textContent = `Set a temporary password for ${target.name}${target.code ? ` (${target.code})` : ""}`;
-  document.getElementById("resetPassword").value = generateTemporaryPassword();
-  document.getElementById("resetSaveBtn").disabled = false;
-  showAdminMessage("", "", "resetMsg");
-  panel.hidden = false;
-  panel.scrollIntoView({ behavior: "smooth", block: "start" });
-}
-
-function closeReset() {
-  resetTarget = null;
-  document.getElementById("resetPanel").hidden = true;
-  document.getElementById("resetPassword").value = "";
-  showAdminMessage("", "", "resetMsg");
-}
-
-function showResetDone(target, password, warning) {
-  const box = document.getElementById("resetMsg");
-  box.replaceChildren();
-  box.className = "msg success";
-  const line = document.createElement("span");
-  line.append(`Password set for ${target.name}. Give them this temporary password: `);
-  const code = document.createElement("code");
-  code.textContent = password;
-  line.append(code, ". They will choose their own password when they next sign in.");
-  box.appendChild(line);
-  if (warning) {
-    const note = document.createElement("div");
-    note.textContent = warning;
-    box.appendChild(note);
-  }
-}
-
-async function saveReset() {
-  if (!resetTarget) return;
-  const password = document.getElementById("resetPassword").value;
-  if (!isValidPassword(password)) {
-    showAdminMessage("Use a temporary password with 6–128 characters.", "error", "resetMsg");
-    return;
-  }
-  const button = document.getElementById("resetSaveBtn");
-  button.disabled = true;
-  const target = resetTarget;
-  const { data: result, error: functionError } = await sb.functions.invoke("admin-reset-password", {
-    body: { user_id: target.id, password }
-  });
-  if (functionError || result?.error) {
-    showAdminMessage(await functionFailure(functionError, result, "The password could not be reset."), "error", "resetMsg");
-    button.disabled = false;
-    return;
-  }
-  showResetDone(target, password, result?.warning);
-  await Promise.all([loadUsers(), loadRequests()]);
-}
-
 /* --------------------------------------------------------------- directory */
 function drawUsers() {
   const body = document.getElementById("userRows");
@@ -215,8 +181,10 @@ function drawUsers() {
 
   const users = allUsers.filter((u) =>
     (roleFilter === "all" || u.roles?.name === roleFilter)
-    && (statusFilter === "all" || (statusFilter === "active" ? u.active : !u.active))
-    && (!term || [u.full_name, u.employee_code, u.email].some((v) => String(v || "").toLowerCase().includes(term)))
+    && (statusFilter === "all" || (statusFilter === "active"
+      ? u.active
+      : statusFilter === "pending" ? u.invitation_status === "pending" : !u.active && u.invitation_status !== "pending"))
+    && (!term || [u.full_name, employeeEmail(u)].some((v) => String(v || "").toLowerCase().includes(term)))
   );
   if (!users.length) {
     messageRow(body, allUsers.length ? "No employees match your filters." : "No employee accounts have been created.");
@@ -226,8 +194,7 @@ function drawUsers() {
   users.forEach((user) => {
     const row = document.createElement("tr");
     appendCell(row, user.full_name);
-    // Older accounts that were created with a real email still show that email.
-    appendCell(row, user.employee_code || user.email);
+    appendCell(row, employeeEmail(user));
 
     const roleCell = document.createElement("td");
     const select = document.createElement("select");
@@ -246,18 +213,20 @@ function drawUsers() {
     roleCell.appendChild(select);
     row.appendChild(roleCell);
 
-    appendCell(row, `${user.active ? "Active" : "Deactivated"}${user.must_change_password ? " · must set new password" : ""}`);
+    const status = user.invitation_status === "pending" ? "Pending"
+      : user.active ? "Active" : "Deactivated";
+    appendCell(row, `${status}${user.must_change_password ? " · must set new password" : ""}`);
 
     const actionCell = document.createElement("td");
     const statusButton = document.createElement("button");
     statusButton.className = "button button-outline button-small";
     statusButton.type = "button";
-    statusButton.textContent = user.active ? "Deactivate" : "Reactivate";
-    statusButton.disabled = user.id === administratorId;
+    statusButton.textContent = user.invitation_status === "pending" ? "Pending" : user.active ? "Deactivate" : "Reactivate";
+    statusButton.disabled = user.id === administratorId || user.invitation_status === "pending";
     statusButton.addEventListener("click", async () => {
       if (user.active && (await askDialog({
         title: "Deactivate account?",
-        message: `${user.full_name || user.employee_code} will lose access on their next request.`,
+        message: `${user.full_name || "This employee"} will lose access on their next request.`,
         confirmText: "Deactivate",
         danger: true
       })) === null) return;
@@ -273,13 +242,24 @@ function drawUsers() {
       await loadUsers();
     });
 
-    const resetButton = document.createElement("button");
-    resetButton.className = "button button-outline button-small";
-    resetButton.type = "button";
-    resetButton.textContent = "Reset password";
-    resetButton.disabled = !user.active || user.id === administratorId;
-    resetButton.addEventListener("click", () => {
-      openReset({ id: user.id, name: user.full_name || user.employee_code || user.email, code: user.employee_code });
+    const resendButton = document.createElement("button");
+    resendButton.className = "button button-outline button-small";
+    resendButton.type = "button";
+    resendButton.textContent = "Resend invite";
+    resendButton.hidden = user.invitation_status !== "pending";
+    resendButton.addEventListener("click", async () => {
+      resendButton.disabled = true;
+      const { data: result, error: functionError } = await sb.functions.invoke("employee-invitations", {
+        body: { action: "resend", user_id: user.id }
+      });
+      if (functionError || result?.error) {
+        showAdminMessage(await functionFailure(functionError, result, "The invitation could not be resent."), "error");
+        await loadUsers();
+        resendButton.disabled = false;
+        return;
+      }
+      showAdminMessage(`A new setup link was sent to ${user.personal_email}. It expires in 10 minutes.`, "success");
+      await loadUsers();
     });
 
     const editButton = document.createElement("button");
@@ -306,39 +286,7 @@ function drawUsers() {
       await loadUsers();
     });
 
-    const deleteButton = document.createElement("button");
-    deleteButton.className = "button button-outline button-small";
-    deleteButton.type = "button";
-    deleteButton.textContent = "Delete";
-    deleteButton.disabled = user.id === administratorId;
-    deleteButton.addEventListener("click", async () => {
-      const label = user.employee_code || user.email;
-      const typed = await askDialog({
-        title: `Delete ${user.full_name || label}?`,
-        message: "This cannot be undone, and only works for accounts with no history.",
-        input: { label: `Type ${label} to confirm`, placeholder: label },
-        confirmText: "Delete",
-        danger: true
-      });
-      if (typed === null) return;
-      if (typed.trim().toLowerCase() !== String(label || "").toLowerCase()) {
-        showAdminMessage("The code you typed did not match, so nothing was deleted.", "error");
-        return;
-      }
-      deleteButton.disabled = true;
-      const { data: result, error: functionError } = await sb.functions.invoke("admin-delete-employee", {
-        body: { user_id: user.id }
-      });
-      if (functionError || result?.error) {
-        showAdminMessage(await functionFailure(functionError, result, "The employee could not be deleted."), "error");
-        deleteButton.disabled = false;
-        return;
-      }
-      showAdminMessage(result?.warning || "Employee account deleted.", result?.warning ? "error" : "success");
-      await loadUsers();
-    });
-
-    actionCell.append(editButton, statusButton, resetButton, deleteButton);
+    actionCell.append(editButton, statusButton, resendButton);
     row.appendChild(actionCell);
     body.appendChild(row);
   });
@@ -348,7 +296,7 @@ async function loadUsers() {
   const body = document.getElementById("userRows");
   const { data, error } = await sb
     .from("profiles")
-    .select("id,full_name,email,employee_code,active,must_change_password,roles!inner(name)")
+    .select("id,full_name,email,personal_email,active,invitation_status,must_change_password,roles!inner(name)")
     .neq("roles.name", "guest")
     .order("created_at", { ascending: true });
   if (error) {
@@ -367,53 +315,99 @@ async function loadRequests() {
   body.replaceChildren();
   const { data, error } = await sb
     .from("password_reset_requests")
-    .select("id,requested_at,profile_id,profile:profiles!profile_id(full_name,employee_code,email)")
+    .select("id,requested_at,reset_sent_at,profile_id,profile:profiles!profile_id(full_name,email,personal_email)")
     .eq("status", "pending")
     .order("requested_at", { ascending: true });
   if (error) {
-    messageRow(body, `Unable to load reset requests: ${error.message}. Apply 019_employee_codes.sql first.`, 4);
+    messageRow(body, `Unable to load reset requests: ${error.message}. Apply migration 026_employee_password_reset_links.sql if the reset_sent_at column is missing.`, 6);
     return;
   }
   if (!data.length) {
-    messageRow(body, "No one is waiting for a password reset.", 4);
+    messageRow(body, "No one is waiting for a password reset.", 6);
     return;
   }
   data.forEach((request) => {
     const person = request.profile || {};
-    const name = person.full_name || person.employee_code || person.email;
+    const name = person.full_name || "this employee";
     const row = document.createElement("tr");
     appendCell(row, person.full_name);
-    appendCell(row, person.employee_code || person.email);
+    appendCell(row, employeeEmail(person));
     appendCell(row, new Date(request.requested_at).toLocaleString());
+    appendCell(row, "Pending");
+
+    const validityCell = document.createElement("td");
+    if (request.reset_sent_at) {
+      validityCell.dataset.resetLinkExpiry = String(
+        Date.parse(request.reset_sent_at) + 10 * 60 * 1000
+      );
+      validityCell.textContent = resetLinkValidity(validityCell.dataset.resetLinkExpiry);
+    } else {
+      validityCell.textContent = "Not sent";
+    }
+    row.appendChild(validityCell);
 
     const actions = document.createElement("td");
-    const setButton = document.createElement("button");
-    setButton.type = "button";
-    setButton.className = "button button-primary button-small";
-    setButton.textContent = "Set new password";
-    setButton.addEventListener("click", () => openReset({ id: request.profile_id, name, code: person.employee_code }));
+    const resetButton = document.createElement("button");
+    resetButton.type = "button";
+    resetButton.className = "button button-primary button-small";
+    resetButton.textContent = request.reset_sent_at ? "Resend link" : "Reset";
+    resetButton.addEventListener("click", async () => {
+      const email = employeeEmail(person);
+      const alreadySent = Boolean(request.reset_sent_at);
+      const confirmed = await askDialog({
+        title: alreadySent ? "Send a new reset link?" : "Send password reset link?",
+        message: `A secure link will be sent to ${email || "the employee's saved Gmail"}. It expires in 10 minutes. This request will stay open until ${name} successfully changes their password.`,
+        confirmText: alreadySent ? "Resend link" : "Send reset link"
+      });
+      if (confirmed === null) return;
+
+      resetButton.disabled = true;
+      const { data: result, error: functionError } = await sb.functions.invoke("employee-invitations", {
+        body: { action: "send-password-reset", request_id: request.id }
+      });
+      if (functionError || result?.error) {
+        showAdminMessage(await functionFailure(functionError, result, "The reset link could not be sent."), "error");
+        resetButton.disabled = false;
+        return;
+      }
+      request.reset_sent_at = new Date().toISOString();
+      resetButton.textContent = "Resend link";
+      resetButton.disabled = false;
+      const sentTo = result?.sent_to || email || "the employee's saved Gmail";
+      showAdminMessage(`A reset link was sent to ${sentTo}. It expires in 10 minutes; the request will remain until the employee changes their password.`, "success");
+      await loadRequests();
+    });
     const dismissButton = document.createElement("button");
     dismissButton.type = "button";
     dismissButton.className = "button button-outline button-small";
     dismissButton.textContent = "Dismiss";
     dismissButton.addEventListener("click", async () => {
+      const confirmed = await askDialog({
+        title: "Dismiss password reset request?",
+        message: `This will close ${name}'s request and invalidate any reset link that has been sent.`,
+        confirmText: "Dismiss request",
+        danger: true
+      });
+      if (confirmed === null) return;
+
       dismissButton.disabled = true;
-      const { error: dismissError } = await sb
-        .from("password_reset_requests")
-        .update({ status: "dismissed", resolved_at: new Date().toISOString(), resolved_by: administratorId })
-        .eq("id", request.id)
-        .eq("status", "pending");
-      if (dismissError) {
-        showAdminMessage(`Unable to dismiss the request: ${dismissError.message}`, "error");
+      const { data: result, error: functionError } = await sb.functions.invoke("employee-invitations", {
+        body: { action: "dismiss-password-reset", request_id: request.id }
+      });
+      if (functionError || result?.error) {
+        showAdminMessage(await functionFailure(functionError, result, "The reset request could not be dismissed."), "error");
         dismissButton.disabled = false;
         return;
       }
+      showAdminMessage(`Password reset request for ${name} dismissed.`, "success");
       await loadRequests();
     });
-    actions.append(setButton, dismissButton);
+
+    actions.append(resetButton, dismissButton);
     row.appendChild(actions);
     body.appendChild(row);
   });
+  refreshResetLinkValidity();
 }
 
 /* --------------------------------------------------------------------- init */
@@ -452,39 +446,34 @@ async function initAdminUsers() {
       showAdminMessage(error.message || String(error), "error");
     }
   });
-  document.getElementById("resetGenerateBtn").addEventListener("click", () => {
-    document.getElementById("resetPassword").value = generateTemporaryPassword();
-  });
-  document.getElementById("resetSaveBtn").addEventListener("click", saveReset);
-  document.getElementById("resetCancelBtn").addEventListener("click", closeReset);
   await Promise.all([loadUsers(), loadRequests()]);
+  window.setInterval(refreshResetLinkValidity, 30 * 1000);
 
   document.getElementById("empForm").addEventListener("submit", async (event) => {
     event.preventDefault();
     const button = document.getElementById("createBtn");
     const fullName = document.getElementById("fullName").value.trim();
+    const email = document.getElementById("employeeEmail").value.trim();
     const role = roleSelect.value;
 
     button.disabled = true;
-    button.textContent = "Creating…";
-    const { data: result, error: functionError } = await sb.functions.invoke("create-employee", {
-      body: { full_name: fullName, role }
+    button.textContent = "Creating and sending…";
+    const { data: result, error: functionError } = await sb.functions.invoke("employee-invitations", {
+      body: { action: "create", full_name: fullName, email, role }
     });
     button.disabled = false;
-    button.textContent = "Create account";
+    button.textContent = "Create account and send invite";
     if (functionError || result?.error) {
       showAdminMessage(await functionFailure(functionError, result, "Employee account could not be created."), "error", "createMsg");
       return;
     }
 
-    showAdminMessage(
-      `Account created. Employee code: ${result.employee_code}. Default password: ${result.default_password}. Give both to ${fullName}; they will choose their own password the first time they sign in.`,
-      "success",
-      "createMsg"
-    );
+    showAdminMessage(`Account created successfully. A setup link and employee login code were sent to ${email}. The link expires in 10 minutes.`, "success", "createMsg");
     document.getElementById("empForm").reset();
     await loadUsers();
   });
 }
 
+RoleGuard.require("staff", ["admin"]);
+initAdminNavigation();
 initAdminUsers();

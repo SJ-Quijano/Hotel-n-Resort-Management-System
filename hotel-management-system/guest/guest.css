@@ -574,3 +574,11 @@ input:disabled{background:#f0f1ee}
   }
   body.guest.print-receipt .close,body.guest.print-receipt .no-print{display:none}
 }
+
+.logout-box { max-width: 420px; text-align: left; }
+
+.logout-box h3 { margin: 0 0 8px; }
+
+.logout-box p { margin: 0 0 20px; color: #35484e; line-height: 1.6; }
+
+.logout-actions { display: flex; justify-content: flex-end; gap: 8px; }
