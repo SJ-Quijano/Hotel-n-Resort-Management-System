@@ -5,6 +5,7 @@ const bookingState = {
   contact: null,
   profile: null
 };
+const BOOKING_DRAFT_KEY = "lunara_booking_draft";
 
 /* ---------- dates ---------- */
 function localDateOffset(days) {
@@ -63,6 +64,39 @@ function clearBookingStatus() {
   status.className = "booking-status";
 }
 
+function saveBookingDraft() {
+  const draft = {
+    search: bookingState.search,
+    roomId: String(bookingState.room.id)
+  };
+  try {
+    sessionStorage.setItem(BOOKING_DRAFT_KEY, JSON.stringify(draft));
+    return true;
+  } catch (storageError) {
+    showBookingStatus("Your search and room selection could not be saved for account creation. Please enable session storage and try again.");
+    console.error("Unable to save booking draft:", storageError);
+    return false;
+  }
+}
+
+function readBookingDraft() {
+  try {
+    const saved = sessionStorage.getItem(BOOKING_DRAFT_KEY);
+    return saved ? JSON.parse(saved) : null;
+  } catch (storageError) {
+    console.error("Unable to read booking draft:", storageError);
+    return null;
+  }
+}
+
+function clearBookingDraft() {
+  try {
+    sessionStorage.removeItem(BOOKING_DRAFT_KEY);
+  } catch (storageError) {
+    console.error("Unable to clear booking draft:", storageError);
+  }
+}
+
 async function requireGuestAccount() {
   const { data, error } = await sb.auth.getSession();
   if (error) {
@@ -77,7 +111,8 @@ async function requireGuestAccount() {
 }
 
 // The steps and the progress list are in the HTML; each carries a data-step name.
-function showBookingStep(name) {
+async function showBookingStep(name) {
+  if (name === "guest" && !await requireGuestAccount()) return;
   document.querySelectorAll(".booking-step").forEach((section) => {
     section.hidden = section.dataset.step !== name;
   });
@@ -199,16 +234,82 @@ function renderAvailableRooms(rooms) {
     field("capacity").textContent = `Up to ${room.capacity} guests`;
     field("rate").textContent = `${bookingCurrency(room.nightly_rate)} / night`;
     card.querySelector("[data-choose]").addEventListener("click", async () => {
-      if (!await requireGuestAccount()) return;
       bookingState.room = room;
+      if (!saveBookingDraft()) return;
       const { user, contact } = bookingState;
       document.getElementById("guestName").value = contact?.fullName || bookingState.profile?.full_name || user?.user_metadata?.full_name || "";
       document.getElementById("guestEmail").value = user?.email || contact?.email || "";
       document.getElementById("guestPhone").value = contact?.phone || bookingState.profile?.phone || user?.user_metadata?.phone || "";
-      showBookingStep("guest");
+      await showBookingStep("guest");
     });
     grid.appendChild(card);
   });
+}
+
+async function fetchAvailableRooms(search) {
+  const { data: rooms, error: availabilityError } = await sb.rpc("get_available_rooms", {
+    p_check_in: search.checkIn,
+    p_check_out: search.checkOut,
+    p_room_type_id: search.roomTypeId
+  });
+  if (availabilityError) throw new Error(availabilityError.message);
+
+  let availableRooms = rooms || [];
+  if (availableRooms.length) {
+    const { data: roomStates, error: roomStateError } = await sb.rpc("get_room_cleaning_states", {
+      p_room_ids: availableRooms.map((room) => String(room.id))
+    });
+    if (roomStateError) throw new Error(roomStateError.message);
+    const stateByRoom = new Map((roomStates || []).map((room) => [String(room.room_id), room]));
+    availableRooms = availableRooms.filter((room) => {
+      const state = stateByRoom.get(String(room.id));
+      if (!state || ["maintenance", "out_of_service", "inactive"].includes(state.status)) return false;
+      if (search.checkIn > localDateOffset(0)) return true;
+      return ["clean", "inspected"].includes(state.cleaning_status) &&
+        !["cleaning", "occupied"].includes(state.status);
+    });
+  }
+  return availableRooms;
+}
+
+async function restoreBookingDraft() {
+  if (!bookingState.user) return;
+  const draft = readBookingDraft();
+  if (!draft?.search || !draft?.roomId) return;
+
+  const { search } = draft;
+  Object.entries({
+    checkIn: search.checkIn,
+    checkOut: search.checkOut,
+    checkInTime: search.checkInTime,
+    checkOutTime: search.checkOutTime,
+    adults: search.adults,
+    children: search.children,
+    roomType: search.roomTypeId || ""
+  }).forEach(([id, value]) => {
+    document.getElementById(id).value = value;
+  });
+
+  bookingState.search = search;
+  try {
+    const rooms = await fetchAvailableRooms(search);
+    renderAvailableRooms(rooms);
+    const selectedRoom = rooms.find((room) => String(room.id) === String(draft.roomId));
+    if (!selectedRoom) {
+      bookingState.room = null;
+      showBookingStep("search");
+      showBookingStatus("Your selected room is no longer available for those dates. Choose another available room to continue.");
+      return;
+    }
+    bookingState.room = selectedRoom;
+    document.getElementById("guestName").value = bookingState.profile?.full_name || bookingState.user.user_metadata?.full_name || "";
+    document.getElementById("guestEmail").value = bookingState.user.email || "";
+    document.getElementById("guestPhone").value = bookingState.profile?.phone || bookingState.user.user_metadata?.phone || "";
+    await showBookingStep("guest");
+  } catch (restoreError) {
+    showBookingStep("search");
+    showBookingStatus(`Unable to restore your booking: ${restoreError.message}`);
+  }
 }
 
 /* ---------- page start ---------- */
@@ -245,8 +346,6 @@ async function initBookingPage() {
     guestEmail.required = false;
     document.getElementById("guestEmailField").hidden = true;
     document.getElementById("memberNote").hidden = false;
-  } else {
-    document.getElementById("visitorNote").hidden = false;
   }
   document.getElementById("bookingApp").hidden = false;
 
@@ -313,6 +412,7 @@ async function initBookingPage() {
   /* ---- step 1: search for rooms ---- */
   document.getElementById("availabilityForm").addEventListener("submit", async (event) => {
     event.preventDefault();
+    const form = event.currentTarget;
     const { data: settingsNow, error: settingsNowError } = await sb.rpc("public_booking_settings");
     if (settingsNowError) {
       document.getElementById("searchRooms").disabled = true;
@@ -327,7 +427,6 @@ async function initBookingPage() {
       return;
     }
     clearBookingStatus();
-    const form = event.currentTarget;
     const checkInValue = checkIn.value;
     const checkOutValue = checkOut.value;
     const dateError = `Dates must use a four-digit year and stay within ${yearLimits.year}.`;
@@ -369,27 +468,7 @@ async function initBookingPage() {
       nights: nightsBetween(checkInValue, checkOutValue)
     };
     try {
-      const { data: rooms, error: availabilityError } = await sb.rpc("get_available_rooms", {
-        p_check_in: checkInValue,
-        p_check_out: checkOutValue,
-        p_room_type_id: bookingState.search.roomTypeId
-      });
-      if (availabilityError) throw new Error(availabilityError.message);
-      let availableRooms = rooms || [];
-      if (availableRooms.length) {
-        const { data: roomStates, error: roomStateError } = await sb.rpc("get_room_cleaning_states", {
-          p_room_ids: availableRooms.map((room) => String(room.id))
-        });
-        if (roomStateError) throw new Error(roomStateError.message);
-        const stateByRoom = new Map((roomStates || []).map((room) => [String(room.room_id), room]));
-        availableRooms = availableRooms.filter((room) => {
-          const state = stateByRoom.get(String(room.id));
-          if (!state || ["maintenance", "out_of_service", "inactive"].includes(state.status)) return false;
-          if (checkInValue > localDateOffset(0)) return true;
-          return ["clean", "inspected"].includes(state.cleaning_status) &&
-            !["cleaning", "occupied"].includes(state.status);
-        });
-      }
+      const availableRooms = await fetchAvailableRooms(bookingState.search);
       renderAvailableRooms(availableRooms);
     } catch (searchError) {
       showBookingStatus(`Unable to check room availability: ${searchError.message}`);
@@ -403,13 +482,13 @@ async function initBookingPage() {
      The browser checks the name, email and phone before this runs (rules are in book.html). */
   document.getElementById("guestForm").addEventListener("submit", async (event) => {
     event.preventDefault();
-    if (!await requireGuestAccount()) return;
     bookingState.contact = {
       fullName: document.getElementById("guestName").value.trim(),
       email: guestEmail.value.trim(),
       phone: document.getElementById("guestPhone").value.trim(),
       specialRequests: document.getElementById("specialRequests").value.trim()
     };
+    if (!await requireGuestAccount()) return;
     fillBookingSummaries();
     showBookingStep("room");
   });
@@ -474,6 +553,7 @@ async function initBookingPage() {
       );
       if (reservationError) throw new Error(reservationError.message);
 
+      clearBookingDraft();
       setText("confRef", String(reservationId).slice(0, 8).toUpperCase());
       setText("confRoom", `${bookingState.room.room_type} · Room ${bookingState.room.room_number}`);
       setText("confDates", `${formatBookingDate(bookingState.search.checkIn)} - ${formatBookingDate(bookingState.search.checkOut)}`);
@@ -500,6 +580,8 @@ async function initBookingPage() {
       showBookingStatus(`We couldn’t complete the booking: ${text}`);
     }
   });
+
+  await restoreBookingDraft();
 }
 
 initBookingPage().catch((error) => {
