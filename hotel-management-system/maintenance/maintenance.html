@@ -76,11 +76,11 @@
 
       <section class="mt-dashboard-grid" aria-label="Maintenance dashboard details" data-page="dashboard">
         <article class="mt-panel">
-          <div class="mt-section-title"><div><p class="mt-kicker">PREVENTIVE CARE</p><h2>Upcoming Preventive Maintenance</h2><p>Saved maintenance schedule items coming due.</p></div><span class="mt-count" id="upcomingPreviewCount"></span></div>
+          <div class="mt-section-title"><div><p class="mt-kicker">PREVENTIVE CARE</p><h2>Upcoming Preventive Maintenance</h2></div><span class="mt-count" id="upcomingPreviewCount"></span></div>
           <ul class="mt-dashboard-list" id="upcomingPreview"></ul>
         </article>
         <article class="mt-panel">
-          <div class="mt-section-title"><div><p class="mt-kicker">FIELD OPERATIONS</p><h2>Maintenance Staff on Duty</h2><p>Active Maintenance shifts recorded in the system.</p></div><strong class="mt-dashboard-number" id="staffOnDutyCount">—</strong></div>
+          <div class="mt-section-title"><div><p class="mt-kicker">FIELD OPERATIONS</p><h2>Maintenance Staff on Duty</h2></div><strong class="mt-dashboard-number" id="staffOnDutyCount">—</strong></div>
           <p class="mt-empty-note" id="maintenanceShiftStatus" role="status">Loading Maintenance shift records...</p>
           <div class="mt-form-actions">
             <button class="mt-button mt-button-primary mt-button-small" type="button" id="startShiftButton" hidden>Start shift</button>
@@ -93,14 +93,14 @@
           <ul class="mt-dashboard-list" id="lowStockPartsList"></ul>
         </article>
         <article class="mt-panel">
-          <div class="mt-section-title"><div><p class="mt-kicker">EQUIPMENT &amp; FACILITIES</p><h2>Equipment Requiring Attention</h2><p>Open equipment-related maintenance requests.</p></div><span class="mt-count" id="equipmentAttentionCount"></span></div>
+          <div class="mt-section-title"><div><p class="mt-kicker">EQUIPMENT &amp; FACILITIES</p><h2>Equipment Requiring Attention</h2></div><span class="mt-count" id="equipmentAttentionCount"></span></div>
           <ul class="mt-dashboard-list" id="equipmentAttentionList"></ul>
         </article>
       </section>
 
       <section class="mt-panel" aria-labelledby="requestsTitle" id="maintenanceRequests" data-page="maintenance-requests">
         <div class="mt-section-title">
-          <div><p class="mt-kicker">SERVICE DESK</p><h2 id="requestsTitle">Maintenance requests</h2><p>Log, find, and manage reported issues across the property.</p></div>
+          <div><p class="mt-kicker">SERVICE DESK</p><h2 id="requestsTitle">Maintenance requests</h2></div>
           <div class="mt-request-heading-actions"><span class="mt-live"><span></span> Live database</span><button class="mt-button mt-button-primary mt-button-small" type="button" id="newRequestFromListButton">＋ New request</button></div>
         </div>
         <div class="mt-filters request-filters">
@@ -120,12 +120,12 @@
 
       <section class="mt-panel" id="workOrders" aria-labelledby="workOrdersTitle" data-page="work-orders">
         <div class="mt-section-title">
-          <div><p class="mt-kicker">FIELD OPERATIONS</p><h2 id="workOrdersTitle">Work orders</h2><p>Accept a request first, then update its work status here.</p></div>
+          <div><p class="mt-kicker">FIELD OPERATIONS</p><h2 id="workOrdersTitle">Work orders</h2></div>
           <span class="mt-count" id="workOrderCount"></span>
         </div>
         <div class="mt-table-wrap">
           <table>
-            <thead><tr><th>Work order</th><th>Task description</th><th>Location</th><th>Technician</th><th>Priority</th><th>Due date</th><th>Task status</th></tr></thead>
+            <thead><tr><th>Work order</th><th>Task description</th><th>Location</th><th>Technician</th><th>Priority</th><th>Due date</th><th>Task status</th><th>Action</th></tr></thead>
             <tbody id="workOrdersBody"></tbody>
           </table>
         </div>
@@ -133,7 +133,7 @@
 
       <section class="mt-panel" id="maintenanceSchedule" aria-labelledby="scheduleTitle" data-page="preventive-maintenance">
         <div class="mt-section-title">
-          <div><p class="mt-kicker">PREVENTIVE CARE</p><h2 id="scheduleTitle">Maintenance schedule</h2><p>Upcoming inspections, repairs, and preventive maintenance.</p></div>
+          <div><p class="mt-kicker">PREVENTIVE CARE</p><h2 id="scheduleTitle">Maintenance schedule</h2></div>
           <button class="mt-button mt-button-primary mt-button-small" type="button" id="newScheduleButton">＋ Schedule maintenance</button>
         </div>
         <form class="mt-schedule-form" id="scheduleForm" hidden>
@@ -150,7 +150,7 @@
 
       <section class="mt-panel" aria-labelledby="staffTitle" data-page="maintenance-staff">
         <div class="mt-section-title">
-          <div><p class="mt-kicker">FIELD OPERATIONS</p><h2 id="staffTitle">Maintenance Staff Assignments</h2><p>Staff assigned to open maintenance work, from current request records.</p></div>
+          <div><p class="mt-kicker">FIELD OPERATIONS</p><h2 id="staffTitle">Maintenance Staff Assignments</h2></div>
           <span class="mt-count" id="maintenanceStaffCount"></span>
         </div>
         <div class="mt-table-wrap">
@@ -163,7 +163,7 @@
 
       <section class="mt-panel" aria-labelledby="facilitiesTitle" data-page="facilities-equipment">
         <div class="mt-section-title">
-          <div><p class="mt-kicker">FACILITIES &amp; EQUIPMENT</p><h2 id="facilitiesTitle">Equipment Requiring Attention</h2><p>Open requests categorized as equipment or facility issues.</p></div>
+          <div><p class="mt-kicker">FACILITIES &amp; EQUIPMENT</p><h2 id="facilitiesTitle">Equipment Requiring Attention</h2></div>
         </div>
         <div class="mt-table-wrap">
           <table>
@@ -171,16 +171,38 @@
             <tbody id="equipmentRequestsBody"></tbody>
           </table>
         </div>
+        <div class="mt-room-blocks">
+          <div class="mt-section-title">
+            <div><p class="mt-kicker">ROOM CONTROL</p><h3>Room maintenance blocks</h3></div>
+          </div>
+          <div class="mt-table-wrap">
+            <table>
+              <thead><tr><th>Room</th><th>Current status</th><th>Cleaning status</th><th>Action</th></tr></thead>
+              <tbody id="maintenanceRoomBlocksBody"></tbody>
+            </table>
+          </div>
+        </div>
+        <div class="mt-repeat-problems">
+          <div class="mt-section-title">
+            <div><p class="mt-kicker">REPEAT ISSUES</p><h3>Rooms and equipment with repeated problems</h3></div>
+          </div>
+          <div class="mt-table-wrap">
+            <table>
+              <thead><tr><th>Room / location</th><th>Category</th><th>Occurrences</th><th>Latest report</th></tr></thead>
+              <tbody id="repeatProblemsBody"></tbody>
+            </table>
+          </div>
+        </div>
       </section>
 
       <section class="mt-panel" aria-labelledby="sparePartsTitle" data-page="spare-parts">
         <div class="mt-section-title">
-          <div><p class="mt-kicker">INVENTORY</p><h2 id="sparePartsTitle">Spare Parts &amp; Inventory</h2><p>Manage repair parts, stock levels, and work-order usage.</p></div>
+          <div><p class="mt-kicker">INVENTORY</p><h2 id="sparePartsTitle">Spare Parts &amp; Inventory</h2></div>
         </div>
         <div class="mt-inventory-state" id="inventoryState" role="status" hidden></div>
         <form class="mt-inventory-form" id="sparePartForm">
           <input type="hidden" name="id" />
-          <div class="mt-form-intro"><strong id="sparePartFormTitle">Add a spare part</strong><span>Opening stock is recorded in inventory history.</span></div>
+          <div class="mt-form-intro"><strong id="sparePartFormTitle">Add a spare part</strong></div>
           <div class="mt-field"><label for="partName">Part name</label><input id="partName" name="part_name" required maxlength="120" /></div>
           <div class="mt-field"><label for="partCategory">Part category</label><select id="partCategory" name="category" required>
             <option>Electrical Parts</option><option>Plumbing Parts</option><option>Air Conditioning Parts</option><option>Hardware and Fasteners</option><option>Lighting Components</option><option>Appliance Parts</option><option>General Repair Materials</option>
@@ -208,7 +230,7 @@
         </div>
 
         <div class="mt-inventory-subsection">
-          <div class="mt-section-title"><div><p class="mt-kicker">STOCK CONTROL</p><h3>Record stock movement</h3><p>Stock-out entries must be linked to an open maintenance request.</p></div></div>
+          <div class="mt-section-title"><div><p class="mt-kicker">STOCK CONTROL</p><h3>Record stock movement</h3></div></div>
           <form class="mt-stock-movement-form" id="stockMovementForm">
             <div class="mt-field"><label for="movementPart">Spare part</label><select id="movementPart" name="part_id" required></select></div>
             <div class="mt-field"><label for="movementType">Movement</label><select id="movementType" name="movement_type" required><option value="in">Stock in</option><option value="out">Stock out for repair</option></select></div>
@@ -220,7 +242,7 @@
         </div>
 
         <div class="mt-inventory-subsection">
-          <div class="mt-section-title"><div><p class="mt-kicker">AUDIT TRAIL</p><h3>Inventory transaction history</h3><p>Opening balances and every stock-in or repair usage entry.</p></div></div>
+          <div class="mt-section-title"><div><p class="mt-kicker">AUDIT TRAIL</p><h3>Inventory transaction history</h3></div></div>
           <div class="mt-table-wrap">
             <table>
               <thead><tr><th>Date</th><th>Part</th><th>Movement</th><th>Quantity</th><th>Work order</th><th>Recorded by</th><th>Notes</th></tr></thead>
@@ -232,12 +254,12 @@
 
       <section class="mt-panel" id="maintenanceHistory" aria-labelledby="historyTitle" data-page="repair-history">
         <div class="mt-section-title">
-          <div><p class="mt-kicker">COMPLETED WORK</p><h2 id="historyTitle">Maintenance history</h2><p>Completed and previous repairs, with their technicians and close-out dates.</p></div>
-          <div class="mt-field history-search"><label for="historySearch">Search history</label><input id="historySearch" type="search" placeholder="Search title, location or technician" /></div>
+          <div><p class="mt-kicker">COMPLETED WORK</p><h2 id="historyTitle">Maintenance history</h2></div>
+          <div class="mt-field history-search"><label for="historySearch">Search history</label><input id="historySearch" type="search" placeholder="Search repair, room, location or technician" /></div>
         </div>
         <div class="mt-table-wrap">
           <table>
-            <thead><tr><th>Repair</th><th>Location</th><th>Assigned technician</th><th>Date completed</th><th>Status</th></tr></thead>
+            <thead><tr><th>Repair</th><th>Room</th><th>Location</th><th>Assigned technician</th><th>Date completed</th><th>Status</th></tr></thead>
             <tbody id="historyBody"></tbody>
           </table>
         </div>
@@ -245,7 +267,8 @@
 
       <section class="mt-panel" id="maintenanceReports" aria-labelledby="reportsTitle" data-page="reports">
         <div class="mt-section-title">
-          <div><p class="mt-kicker">PROPERTY INSIGHTS</p><h2 id="reportsTitle">Maintenance reports</h2><p>Filter maintenance activity to review request volumes and status.</p></div>
+          <div><p class="mt-kicker">PROPERTY INSIGHTS</p><h2 id="reportsTitle">Maintenance reports</h2></div>
+          <button type="button" class="mt-button mt-button-outline mt-button-small" id="downloadReportCsv">Download CSV</button>
         </div>
         <div class="mt-filters report-filters">
           <div class="mt-field"><label for="reportFrom">From date</label><input id="reportFrom" type="date" /></div>
@@ -262,11 +285,23 @@
           <article><span>Matching requests</span><strong id="reportTotal">0</strong></article>
         </div>
         <p class="mt-report-caption" id="reportCaption"></p>
+        <div class="mt-report-history">
+          <div class="mt-section-title">
+            <div><p class="mt-kicker">COMPLETED WORK</p><h3>Completed maintenance history</h3></div>
+            <span class="mt-count" id="reportHistoryCount">0 records</span>
+          </div>
+          <div class="mt-table-wrap">
+            <table>
+              <thead><tr><th>Repair</th><th>Location</th><th>Category</th><th>Technician</th><th>Priority</th><th>Date completed</th></tr></thead>
+              <tbody id="reportHistoryBody"></tbody>
+            </table>
+          </div>
+        </div>
       </section>
 
       <section class="mt-panel" aria-labelledby="activityTitle" data-page="dashboard">
         <div class="mt-section-title">
-          <div><p class="mt-kicker">PROPERTY PULSE</p><h2 id="activityTitle">Recent maintenance activity</h2><p>A running record of the latest changes.</p></div>
+          <div><p class="mt-kicker">PROPERTY PULSE</p><h2 id="activityTitle">Recent maintenance activity</h2></div>
         </div>
         <ol class="mt-activity-list" id="activityList"></ol>
       </section>

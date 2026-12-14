@@ -28,7 +28,7 @@
   const nightsOf = (r) =>
     Math.max(0, Math.round((new Date(`${r.check_out}T00:00:00`) - new Date(`${r.check_in}T00:00:00`)) / 86400000));
   const stayOf = (r) => `${formatDate(r.check_in)} → ${formatDate(r.check_out)} (${nightsOf(r)} night/s)`;
-  const guestCountOf = (r) => `${Number(r.adults || 0) + Number(r.children || 0)} (${r.adults} adult/s, ${r.children} child(ren))`;
+  const guestCountOf = (r) => `${r.adults ?? 0} adult(s) · ${r.children ?? 0} child(ren)`;
   const matches = (query, values) =>
     !query || values.some((value) => String(value || "").toLowerCase().includes(query));
   const noteOf = (r) => String(r.status_note || "");
@@ -42,34 +42,110 @@
     if (cancelledByGuest(r)) return "Cancelled by guest";
     return humanize(r.status);
   };
+  const cleanRequestText = (value) => String(value || "")
+    .replace(/\r\n?/g, "\n")
+    .split("\n")
+    .map((line) => {
+      const text = line.trim();
+      const marker = internalMarkerText(text);
+      return marker ? text.slice(marker.length).trim() : text;
+    })
+    .filter(Boolean)
+    .join(" · ");
+  const internalMarkerText = (line) => {
+    const text = String(line || "").trim();
+    if (!text.startsWith("[")) return "";
+    const close = text.indexOf("]");
+    if (close < 0) return "";
+    return text.slice(0, close + 1);
+  };
+  const internalRequestLine = (line) => {
+    const marker = internalMarkerText(line).toLowerCase();
+    return marker.startsWith("[guest change request") || marker.startsWith("[change request handled") || marker.startsWith("[request handled");
+  };
+  const stripInternalRequestPrefix = (line) => {
+    const text = String(line || "").trim();
+    const marker = internalMarkerText(text);
+    return marker ? text.slice(marker.length).trim() : text;
+  };
+  const specialRequestsOf = (value) => String(value || "")
+    .replace(/\r\n?/g, "\n")
+    .split("\n")
+    .map((line) => line.trim())
+    .filter((line) => line && !internalRequestLine(line))
+    .join("\n")
+    .trim();
+  const internalRequestLinesOf = (value) => String(value || "")
+    .replace(/\r\n?/g, "\n")
+    .split("\n")
+    .map((line) => line.trim())
+    .filter(internalRequestLine);
+  const handledRequestLinesOf = (r) => String(r.special_requests || "")
+    .replace(/\r\n?/g, "\n")
+    .split("\n")
+    .map((line) => line.trim())
+    .filter(internalRequestLine)
+    .filter((line) => {
+      const marker = internalMarkerText(line).toLowerCase();
+      return marker.startsWith("[change request handled") || marker.startsWith("[request handled");
+    });
+  const openRequestEntriesOf = (r) => {
+    const handledTexts = handledRequestLinesOf(r).map(stripInternalRequestPrefix).filter(Boolean);
+    return String(r.special_requests || "")
+      .replace(/\r\n?/g, "\n")
+      .split("\n")
+      .map((line) => line.trim())
+      .filter((line) => internalMarkerText(line).toLowerCase().startsWith("[guest change request"))
+      .map((line) => ({ marker: line, text: stripInternalRequestPrefix(line) }))
+      .filter((entry) => entry.text && !handledTexts.includes(entry.text));
+  };
+  const openRequestsOf = (r) => openRequestEntriesOf(r).map((entry) => entry.text);
+  const handledRequestEntriesOf = (r) => {
+    const lines = String(r.special_requests || "")
+      .replace(/\r\n?/g, "\n")
+      .split("\n")
+      .map((line) => line.trim())
+      .filter(Boolean);
+    const requests = lines
+      .filter((line) => internalMarkerText(line).toLowerCase().startsWith("[change request handled"))
+      .map((line) => stripInternalRequestPrefix(line));
+    const outcomes = lines
+      .filter((line) => internalMarkerText(line).toLowerCase().startsWith("[request handled"))
+      .map((line) => stripInternalRequestPrefix(line));
+    if (requests.length) {
+      return requests.map((request, index) => ({
+        request,
+        outcome: outcomes[index] || outcomes[0] || ""
+      })).filter((entry) => entry.request);
+    }
+    return outcomes.map((outcome) => ({ request: "", outcome }));
+  };
+  const handledRequestsOf = (r) => handledRequestEntriesOf(r);
   const hasOpenRequest = (r) =>
-    ["pending", "reserved"].includes(r.status) && String(r.special_requests || "").includes(REQUEST_MARK);
-  const openRequestsOf = (r) =>
-    String(r.special_requests || "").split("\n").filter((line) => line.startsWith(REQUEST_MARK));
+    ["pending", "reserved"].includes(r.status) && openRequestsOf(r).length > 0;
 
   const isRejected = () => false; // "Rejected" no longer exists: it is now "Cancelled by hotel".
   const outcomeLabel = (r) => (r.status === "no_show" ? "No show" : statusLabel(r));
 
   function lastMonths(count) {
-    const now = new Date();
+    const [year, month, day] = manilaDateString().split("-").map(Number);
+    const now = new Date(Date.UTC(year, month - 1, day));
     return Array.from({ length: count }, (_, index) => {
-      const month = new Date(now.getFullYear(), now.getMonth() - (count - 1 - index), 1);
+      const month = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - (count - 1 - index), 1));
       return {
-        key: `${month.getFullYear()}-${String(month.getMonth() + 1).padStart(2, "0")}`,
-        label: month.toLocaleDateString(undefined, { month: "short", year: "numeric" })
+        key: `${month.getUTCFullYear()}-${String(month.getUTCMonth() + 1).padStart(2, "0")}`,
+        label: new Intl.DateTimeFormat(undefined, { month: "short", year: "numeric", timeZone: HOTEL_TIME_ZONE }).format(month)
       };
     });
   }
 
   function shiftDate(value, days) {
-    const date = new Date(`${value}T00:00:00`);
-    date.setDate(date.getDate() + days);
-    return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
+    return calendarDateOffset(value, days);
   }
 
   function dayOf(iso) {
     const date = new Date(iso);
-    return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
+    return manilaDateString(date);
   }
 
   function smallButton(label, primary, onClick) {
@@ -95,13 +171,15 @@ function askReason(question) {
       area = overlay.querySelector(".reason-dialog-area");
       error = overlay.querySelector(".reason-dialog-error");
       buttons = overlay.querySelector(".reason-dialog-actions");
+      const title = overlay.querySelector("h3");
+      if (title) title.textContent = /^How was this request handled/i.test(question) ? "Request handled" : "Cancel reservation";
     } else {
       overlay = document.createElement("div");
       overlay.className = "reason-dialog-overlay";
       const card = document.createElement("div");
       card.className = "reason-dialog-card";
       const title = document.createElement("h3");
-      title.textContent = "Cancel reservation";
+      title.textContent = /^How was this request handled/i.test(question) ? "Request handled" : "Cancel reservation";
       text = document.createElement("p");
       text.className = "reason-dialog-question";
       area = document.createElement("textarea");
@@ -214,12 +292,11 @@ function askReason(question) {
   }
 
   /* ---------- edit panel (dates, room, guests, requests) ---------- */
-  async function openEditPanel(host, r, refreshName) {
+  async function openEditPanel(host, r, refreshName, selectedRequest = null) {
     host.replaceChildren();
     const panel = addPanel(
       host,
       `Edit reservation · ${guestName(r)}`,
-      "Change the dates, room, guest count or requests. The nightly rate follows the official rate of the room you choose. A reservation that already has an invoice must be changed by a manager."
     );
     const checkIn = makeInput("Check-in date", "orCheckIn", "date");
     checkIn.input.min = todayLocal();
@@ -236,8 +313,17 @@ function askReason(question) {
     children.input.max = "20";
     children.input.value = r.children;
     const room = makeSelect("Room", "orRoom", [[String(r.room_id), `${roomLabel(r)} (current)`]]);
+    const changeRequest = makeInput("Change request", "orChangeRequest", "textarea", false);
+    changeRequest.input.value = selectedRequest?.text || "";
+    changeRequest.input.readOnly = true;
+    changeRequest.input.style.height = "94px";
+    changeRequest.input.style.resize = "none";
+    changeRequest.wrapper.style.gridColumn = "2";
     const requests = makeInput("Special requests", "orRequests", "textarea", false);
-    requests.input.value = r.special_requests || "";
+    requests.input.value = specialRequestsOf(r.special_requests);
+    requests.input.style.height = "94px";
+    requests.input.style.resize = "none";
+    requests.wrapper.style.gridColumn = "1";
 
     const loadRooms = async () => {
       if (!checkIn.input.value || !checkOut.input.value || checkOut.input.value <= checkIn.input.value) return;
@@ -272,40 +358,65 @@ function askReason(question) {
     };
     [checkIn.input, checkOut.input].forEach((input) => input.addEventListener("change", loadRooms));
 
-    const form = makeForm(panel, [checkIn, checkOut, adults, children, room, requests], "Save changes", async () => {
-      if (checkIn.input.value <= todayLocal()) {
-        const { data: roomStates, error: roomStateError } = await sb.rpc("get_room_cleaning_states", {
-          p_room_ids: [String(room.input.value)]
-        });
-        if (roomStateError) {
-          notify(`Unable to verify room readiness: ${roomStateError.message}`, "error");
-          return;
+    const form = makeForm(panel, [checkIn, checkOut, adults, children, room, requests, changeRequest], "Save changes", async () => {
+      const saveButton = form.querySelector("button[type='submit']") || form.querySelector(".form-actions button");
+      const restoreSaveButton = () => {
+        if (saveButton) {
+          saveButton.disabled = false;
+          saveButton.textContent = "Save changes";
         }
-        const roomState = (roomStates || []).find((item) => String(item.room_id) === String(room.input.value));
-        if (!roomState) {
-          notify("Unable to verify room readiness. Refresh and try again.", "error");
-          return;
-        }
-        if (!isRoomReadyForCheckIn(roomState)) {
-          notify("This room is not ready for an immediate stay. Housekeeping must mark it clean first.", "error");
-          return;
-        }
+      };
+      const withRpcTimeout = (promise) => Promise.race([
+        promise,
+        new Promise((_, reject) => window.setTimeout(() => reject(new Error("The save request timed out. Check your connection and try again.")), 20000))
+      ]);
+
+      if (saveButton) {
+        saveButton.disabled = true;
+        saveButton.textContent = "Saving...";
       }
-      const { error } = await sb.rpc("officer_update_reservation", {
-        p_reservation_id: r.id,
-        p_room_id: Number(room.input.value),
-        p_check_in: checkIn.input.value,
-        p_check_out: checkOut.input.value,
-        p_adults: Number(adults.input.value),
-        p_children: Number(children.input.value || 0),
-        p_special_requests: requests.input.value.trim() || null
-      });
-      if (error) {
-        notify(error.message, "error");
-        return;
+
+      try {
+        if (checkIn.input.value <= todayLocal()) {
+          const { data: roomStates, error: roomStateError } = await withRpcTimeout(sb.rpc("get_room_cleaning_states", {
+            p_room_ids: [String(room.input.value)]
+          }));
+          if (roomStateError) throw new Error(`Unable to verify room readiness: ${roomStateError.message}`);
+          const roomState = (roomStates || []).find((item) => String(item.room_id) === String(room.input.value));
+          if (!roomState) throw new Error("Unable to verify room readiness. Refresh and try again.");
+          if (!isRoomReadyForCheckIn(roomState)) {
+            throw new Error("This room is not ready for an immediate stay. Housekeeping must mark it clean first.");
+          }
+        }
+
+        const visibleRequests = requests.input.value.trim();
+        const internalRequests = internalRequestLinesOf(r.special_requests)
+          .filter((line) => !selectedRequest || line.trim() !== selectedRequest.marker);
+        if (selectedRequest) {
+          const handledRequest = selectedRequest.marker.replace("[Guest change request", "[Change request handled");
+          internalRequests.push(handledRequest);
+          internalRequests.push(`[Request handled ${todayLocal()}] Reservation updated to match the guest's request.`);
+        }
+        const savedRequests = [visibleRequests, ...internalRequests].filter(Boolean).join("\n") || null;
+        const { error } = await withRpcTimeout(sb.rpc("officer_update_reservation", {
+          p_reservation_id: r.id,
+          p_room_id: Number(room.input.value),
+          p_check_in: checkIn.input.value,
+          p_check_out: checkOut.input.value,
+          p_adults: Number(adults.input.value),
+          p_children: Number(children.input.value || 0),
+          p_special_requests: savedRequests
+        }));
+        if (error) throw error;
+
+        notify(selectedRequest ? "Reservation updated and change request marked handled." : "Reservation updated.");
+        await renderModule(refreshName);
+      } catch (error) {
+        console.error("Reservation save failed:", error);
+        notify(error?.message || "Unable to save reservation changes.", "error");
+      } finally {
+        restoreSaveButton();
       }
-      notify("Reservation updated.");
-      await renderModule(refreshName);
     });
     form.querySelector(".form-actions").appendChild(smallButton("Close", false, () => host.replaceChildren()));
     await loadRooms();
@@ -367,7 +478,7 @@ function askReason(question) {
 
   window.ReservationDeskCore = {
     RES_SELECT, ROUTES, REQUEST_MARK, hm, guestName, roomLabel, contactOf, nightsOf, stayOf, guestCountOf,
-    matches, statusLabel, hasOpenRequest, openRequestsOf, isRejected, outcomeLabel, lastMonths, shiftDate, dayOf,
+    matches, statusLabel, hasOpenRequest, openRequestsOf, openRequestEntriesOf, handledRequestsOf, cleanRequestText, specialRequestsOf, isRejected, outcomeLabel, lastMonths, shiftDate, dayOf,
     smallButton, askReason, runRpc, invokeConfirmationEmail, loadConfirmationStatuses, emailConfirmation,
     printConfirmation, openEditPanel, decisionButtons, actionCell, addCancelButtons, cleanNote
   };

@@ -22,7 +22,6 @@
     const panel = addPanel(
       content,
       "Booking calendar",
-      "Each row is a room and each column is a night. Click a coloured cell for the booking details."
     );
     const start = makeInput("Start date", "orCalStart", "date", false);
     start.input.value = todayLocal();
@@ -75,7 +74,7 @@
       dates.forEach((date) => {
         const th = document.createElement("th");
         th.className = "calendar-date-heading";
-        const weekday = new Date(`${date}T00:00:00`).toLocaleDateString(undefined, { weekday: "short" });
+        const weekday = formatManilaDate(date, { weekday: "short" });
         th.textContent = `${weekday}\n${date.slice(5)}`;
         head.appendChild(th);
       });
@@ -114,7 +113,7 @@
   /* ---------- room availability ---------- */
   async function renderAvailabilityPage(content) {
     const types = await loadRowsByRole("room_types", "id,name,description,capacity,nightly_rate,active", "name");
-    const panel = addPanel(content, "Room availability", "Check which rooms are free for a date range and what they cost for the stay.");
+    const panel = addPanel(content, "Room availability");
     const checkIn = makeInput("Check-in", "orAvailIn", "date");
     checkIn.input.min = todayLocal();
     checkIn.input.value = dateOffset(1);
@@ -173,7 +172,7 @@
     panel.appendChild(search);
     panel.appendChild(results);
 
-    const ratesPanel = addPanel(content, "Room types and rates", "Official nightly rates.");
+    const ratesPanel = addPanel(content, "Room types and rates");
     makeTable(
       ratesPanel,
       ["Room type", "Description", "Capacity", "Nightly rate", "Status"],

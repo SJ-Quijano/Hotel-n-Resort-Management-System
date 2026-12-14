@@ -4,7 +4,7 @@ function roomReadinessLabel(room) {
   if (room.status === "occupied") return "Occupied";
   const cleaningStatus = room.cleaning_status;
   const cleanliness = ["dirty", "cleaning", "clean", "inspected"].includes(cleaningStatus)
-    ? cleaningStatus.toUpperCase()
+    ? cleaningStatus === "inspected" ? "CLEAN" : cleaningStatus.toUpperCase()
     : null;
   if (room.status === "cleaning" && !["dirty", "cleaning"].includes(cleaningStatus)) return "CLEANING";
   if (room.status === "reserved") return `Reserved${cleanliness ? ` · ${cleanliness}` : ""}`;
@@ -319,6 +319,9 @@ async function renderFacilities(content) {
   const serviceName = makeInput("Service name", "facilityName");
   const serviceDescription = makeInput("Description", "facilityDescription", "textarea", false);
   const servicePrice = makeInput("Unit price", "facilityPrice", "number");
+  serviceName.wrapper.classList.add("service-editor-name");
+  servicePrice.wrapper.classList.add("service-editor-price");
+  serviceDescription.wrapper.classList.add("service-editor-description");
   servicePrice.input.min = "0";
   servicePrice.input.step = "0.01";
 
@@ -337,7 +340,7 @@ async function renderFacilities(content) {
 
   if (activeRole === "manager") {
     formPanel = addPanel(page, "Add a service", "A new service can be posted to a guest reservation. Prices are set here.");
-    const form = makeForm(formPanel, [serviceName, serviceDescription, servicePrice], "Add service", async (f) => {
+    const form = makeForm(formPanel, [serviceName, servicePrice, serviceDescription], "Add service", async (f) => {
       const price = Number(servicePrice.input.value);
       const values = {
         name: serviceName.input.value.trim(),
@@ -353,6 +356,7 @@ async function renderFacilities(content) {
       resetForm(f);
       renderModule("Facilities & Amenities");
     });
+    form.classList.add("service-editor-form");
     formButton = form.querySelector('button[type="submit"]');
     cancelEdit = document.createElement("button");
     cancelEdit.type = "button";
@@ -437,7 +441,7 @@ async function renderMaintenance(content) {
     cell(row, request.title);
     cell(row, request.rooms?.room_number || "Common area");
     cell(row, humanize(request.priority));
-    cell(row, new Date(request.created_at).toLocaleDateString());
+    cell(row, formatManilaDate(request.created_at));
     cell(row, request.description);
     cell(row, humanize(request.status));
     if (canManage) {

@@ -53,7 +53,7 @@ async function renderManagerOverview() {
   addOverviewStat(stats, "Unpaid invoices", unpaid === null ? "—" : unpaid.count, "Invoices with a balance");
   panel.appendChild(stats);
   content.appendChild(panel);
-  const occupiedPanel = addPanel(content, "Rooms occupied right now", "Which room is in use, its type, and who is staying.");
+  const occupiedPanel = addPanel(content, "Rooms occupied right now");
   makeTable(occupiedPanel, ["Room", "Type", "Guest", "Guests", "Check-out"],
     [...stays].sort((a, b) => String(a.rooms?.room_number).localeCompare(String(b.rooms?.room_number), undefined, { numeric: true })),
     (s, row) => {
@@ -68,11 +68,12 @@ async function renderManagerOverview() {
 
 
 async function renderAccountantOverview() {
-  const { content, panel } = setContentTitle("At a glance", "Money in and money still owed.");
+  const { content, panel } = setContentTitle("At a glance");
   const today = todayLocal();
   const monthStart = `${today.slice(0, 7)}-01`;
-  const nextMonth = new Date(`${monthStart}T00:00:00`);
-  nextMonth.setMonth(nextMonth.getMonth() + 1);
+  const [year, month] = monthStart.split("-").map(Number);
+  const nextMonthStart = new Date(Date.UTC(year, month, 1));
+  const nextMonthBoundary = `${nextMonthStart.getUTCFullYear()}-${String(nextMonthStart.getUTCMonth() + 1).padStart(2, "0")}-01`;
   const safe = async (task) => {
     try { return await task(); } catch (error) { notify(error.message, "error"); return null; }
   };
@@ -82,7 +83,7 @@ async function renderAccountantOverview() {
     return rows.reduce((sum, row) => sum + Number(row.amount || 0), 0);
   });
   const paidToday = await collected(localDayStart(today), nextLocalDayStart(today));
-  const paidMonth = await collected(localDayStart(monthStart), nextMonth.toISOString());
+  const paidMonth = await collected(localDayStart(monthStart), manilaMidnightIso(nextMonthBoundary));
   const owed = await safe(async () => {
     const invoices = await loadAllRows("invoices", "id,total", (q) => q.neq("status", "void"), "issued_at");
     const payments = await loadAllRows("payments", "invoice_id,amount", (q) => q.eq("status", "completed"), "paid_at");
@@ -177,13 +178,11 @@ async function loadAllRows(table, selection, applyFilters, orderColumn) {
 }
 
 function localDayStart(date) {
-  return new Date(`${date}T00:00:00`).toISOString();
+  return manilaMidnightIso(date);
 }
 
 function nextLocalDayStart(date) {
-  const next = new Date(`${date}T00:00:00`);
-  next.setDate(next.getDate() + 1);
-  return next.toISOString();
+  return manilaMidnightIso(calendarDateOffset(date, 1));
 }
 
 async function renderModule(name) {

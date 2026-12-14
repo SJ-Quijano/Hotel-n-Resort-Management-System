@@ -46,7 +46,7 @@
             </div>
             <div>
               <label for="checkInTime">Arrival time</label>
-              <input id="checkInTime" name="checkInTime" type="time" value="15:00" required />
+              <input id="checkInTime" name="checkInTime" type="time" required />
             </div>
             <div>
               <label for="checkOut">Check-out date</label>
@@ -54,7 +54,7 @@
             </div>
             <div>
               <label for="checkOutTime">Departure time</label>
-              <input id="checkOutTime" name="checkOutTime" type="time" value="11:00" required />
+              <input id="checkOutTime" name="checkOutTime" type="time" required />
             </div>
             <div>
               <label for="adults">Adults</label>
@@ -173,7 +173,12 @@
         <div class="booking-confirm-mark" aria-hidden="true">✓</div>
         <p class="eyebrow">YOUR STAY IS RESERVED</p>
         <h2>We can’t wait to welcome you.</h2>
-        <p id="confirmationDetails">Your reservation reference is <strong id="confRef"></strong>. <span id="confRoom"></span>, <span id="confDates"></span>. Payment is due at the property.</p>
+        <div id="confirmationDetails" class="booking-confirmation-details">
+          <p>Your reservation reference is <strong id="confRef"></strong>.</p>
+          <p id="confRoom"></p>
+          <p id="confDates"></p>
+          <p>Payment is due at the property</p>
+        </div>
         <p class="booking-help" id="emailNote" role="status" aria-live="polite" hidden></p>
         <p id="redirectNote" role="status" aria-live="polite" hidden>Taking you back to <span id="redirectWhere"></span> in <span id="redirectSeconds"></span> <span id="redirectUnit">seconds</span>…</p>
         <a class="button button-primary" id="doneLink" href="home.html" data-member-text="Back to my dashboard">Back to home</a>
@@ -195,7 +200,7 @@
 
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script src="../shared/config.js"></script>
-  <script src="booking.js"></script>
+  <script src="booking.js?v=20261214-shortref"></script>
 </body>
 </html>
 

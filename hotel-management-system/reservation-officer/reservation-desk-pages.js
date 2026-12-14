@@ -4,14 +4,14 @@
 
   const core = window.ReservationDeskCore;
   const { RES_SELECT, guestName, roomLabel, contactOf, nightsOf, stayOf, guestCountOf, hm, matches,
-    statusLabel, hasOpenRequest, openRequestsOf, isRejected, outcomeLabel, shiftDate, dayOf,
+    statusLabel, hasOpenRequest, openRequestEntriesOf, specialRequestsOf, isRejected, outcomeLabel, shiftDate, dayOf,
     smallButton, askReason, runRpc, invokeConfirmationEmail, loadConfirmationStatuses,
     emailConfirmation, printConfirmation, openEditPanel, decisionButtons } = core;
 
   async function overview() {
     const today = todayLocal();
     const weekEnd = shiftDate(today, 7);
-    const { content, panel } = setContentTitle("Reservations desk", `${formatDate(today)} · bookings that need a decision.`);
+    const { content, panel } = setContentTitle("Reservations desk", `${formatDate(today)} `);
     const reservations = await loadRowsByRole("reservations", RES_SELECT, "created_at");
 
     const pending = reservations
@@ -36,23 +36,24 @@
     panel.appendChild(stats);
     content.appendChild(panel);
 
-    const pendingPanel = addPanel(content, "Awaiting your decision", "Confirm or reject each online booking, oldest first.");
+    const pendingPanel = addPanel(content, "Awaiting your decision");
     makeTable(pendingPanel, ["Guest", "Contact", "Room", "Stay", "Guests", "Booked", "Decision"], pending, (r, row) => {
       cell(row, guestName(r));
       cell(row, contactOf(r));
       cell(row, roomLabel(r));
       cell(row, stayOf(r));
       cell(row, guestCountOf(r));
-      const booked = cell(row, r.created_at ? `${new Date(r.created_at).toLocaleDateString()}\n${new Date(r.created_at).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}` : "—");
+      const booked = cell(row, r.created_at ? `${formatManilaDate(r.created_at)}\n${formatManilaTime(r.created_at)}` : "—");
       booked.className = "booked-date";
       row.appendChild(decisionButtons(r, "Dashboard"));
     });
 
-    const requestPanel = addPanel(content, "Guest change requests", "Open Reservation Requests to act on them.");
-    makeTable(requestPanel, ["Guest", "Stay", "Request"], requests, (r, row) => {
-      cell(row, guestName(r));
-      cell(row, stayOf(r));
-      cell(row, openRequestsOf(r).join(" "));
+    const requestPanel = addPanel(content, "Guest change requests");
+    const requestEntries = requests.flatMap((r) => openRequestEntriesOf(r).map((entry) => ({ reservation: r, ...entry })));
+    makeTable(requestPanel, ["Guest", "Stay", "Request"], requestEntries, (entry, row) => {
+      cell(row, guestName(entry.reservation));
+      cell(row, stayOf(entry.reservation));
+      cell(row, entry.text);
     });
 
     const arrivalPanel = addPanel(content, "Confirmed arrivals in the next 7 days", "");
@@ -61,7 +62,7 @@
       cell(row, guestName(r));
       cell(row, roomLabel(r));
       cell(row, guestCountOf(r));
-      cell(row, r.special_requests);
+      cell(row, specialRequestsOf(r.special_requests));
     });
   }
 
@@ -80,7 +81,6 @@
     const panel = addPanel(
       content,
       "Guest booking details",
-      "View all bookings, guest details, status, and history. Edit active bookings and send confirmations. Pending bookings are confirmed or declined in Reservation Requests, and cancellations are made in Reservation Requests or Booking Changes."
     );
     const status = makeSelect(
       "Status",
@@ -100,10 +100,14 @@
     const to = makeInput("Check-in to", "orTo", "date", false);
     const search = makeInput("Search guest, phone, room or reference", "orSearch", "search", false);
     const toolbar = document.createElement("div");
-    toolbar.className = "toolbar";
+    toolbar.className = "toolbar reservation-register-toolbar";
     toolbar.append(status.wrapper, from.wrapper, to.wrapper, search.wrapper);
     panel.appendChild(toolbar);
+    const registerSummary = document.createElement("div");
+    registerSummary.className = "reservation-register-summary";
+    panel.appendChild(registerSummary);
     const box = document.createElement("div");
+    box.className = "reservation-register-table";
     panel.appendChild(box);
     const historyHost = document.createElement("div");
     content.appendChild(historyHost);
@@ -119,7 +123,7 @@
         cell(row, roomLabel(item));
         cell(row, stayOf(item));
         cell(row, statusLabel(item));
-        cell(row, item.created_at ? new Date(item.created_at).toLocaleDateString() : "—");
+        cell(row, item.created_at ? formatManilaDate(item.created_at) : "—");
       });
       historyHost.scrollIntoView({ behavior: "smooth", block: "start" });
     };
@@ -134,41 +138,61 @@
           (!to.input.value || r.check_in <= to.input.value) &&
           matches(query, [guestName(r), r.guests?.phone, r.guests?.email, r.rooms?.room_number, String(r.id).slice(0, 8)])
       );
+      registerSummary.textContent = `${shown.length} ${shown.length === 1 ? "booking" : "bookings"}`;
       makeTable(
         box,
-        ["Reference", "Guest", "Contact", "Room", "Stay", "Guests", "Status", "Requests", "Confirmation email", "Actions"],
+        ["Reference", "Guest", "Contact", "Room", "Stay", "Guests", "Status", "Requests", "Email Status", "Actions"],
         shown,
         (r, row) => {
           cell(row, String(r.id).slice(0, 8).toUpperCase());
           cell(row, guestName(r));
           cell(row, contactOf(r));
           cell(row, roomLabel(r));
-          cell(row, stayOf(r));
-          cell(row, guestCountOf(r));
-          cell(row, `${statusLabel(r)}${r.status_note ? ` · ${r.status_note}` : ""}`);
-          cell(row, r.special_requests);
+          const stay = cell(row, stayOf(r));
+          stay.className = "reservation-register-stay";
+          cell(row, `${r.adults ?? 0} adult(s) · ${r.children ?? 0} child(ren)`);
+          const statusCell = document.createElement("td");
+          statusCell.className = "reservation-register-status";
+          const statusPill = document.createElement("span");
+          statusPill.className = `reservation-status-pill reservation-status-${String(r.status || "unknown").replace(/[^a-z0-9]+/gi, "-")}`;
+          statusPill.textContent = statusLabel(r);
+          statusCell.appendChild(statusPill);
+          row.appendChild(statusCell);
+          const visibleRequests = specialRequestsOf(r.special_requests)
+            .replace(/\r\n/g, " · ")
+            .trim();
+          const requestCell = cell(row, visibleRequests || "—");
+          requestCell.className = "reservation-register-request";
+          requestCell.title = visibleRequests || "";
           const confirmationStatus = emailStatuses[r.id]?.status || "not-sent";
           const emailStatusCell = document.createElement("td");
-          emailStatusCell.textContent = {
+          emailStatusCell.className = "reservation-register-email";
+          const emailPill = document.createElement("span");
+          emailPill.className = `reservation-email-pill reservation-email-${confirmationStatus}`;
+          emailPill.textContent = {
             sent: "Sent",
             pending: "Pending",
             failed: "Failed",
             "not-sent": "Not sent"
           }[confirmationStatus] || "Unknown";
+          emailStatusCell.appendChild(emailPill);
           if (emailStatuses[r.id]?.last_error) emailStatusCell.title = emailStatuses[r.id].last_error;
           row.appendChild(emailStatusCell);
           const td = document.createElement("td");
+          const actions = document.createElement("div");
+          actions.className = "reservation-register-actions";
           if (["pending", "reserved"].includes(r.status)) {
-            td.appendChild(smallButton("Edit", false, () => openEditPanel(editHost, r, "Guest Booking Details")));
+            actions.appendChild(smallButton("Edit", false, () => openEditPanel(editHost, r, "Guest Booking Details")));
           }
           if (["pending", "reserved", "checked_in"].includes(r.status)) {
-            td.appendChild(smallButton(
+            actions.appendChild(smallButton(
               emailStatuses[r.id] ? "Resend email" : "Send email",
               false,
               (button) => emailConfirmation(r, button, emailStatuses, draw)
             ));
           }
-          td.appendChild(smallButton("History", false, () => showHistory(r)));
+          actions.appendChild(smallButton("History", false, () => showHistory(r)));
+          td.appendChild(actions);
           row.appendChild(td);
         }
       );
@@ -186,7 +210,6 @@
     const guestPanel = addPanel(
       content,
       "1 · Choose the guest",
-      "Search by name, phone number or email. If the guest is not registered yet, add them below."
     );
     const selectedBox = document.createElement("div");
     const finder = document.createElement("div");
@@ -301,7 +324,7 @@
     renderSelected();
 
     // Step 2: dates, guests and free rooms.
-    const stayPanel = addPanel(content, "2 · Dates and guests", "Choose the stay, then search for free rooms.");
+    const stayPanel = addPanel(content, "2 · Dates and guests");
     const checkIn = makeInput("Check-in", "orBookIn", "date");
     checkIn.input.min = todayLocal();
     checkIn.input.value = dateOffset(1);
@@ -330,7 +353,7 @@
         notify(`Reservation was saved, but its confirmation details could not be loaded: ${loadError?.message || "Reservation not found."}`, "error");
         return;
       }
-      const panel = addPanel(doneBox, "Reservation confirmed", `Reference: ${reservationId}`);
+      const panel = addPanel(doneBox, "Reservation confirmed", `Reference: ${String(reservationId).slice(0, 8).toUpperCase()}`);
       const summary = document.createElement("p");
       summary.textContent = `${guestName(created)} · ${roomLabel(created)} · ${stayOf(created)}`;
       const emailStatus = document.createElement("p");

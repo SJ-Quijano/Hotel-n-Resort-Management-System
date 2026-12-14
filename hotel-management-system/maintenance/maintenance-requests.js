@@ -111,6 +111,12 @@ function isOpenRequest(request) {
   return request.status !== "Completed" && request.status !== "Cancelled";
 }
 
+function hasActiveMaintenanceShift() {
+  return data.shifts.some((shift) =>
+    String(shift.staff_id) === String(currentUser.id) && !shift.ended_at
+  );
+}
+
 function getRequestMatches() {
   const term = $("requestSearch").value.trim().toLowerCase();
   const status = $("requestStatusFilter").value;
@@ -134,7 +140,10 @@ function renderRequests() {
     return;
   }
   requests.forEach((request) => {
+    const hasActiveShift = hasActiveMaintenanceShift();
     const row = document.createElement("tr");
+    const overdue = request.dueDate && request.status !== "Completed" && request.status !== "Cancelled" && request.dueDate < today;
+    if (overdue) row.classList.add("mt-overdue-row");
     row.dataset.requestId = request.id;
     const requestCell = document.createElement("td");
     requestCell.className = "request-cell";
@@ -154,7 +163,8 @@ function renderRequests() {
     const actions = document.createElement("td");
     const group = node("div", "mt-row-actions");
     const actionsToShow = [];
-    if (request.status !== "Completed" && request.status !== "Cancelled" && !request.assignedTo) actionsToShow.push(["accept", "Accept"]);
+    const canAccept = ["Pending", "Assigned"].includes(request.status) && !request.assignedTo;
+    if (canAccept) actionsToShow.push(["accept", "Accept"]);
     actionsToShow.push(["view", "View"]);
     if (request.status !== "Completed" && request.status !== "Cancelled") {
       actionsToShow.push(["cancel", request.source === "maintenance" ? "Cancel" : "Return"]);
@@ -164,6 +174,10 @@ function renderRequests() {
       button.type = "button";
       button.dataset.action = action;
       button.dataset.requestId = request.id;
+      if (action === "accept" && !hasActiveShift) {
+        button.disabled = true;
+        button.title = "Start a maintenance shift before accepting requests.";
+      }
       group.appendChild(button);
     });
     actions.appendChild(group);
@@ -180,11 +194,13 @@ function renderWorkOrders() {
     (Boolean(request.technician) || request.status === "Assigned" || request.status === "In Progress"));
   $("workOrderCount").textContent = `${orders.length} ${orders.length === 1 ? "active or assigned order" : "active or assigned orders"}`;
   if (!orders.length) {
-    emptyRow(body, 7, "Assign a technician to a request to create a work order.");
+    emptyRow(body, 8, "Assign a technician to a request to create a work order.");
     return;
   }
   orders.forEach((request) => {
     const row = document.createElement("tr");
+    const overdue = request.dueDate && request.status !== "Completed" && request.status !== "Cancelled" && request.dueDate < today;
+    if (overdue) row.classList.add("mt-overdue-row");
     appendCell(row, request.id);
     const taskCell = document.createElement("td");
     taskCell.className = "request-cell";
@@ -198,17 +214,18 @@ function renderWorkOrders() {
     row.appendChild(priorityCell);
     appendCell(row, formatDate(request.dueDate));
     const statusCell = document.createElement("td");
-    const select = node("select", "mt-status-select");
-    select.setAttribute("aria-label", `Update status for ${request.title}`);
-    select.dataset.statusId = request.id;
-    STATUSES.forEach((status) => {
-      const option = node("option", "", status);
-      option.value = status;
-      option.selected = status === request.status;
-      select.appendChild(option);
-    });
-    statusCell.appendChild(select);
+    statusCell.appendChild(badge(request.status, "status"));
     row.appendChild(statusCell);
+    const actionCell = node("td");
+    if (request.status === "In Progress") {
+      const completeButton = node("button", "mt-button mt-button-primary mt-button-small", "Complete");
+      completeButton.type = "button";
+      completeButton.dataset.completeRequest = request.id;
+      actionCell.appendChild(completeButton);
+    } else {
+      actionCell.textContent = "—";
+    }
+    row.appendChild(actionCell);
     body.appendChild(row);
   });
 }
@@ -358,14 +375,96 @@ async function handleRequestSubmit(event) {
   }
 }
 
+function askMaintenanceText(titleText, messageText, fieldLabel, submitLabel) {
+  return new Promise((resolve) => {
+    const previousFocus = document.activeElement;
+    const overlay = node("div", "role-dialog-overlay");
+    const card = node("section", "role-dialog-card");
+    const dialogId = `maintenance-reason-${Date.now()}`;
+    card.setAttribute("role", "dialog");
+    card.setAttribute("aria-modal", "true");
+    card.setAttribute("aria-labelledby", `${dialogId}-title`);
+    card.setAttribute("aria-describedby", `${dialogId}-description`);
+    const title = node("h3", "", titleText);
+    title.id = `${dialogId}-title`;
+    const message = node("p", "", messageText);
+    message.id = `${dialogId}-description`;
+    const form = document.createElement("form");
+    form.className = "mt-reason-dialog-form";
+    form.noValidate = true;
+    const label = node("label", "", fieldLabel);
+    label.htmlFor = `${dialogId}-input`;
+    const input = document.createElement("textarea");
+    input.id = `${dialogId}-input`;
+    input.className = "mt-reason-dialog-textarea";
+    input.rows = 4;
+    input.maxLength = 500;
+    input.required = true;
+    const error = node("p", "mt-reason-dialog-error", `${fieldLabel} is required.`);
+    error.hidden = true;
+    error.setAttribute("role", "alert");
+    const actions = node("div", "role-dialog-actions");
+    const cancel = node("button", "role-dialog-button role-dialog-button-secondary", "Cancel");
+    cancel.type = "button";
+    const submit = node("button", "role-dialog-button role-dialog-button-primary", submitLabel);
+    submit.type = "submit";
+    actions.append(cancel, submit);
+    form.append(label, input, error, actions);
+    card.append(title, message, form);
+    overlay.appendChild(card);
+
+    let settled = false;
+    const finish = (value) => {
+      if (settled) return;
+      settled = true;
+      overlay.remove();
+      if (previousFocus?.isConnected) previousFocus.focus({ preventScroll: true });
+      resolve(value);
+    };
+    cancel.addEventListener("click", () => finish(null));
+    form.addEventListener("submit", (event) => {
+      event.preventDefault();
+      const value = input.value.trim();
+      if (!value) {
+        error.hidden = false;
+        input.setAttribute("aria-invalid", "true");
+        input.focus();
+        return;
+      }
+      finish(value);
+    });
+    input.addEventListener("input", () => {
+      error.hidden = true;
+      input.removeAttribute("aria-invalid");
+    });
+    overlay.addEventListener("click", (event) => {
+      if (event.target === overlay) finish(null);
+    });
+    overlay.addEventListener("keydown", (event) => {
+      if (event.key === "Escape") {
+        event.preventDefault();
+        finish(null);
+      }
+    });
+    document.body.appendChild(overlay);
+    input.focus();
+  });
+}
+
 async function cancelRequest(id) {
   const request = data.requests.find((item) => String(item.id) === String(id));
   if (!request) return;
-  const reason = window.prompt(`${request.source === "maintenance" ? "Cancel" : "Return"} "${request.title}". Enter a reason:`);
-  if (!reason?.trim()) return;
+  const isCancellation = request.source === "maintenance";
+  const reason = await askMaintenanceText(
+    isCancellation ? "Cancel maintenance request?" : "Return request?",
+    `Provide a reason for ${isCancellation ? "cancelling" : "returning"} "${request.title}".`,
+    "Reason",
+    isCancellation ? "Cancel request" : "Return request"
+  );
+  if (reason === null) return;
   try {
     const { data: updated, error } = await sb.from("maintenance_requests")
-      .update({ status: "cancelled", cancellation_reason: reason.trim(), updated_at: new Date().toISOString() })
+      .update({ status: "cancelled", cancellation_reason: reason, updated_at: new Date().toISOString() })
       .eq("id", request.id)
       .select("id")
       .maybeSingle();
@@ -384,10 +483,17 @@ async function cancelRequest(id) {
 
 async function acceptRequest(id) {
   const request = data.requests.find((item) => String(item.id) === String(id));
-  if (!request || request.assignedTo || !isOpenRequest(request)) return;
-  const { data: updated, error } = await sb.from("maintenance_requests")
-    .update({ assigned_to: currentUser.id, status: "open", updated_at: new Date().toISOString() })
+  if (!request || request.assignedTo || !["Pending", "Assigned"].includes(request.status)) return;
+  if (!hasActiveMaintenanceShift()) {
+    notify("Start a maintenance shift before accepting a request.", "error");
+    return;
+  }
+  let update = sb.from("maintenance_requests")
+    .update({ assigned_to: currentUser.id, status: "in_progress", updated_at: new Date().toISOString() })
     .eq("id", request.id)
+    .in("status", ["open", "assigned"])
+    .is("assigned_to", null);
+  const { data: updated, error } = await update
     .select("id")
     .maybeSingle();
   if (error || !updated) return notify(error?.message || "The request could not be accepted.", "error");
@@ -398,6 +504,11 @@ async function acceptRequest(id) {
 async function updateStatus(id, status) {
   const request = data.requests.find((item) => String(item.id) === String(id));
   if (!request || !STATUSES.includes(status) || request.status === status) return;
+  if (status === "Pending") {
+    notify("An assigned work order cannot be returned to Pending.", "error");
+    renderAll();
+    return;
+  }
   if (status === "Assigned" && !request.assignedTo) {
     notify("Accept the request before updating its work status.", "error");
     renderAll();
@@ -405,9 +516,13 @@ async function updateStatus(id, status) {
   }
   let completionNote = request.completionNote;
   if (status === "Completed" && !completionNote) {
-    completionNote = window.prompt("Describe what was fixed:")?.trim() || "";
-    if (!completionNote) {
-      notify("A completion note is required.", "error");
+    completionNote = await askMaintenanceText(
+      "Complete maintenance request?",
+      "Describe what was fixed before completing this request.",
+      "Completion note",
+      "Complete request"
+    );
+    if (completionNote === null) {
       renderAll();
       return;
     }
@@ -415,7 +530,7 @@ async function updateStatus(id, status) {
   try {
     const { data: updated, error } = await sb.from("maintenance_requests").update({
       status: databaseStatus(status),
-      assigned_to: status === "Pending" ? null : request.assignedTo || null,
+      assigned_to: request.assignedTo || null,
       completion_note: status === "Completed" ? completionNote : request.completionNote || null,
       resolved_at: status === "Completed" ? request.completedAt || new Date().toISOString() : null
     }).eq("id", request.id).select("id").maybeSingle();

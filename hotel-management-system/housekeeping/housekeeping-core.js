@@ -107,8 +107,7 @@ function displayDate(value) {
   const day = String(value).slice(0, 10);
   const parts = day.split("-").map(Number);
   if (parts.length !== 3 || parts.some(Number.isNaN)) return String(value);
-  return new Intl.DateTimeFormat(undefined, { month: "short", day: "numeric", year: "numeric" })
-    .format(new Date(parts[0], parts[1] - 1, parts[2]));
+  return formatManilaDate(day, { month: "short", day: "numeric", year: "numeric" });
 }
 
 function displayTime(value) {
@@ -116,11 +115,11 @@ function displayTime(value) {
   const date = new Date(value);
   return Number.isNaN(date.getTime())
     ? "—"
-    : new Intl.DateTimeFormat(undefined, { hour: "numeric", minute: "2-digit" }).format(date);
+    : formatManilaTime(date);
 }
 
 function localDate(date = new Date()) {
-  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
+  return manilaDateString(date);
 }
 
 function requestedView() {

@@ -57,10 +57,6 @@ function renderInventory() {
     quantity.step = "1";
     quantity.value = "1";
     quantity.setAttribute("aria-label", `Stock movement quantity for ${item.item_name}`);
-    const notes = element("input", "hk-stock-notes");
-    notes.maxLength = 200;
-    notes.placeholder = "Optional note";
-    notes.setAttribute("aria-label", `Stock movement note for ${item.item_name}`);
     const stockIn = element("button", "hk-button hk-button-primary hk-button-small", "Stock in");
     stockIn.type = "button";
     stockIn.dataset.action = "stock-in";
@@ -69,7 +65,7 @@ function renderInventory() {
     stockOut.type = "button";
     stockOut.dataset.action = "stock-out";
     stockOut.dataset.itemId = item.id;
-    movement.append(quantity, notes, stockIn, stockOut);
+    movement.append(quantity, stockIn, stockOut);
     movementCell.appendChild(movement);
     row.appendChild(movementCell);
     const actions = document.createElement("td");
@@ -149,7 +145,8 @@ function editInventoryItem(itemId) {
   document.getElementById("inventoryFormTitle").textContent = "Edit inventory item";
   document.getElementById("inventorySubmit").textContent = "Save changes";
   document.getElementById("inventoryCancel").hidden = false;
-  form.scrollIntoView({ behavior: "smooth", block: "start" });
+  window.scrollTo({ top: 0, behavior: "smooth" });
+  form.elements.namedItem("item_name").focus({ preventScroll: true });
 }
 
 function resetInventoryForm() {
@@ -236,25 +233,52 @@ async function deleteInventoryItem(itemId) {
   }
 }
 
+function confirmInventoryMovement(movementType, itemName, quantityLabel) {
+  const dialog = document.getElementById("inventoryMovementDialog");
+  const title = document.getElementById("inventoryMovementTitle");
+  const message = document.getElementById("inventoryMovementMessage");
+  const confirmButton = document.getElementById("inventoryMovementConfirm");
+  const movementLabel = movementType === "in" ? "Stock in" : "Stock out";
+  title.textContent = `Confirm ${movementLabel.toLowerCase()}`;
+  message.textContent = movementType === "in"
+    ? `Add ${quantityLabel} to ${itemName}?`
+    : `Remove ${quantityLabel} from ${itemName}?`;
+  confirmButton.textContent = movementLabel;
+  return new Promise((resolve) => {
+    dialog.addEventListener("close", () => resolve(dialog.returnValue === "confirm"), { once: true });
+    dialog.showModal();
+  });
+}
+
 async function recordInventoryMovement(button) {
   const row = button.closest("tr");
   const quantity = Number(row.querySelector(".hk-stock-quantity").value);
-  const notes = row.querySelector(".hk-stock-notes").value.trim();
   if (!Number.isInteger(quantity) || quantity <= 0) {
     notify("Enter a stock movement quantity greater than zero.", "error");
     return;
   }
+  const item = data.inventory.find((entry) => String(entry.id) === String(button.dataset.itemId));
+  if (!item) {
+    notify("This inventory item is no longer available.", "error");
+    return;
+  }
+  const movementType = button.dataset.action === "stock-in" ? "in" : "out";
+  const quantityLabel = formatInventoryQuantity(quantity, item.unit);
   button.disabled = true;
+  if (!(await confirmInventoryMovement(movementType, item.item_name, quantityLabel))) {
+    button.disabled = false;
+    return;
+  }
   try {
     const { error } = await sb.rpc("record_housekeeping_inventory_movement", {
       p_item_id: button.dataset.itemId,
-      p_movement_type: button.dataset.action === "stock-in" ? "in" : "out",
+      p_movement_type: movementType,
       p_quantity: quantity,
-      p_notes: notes || null
+      p_notes: null
     });
     if (error) throw error;
     await loadFeatureData();
-    notify("Inventory stock movement recorded.");
+    notify(`${movementType === "in" ? "Stock in" : "Stock out"} recorded for ${item.item_name}.`);
   } catch (error) {
     reportError(error, "Unable to record the stock movement:");
     button.disabled = false;

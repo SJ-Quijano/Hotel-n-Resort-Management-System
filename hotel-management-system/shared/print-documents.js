@@ -14,7 +14,7 @@
           #printArea h2{font-size:15px;margin:22px 0 8px;padding-bottom:4px;border-bottom:1px solid #999}
           #printArea dl{display:grid;grid-template-columns:200px 1fr;gap:6px 16px;margin:0;font-size:14px}
           #printArea dt{color:#555}
-          #printArea dd{margin:0}
+          #printArea dd{margin:0;white-space:pre-line}
           #printArea table{width:100%;border-collapse:collapse;font-size:14px}
           #printArea th,#printArea td{text-align:left;padding:6px 4px;border-bottom:1px solid #ccc}
           #printArea .pa-foot{margin-top:28px;font-size:12px;color:#555}
@@ -120,12 +120,38 @@
     const nightsOf = (record) =>
       Math.max(0, Math.round((new Date(`${record.check_out}T00:00:00`) - new Date(`${record.check_in}T00:00:00`)) / 86400000));
     const guestCountOf = (record) =>
-      `${Number(record.adults || 0) + Number(record.children || 0)} (${record.adults} adult(s), ${record.children} child(ren))`;
+      `${record.adults ?? 0} adult(s) · ${record.children ?? 0} child(ren)`;
     const nights = nightsOf(reservation);
     const rate = Number(reservation.nightly_rate || 0);
+    const requestLines = String(reservation.special_requests || "")
+      .replace(/\r\n?/g, "\n")
+      .split("\n")
+      .map((line) => line.trim())
+      .filter(Boolean);
+    const markerTextOf = (line) => {
+      const text = String(line || "").trim();
+      if (!text.startsWith("[")) return "";
+      const close = text.indexOf("]");
+      return close >= 0 ? text.slice(0, close + 1) : "";
+    };
+    const specialRequests = requestLines
+      .filter((line) => {
+        const marker = markerTextOf(line).toLowerCase();
+        return !marker.startsWith("[guest change request") && !marker.startsWith("[change request handled") && !marker.startsWith("[request handled");
+      })
+      .map((line) => `- ${line}`)
+      .join("\n");
+    const changeRequests = requestLines
+      .filter((line) => markerTextOf(line).toLowerCase().startsWith("[guest change request") || markerTextOf(line).toLowerCase().startsWith("[change request handled"))
+      .map((line) => {
+        const marker = markerTextOf(line).toLowerCase();
+        const status = marker.startsWith("[guest change request") ? "Pending" : "Completed";
+        return `- ${line.slice(markerTextOf(line).length).trim()} (${status})`;
+      })
+      .join("\n");
     printDocument({
       heading: "Booking confirmation",
-      reference: `Reservation reference: ${reservation.id}`,
+      reference: `Reservation reference: ${String(reservation.id).slice(0, 8).toUpperCase()}`,
       sections: [
         {
           title: "Guest",
@@ -143,7 +169,8 @@
             ["Check-out", `${formatDate(reservation.check_out)} by ${hm(reservation.check_out_time)}`],
             ["Nights", nights],
             ["Guests", guestCountOf(reservation)],
-            ["Special requests", reservation.special_requests],
+            ["Special requests", specialRequests || "No special requests"],
+            ["Change requests", changeRequests || "No change requests"],
             ["Status", humanize(reservation.status)]
           ]
         },

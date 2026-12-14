@@ -19,9 +19,114 @@
   const scheduleOf = (r) =>
     `${formatDate(r.check_in)} ${hm(r.check_in_time)} → ${formatDate(r.check_out)} ${hm(r.check_out_time)}`;
   const guestCountOf = (r) =>
-    `${Number(r.adults || 0) + Number(r.children || 0)} (${r.adults} adult(s), ${r.children} child(ren))`;
+    `${r.adults ?? 0} adult(s) · ${r.children ?? 0} child(ren)`;
   const matches = (query, values) =>
     !query || values.some((value) => String(value || "").toLowerCase().includes(query));
+  const markerTextOf = (line) => {
+    const text = String(line || "").trim();
+    if (!text.startsWith("[")) return "";
+    const close = text.indexOf("]");
+    return close >= 0 ? text.slice(0, close + 1) : "";
+  };
+  const requestLinesOf = (value) => String(value || "")
+    .replace(/\r\n?/g, "\n")
+    .split("\n")
+    .map((line) => line.trim())
+    .filter(Boolean);
+  const visibleSpecialRequests = (value) => requestLinesOf(value)
+    .filter((line) => {
+      const marker = markerTextOf(line).toLowerCase();
+      return !marker.startsWith("[guest change request") && !marker.startsWith("[change request handled") && !marker.startsWith("[request handled");
+    });
+  const openChangeRequests = (value) => requestLinesOf(value)
+    .filter((line) => markerTextOf(line).toLowerCase().startsWith("[guest change request"))
+    .map((line) => ({ text: line.slice(markerTextOf(line).length).trim(), status: "Pending" }))
+    .filter((item) => item.text);
+  const handledChangeRequests = (value) => requestLinesOf(value)
+    .filter((line) => markerTextOf(line).toLowerCase().startsWith("[change request handled"))
+    .map((line) => ({ text: line.slice(markerTextOf(line).length).trim(), status: "Completed" }))
+    .filter((item) => item.text);
+
+  function openReservationRequests(r) {
+    const overlay = document.createElement("div");
+    overlay.className = "reservation-request-overlay";
+
+    const card = document.createElement("section");
+    card.className = "reservation-request-card";
+    card.setAttribute("role", "dialog");
+    card.setAttribute("aria-modal", "true");
+
+    const header = document.createElement("div");
+    header.className = "reservation-request-header";
+    const heading = document.createElement("div");
+    const title = document.createElement("h3");
+    title.textContent = "Reservation requests";
+    const subtitle = document.createElement("p");
+    subtitle.textContent = `${guestName(r)} · ${String(r.id).slice(0, 8).toUpperCase()}`;
+    heading.append(title, subtitle);
+    const close = smallButton("Close", false, () => overlay.remove());
+    header.append(heading, close);
+
+    const summary = document.createElement("div");
+    summary.className = "reservation-request-summary";
+    [["Room", roomLabel(r)], ["Stay", scheduleOf(r)], ["Guests", guestCountOf(r)], ["Status", humanize(r.status)]].forEach(([label, value]) => {
+      const item = document.createElement("div");
+      const key = document.createElement("span");
+      key.textContent = label;
+      const detail = document.createElement("strong");
+      detail.textContent = value;
+      item.append(key, detail);
+      summary.appendChild(item);
+    });
+
+    const body = document.createElement("div");
+    body.className = "reservation-request-sections";
+
+    const addSection = (label, items, emptyText) => {
+      const section = document.createElement("section");
+      section.className = "reservation-request-section";
+      const sectionTitle = document.createElement("h4");
+      sectionTitle.textContent = label;
+      section.appendChild(sectionTitle);
+      const list = document.createElement("ul");
+      if (items.length) {
+        items.forEach((item) => {
+          const li = document.createElement("li");
+          li.textContent = typeof item === "string" ? item : item.text;
+          if (typeof item !== "string") {
+            const badge = document.createElement("span");
+            badge.className = `reservation-request-status ${item.status.toLowerCase()}`;
+            badge.textContent = item.status;
+            li.appendChild(badge);
+          }
+          list.appendChild(li);
+        });
+      } else {
+        const li = document.createElement("li");
+        li.className = "reservation-request-empty";
+        li.textContent = emptyText;
+        list.appendChild(li);
+      }
+      section.appendChild(list);
+      body.appendChild(section);
+    };
+
+    addSection("Special requests", visibleSpecialRequests(r.special_requests), "No special requests");
+    addSection("Change requests", [...openChangeRequests(r.special_requests), ...handledChangeRequests(r.special_requests)], "No change requests");
+
+    card.append(header, summary, body);
+    overlay.appendChild(card);
+    overlay.addEventListener("click", (event) => {
+      if (event.target === overlay) overlay.remove();
+    });
+    document.addEventListener("keydown", function escapeListener(event) {
+      if (event.key === "Escape") {
+        overlay.remove();
+        document.removeEventListener("keydown", escapeListener);
+      }
+    });
+    document.body.appendChild(overlay);
+  }
 
   function paymentLookup(invoices, payments) {
     const invoiceByReservation = new Map(invoices.map((invoice) => [invoice.reservation_id, invoice]));
@@ -134,7 +239,7 @@
             ["Amount received", currency(payment.amount)],
             ["Method", humanize(payment.method)],
             ["Reference", payment.reference],
-            ["Received", payment.paid_at ? new Date(payment.paid_at).toLocaleString() : "—"]
+            ["Received", payment.paid_at ? formatManilaDateTime(payment.paid_at) : "—"]
           ]
         },
         {
@@ -160,7 +265,7 @@
           table: {
             headers: ["Date", "Method", "Reference", "Amount"],
             rows: completed.map((item) => [
-              item.paid_at ? new Date(item.paid_at).toLocaleDateString() : "—",
+              item.paid_at ? formatManilaDate(item.paid_at) : "—",
               humanize(item.method),
               item.reference,
               currency(item.amount)
@@ -177,7 +282,7 @@
     const today = todayLocal();
     const { content, panel } = setContentTitle(
       "Front desk",
-      `${formatDate(today)} · today's arrivals, departures, and room status.`
+      `${formatDate(today)}`
     );
     const [rooms, reservations, lookup] = await Promise.all([
       loadRowsByRole("rooms", "id,room_number,floor,status,cleaning_status,room_types(name)", "room_number"),
@@ -226,7 +331,7 @@
 
     renderArrivalCheck(content, reservations);
             /*sa baba ng arrival sa dashboard ng front desk */
-    const arrivalPanel = addPanel(content, "Today's arrivals", "Guests due to check in today. ");
+    const arrivalPanel = addPanel(content, "Today's arrivals");
     makeTable(
       arrivalPanel,
       ["Guest", "Contact", "Room", "Arrival", "Guests", "Special requests", "Payment", "Status"],
@@ -237,13 +342,13 @@
         cell(row, roomLabel(r));
         cell(row, hm(r.check_in_time));
         cell(row, guestCountOf(r));
-        cell(row, r.special_requests);
+        cell(row, visibleSpecialRequests(r.special_requests));
         cell(row, lookup.of(r).text);
         cell(row, humanize(r.status));
       }
     );
 
-    const departurePanel = addPanel(content, "Today's departures", "Guests due to leave today.");
+    const departurePanel = addPanel(content, "Today's departures");
     makeTable(
       departurePanel,
       ["Guest", "Contact", "Room", "Departure", "Special requests", "Payment", "Status"],
@@ -253,13 +358,13 @@
         cell(row, contactOf(r));
         cell(row, roomLabel(r));
         cell(row, hm(r.check_out_time));
-        cell(row, r.special_requests);
+        cell(row, visibleSpecialRequests(r.special_requests));
         cell(row, lookup.of(r).text);
         cell(row, humanize(r.status));
       }
     );
 
-    const boardPanel = addPanel(content, "Room status", "Occupied comes from guests currently checked in. Dirty rooms are the ones marked as cleaning.");
+    const boardPanel = addPanel(content, "Room status");
     makeTable(boardPanel, ["Room", "Type", "Floor", "Status"], states, (item, row) => {
       cell(row, item.room.room_number);
       cell(row, item.room.room_types?.name);
@@ -273,13 +378,24 @@
     const limit = Date.now() - 2 * 3600000;
     const expectedAt = (r) => new Date(`${r.check_in}T${r.check_in_time ? String(r.check_in_time).slice(0, 5) : "14:00"}:00+08:00`);
     const late = reservations
-      .filter((r) => r.status === "reserved" && expectedAt(r).getTime() <= limit)
+      .filter((r) => ["pending", "reserved"].includes(r.status) && expectedAt(r).getTime() <= limit)
       .sort((a, b) => expectedAt(a) - expectedAt(b));
     const panel = addPanel(
       content,
       "Needs arrival check",
-      "Check in arrived guests or mark them as no-shows 2 hours after their scheduled check-in."
     );
+    const markRoomUrgent = async (r) => {
+      const roomId = r.room_id;
+      if (!roomId) throw new Error("This reservation has no assigned room.");
+      const { data, error } = await sb.rpc("mark_arrival_room_urgent", {
+        p_room_id: Number(roomId),
+        p_reservation_id: r.id,
+        p_guest_name: guestName(r)
+      });
+      if (error) throw new Error(error.message);
+      notify(`Room ${r.rooms?.room_number || roomId} marked urgent for housekeeping. Task ${data}.`, "success");
+    };
+
     const change = async (r, status, done) => {
       const { error } = await sb.rpc("transition_reservation", { p_reservation_id: r.id, p_status: status });
       if (error) {
@@ -296,17 +412,26 @@
       cell(row, `${formatDate(r.check_in)} ${r.check_in_time ? hm(r.check_in_time) : "14:00"}`);
       const td = document.createElement("td");
       const roomReady = isRoomReadyForCheckIn(r.rooms);
-      const checkIn = smallButton(roomReady ? "Check in" : "Room not ready", true, (button) => {
+      const checkIn = smallButton(roomReady ? "Check in" : "URGENT · Room not ready", true, async (button) => {
         if (!roomReady) {
-          notify("Housekeeping must mark this room clean before check-in.", "error");
+          button.disabled = true;
+          try {
+            await markRoomUrgent(r);
+          } catch (error) {
+            notify(`Unable to mark room urgent: ${error.message}`, "error");
+          } finally {
+            button.disabled = false;
+          }
           return;
         }
         button.disabled = true;
-        change(r, "checked_in", "Guest checked in.");
+        await change(r, "checked_in", "Guest checked in.");
       });
       if (!roomReady) {
-        checkIn.disabled = true;
-        checkIn.title = "Housekeeping must mark the room clean before check-in.";
+        checkIn.textContent = "URGENT · Room not ready";
+        checkIn.className = "button button-danger button-small";
+        checkIn.title = "Mark housekeeping cleaning as urgent for this arrival.";
+        checkIn.onclick = null;
       }
       td.appendChild(checkIn);
       td.appendChild(smallButton("Mark no-show", false, (button) => {
@@ -331,8 +456,6 @@
       content,
       isCheckIn ? "Arrivals waiting to check in" : "Guests currently in house",
       isCheckIn
-        ? "Confirmed reservations arriving today or earlier that have not been checked in."
-        : "Checked-in guests, soonest departure first. Review the balance before authorizing check-out."
     );
     const search = makeInput("Search guest, phone or room", "fdStaySearch", "search", false);
     const toolbar = document.createElement("div");
@@ -404,11 +527,11 @@
             cell(row, scheduleOf(r));
             cell(row, guestCountOf(r));
           } else {
-            cell(row, r.checked_in_at ? new Date(r.checked_in_at).toLocaleString() : formatDate(r.check_in));
+            cell(row, r.checked_in_at ? formatManilaDateTime(r.checked_in_at) : formatDate(r.check_in));
             const overdue = r.check_out < today ? " · overdue" : r.check_out === today ? " · today" : "";
             cell(row, `${formatDate(r.check_out)} ${hm(r.check_out_time)}${overdue}`);
           }
-          cell(row, r.special_requests);
+          cell(row, visibleSpecialRequests(r.special_requests));
           cell(row, lookup.of(r).text);
           row.appendChild(actionCell(r));
         }
@@ -419,11 +542,11 @@
 
     if (isCheckIn) {
       const doneToday = reservations.filter((r) => r.status === "checked_in" && r.check_in === today);
-      const donePanel = addPanel(content, "Checked in today", "Guests who arrived today.");
+      const donePanel = addPanel(content, "Checked in today");
       makeTable(donePanel, ["Guest", "Room", "Checked in", "Departure", "Payment"], doneToday, (r, row) => {
         cell(row, guestName(r));
         cell(row, roomLabel(r));
-        cell(row, r.checked_in_at ? new Date(r.checked_in_at).toLocaleTimeString() : "—");
+        cell(row, r.checked_in_at ? formatManilaTime(r.checked_in_at, { timeStyle: "short" }) : "—");
         cell(row, `${formatDate(r.check_out)} ${hm(r.check_out_time)}`);
         cell(row, lookup.of(r).text);
       });
@@ -439,7 +562,6 @@
     const panel = addPanel(
       content,
       "Reservation register",
-      "Reservation details, stay schedules, payment status, and special requests. Print a booking confirmation for any reservation."
     );
     const status = makeSelect(
       "Status",
@@ -477,7 +599,7 @@
       );
       makeTable(
         box,
-        ["Reference", "Guest", "Contact", "Room", "Stay schedule", "Guests", "Special requests", "Status", "Payment", "Actions"],
+        ["Reference", "Guest", "Contact", "Room", "Stay schedule", "Guests", "Status", "Payment", "Actions"],
         shown,
         (r, row) => {
           cell(row, String(r.id).slice(0, 8).toUpperCase());
@@ -486,10 +608,13 @@
           cell(row, roomLabel(r));
           cell(row, scheduleOf(r));
           cell(row, guestCountOf(r));
-          cell(row, r.special_requests);
           cell(row, humanize(r.status));
           cell(row, lookup.of(r).text);
           const td = document.createElement("td");
+          td.className = "reservation-register-actions";
+          td.style.flexDirection = "row";
+          td.style.flexWrap = "nowrap";
+          td.appendChild(smallButton("View", false, () => openReservationRequests(r)));
           td.appendChild(smallButton("Print confirmation", false, () => printConfirmation(r)));
           row.appendChild(td);
         }
@@ -526,7 +651,6 @@
     const recordPanel = addPanel(
       content,
       "Record a payment",
-      "Choose the invoice, confirm the amount received, and record how it was paid."
     );
     const outstanding = invoices.filter((invoice) => ["unpaid", "partial", "partially_paid"].includes(invoice.status) && balanceOf(invoice) > 0);
     if (!outstanding.length) {
@@ -589,7 +713,6 @@
     const servicePanel = addPanel(
       content,
       "Post a guest service",
-      "Charge a service to a guest's stay."
     );
     const stays = reservations
       .filter((r) => ["reserved", "checked_in"].includes(r.status))
@@ -636,7 +759,7 @@
     }
 
 
-    const chargePanel = addPanel(content, "Service charges posted", "Everything charged to guests' stays so far, newest first.");
+    const chargePanel = addPanel(content, "Service charges posted");
     const chargeRows = (await loadRowsByRole("service_usage", "id,reservation_id,service_id,quantity,unit_price,used_at,invoice_id", "used_at"))
       .sort((a, b) => new Date(b.used_at) - new Date(a.used_at));
     makeTable(chargePanel, ["Guest", "Room", "Service", "Qty", "Price", "Total", "Posted", "Billed", ""], chargeRows, (c, row) => {
@@ -741,7 +864,7 @@
     const invoicePanel = addPanel(
       content,
       "Issue an invoice",
-      "A reservation needs an invoice before a payment can be recorded. The total comes from the booked rate and any posted services."
+
     );
     const candidates = reservations.filter(
       (r) => ["reserved", "checked_in", "checked_out"].includes(r.status) && !invoicedReservations.has(r.id)
@@ -776,7 +899,7 @@
     }
 
     // 3. Recent payments and receipts
-    const listPanel = addPanel(content, "Recent payments", "The latest 50 payments. Print a receipt for any of them.");
+    const listPanel = addPanel(content, "Recent payments");
     makeTable(
       listPanel,
       ["Invoice", "Guest", "Amount", "Method", "Reference", "Status", "Received", "Receipt"],
@@ -790,7 +913,7 @@
         cell(row, humanize(payment.method));
         cell(row, payment.reference);
         cell(row, humanize(payment.status));
-        cell(row, payment.paid_at ? new Date(payment.paid_at).toLocaleString() : "—");
+        cell(row, payment.paid_at ? formatManilaDateTime(payment.paid_at) : "—");
         const td = document.createElement("td");
         if (invoice && payment.status === "completed") {
           td.appendChild(
@@ -807,8 +930,8 @@
   }
 
   async function renderComplaintManagement(content, complaints, inHouse) {
-    const panel = addPanel(content, "Guest complaints", "Review, reply to, forward, and resolve guest complaints.");
-    const createPanel = addPanel(content, "Record a guest complaint", "Reception can record an issue for an in-house guest.");
+    const panel = addPanel(content, "Guest complaints");
+    const createPanel = addPanel(content, "Record a guest complaint");
     const complaintGuest = makeSelect("Guest / stay", "deskComplaintGuest", inHouse.map((reservation) => [
       reservation.id,
       `${guestName(reservation)} · Room ${reservation.rooms?.room_number || "—"}`
@@ -863,12 +986,13 @@
         (!statusFilter.input.value || item.status === statusFilter.input.value) &&
         (!categoryFilter.input.value || item.category === categoryFilter.input.value)
       );
-      makeTable(tableHost, ["Guest / Room", "Category", "Complaint", "Submitted", "Status", "Handled by", "Action"], rows, (item, row) => {
+      makeTable(tableHost, ["Guest / Room", "Category", "Complaint", "Submitted", "Status", "Forwarded work", "Handled by", "Action"], rows, (item, row) => {
         cell(row, `${item.guest_name || "Guest"}${item.room_number ? ` · Room ${item.room_number}` : ""}`);
         cell(row, humanize(item.category));
         cell(row, item.description);
-        cell(row, new Date(item.created_at).toLocaleString());
+        cell(row, formatManilaDateTime(item.created_at));
         cell(row, humanize(item.status));
+        cell(row, item.forwarded_to ? `${humanize(item.forwarded_to)} · ${forwardedWorkStatus(item)}` : "—");
         cell(row, item.assigned_to === currentUser.id ? currentUserName : item.assigned_to ? "Other staff" : "Unassigned");
         const actionCell = document.createElement("td");
         actionCell.appendChild(smallButton("Open", false, () => openComplaint(item)));
@@ -883,6 +1007,9 @@
       const description = document.createElement("p");
       description.textContent = complaint.description;
       detail.append(heading, description);
+      if (complaint.forwarded_to) {
+        detail.appendChild(node("p", "muted-note", `Forwarded to ${humanize(complaint.forwarded_to)} · ${forwardedWorkStatus(complaint)}.`));
+      }
 
       const status = makeSelect("Status", `complaintStatus-${complaint.id}`, [
         ["submitted", "Submitted"], ["in_progress", "In Progress"], ["resolved", "Resolved"]
@@ -926,6 +1053,13 @@
       });
       detail.appendChild(form);
 
+      if (complaint.forwarded_to) {
+        detail.appendChild(node("p", "muted-note", `Already forwarded to ${humanize(complaint.forwarded_to)}.`));
+        detail.hidden = false;
+        detail.scrollIntoView({ behavior: "smooth", block: "start" });
+        return;
+      }
+
       const forward = makeSelect("Forward to", "complaintForwardTo", [["", "Do not forward"], ["housekeeping", "Housekeeping"], ["maintenance", "Maintenance"]], false);
       const maintenanceCategory = makeSelect("Maintenance category", "complaintMaintenanceCategory", [
         ["", "Choose a category"],
@@ -948,42 +1082,15 @@
         if (target === "maintenance" && !maintenanceCategory.input.value) return notify("Choose a maintenance category.", "error");
         if (!complaint.room_id) return notify("This complaint needs a room before it can be forwarded.", "error");
         forwardButton.disabled = true;
-        let result;
-        if (target === "maintenance") {
-          result = await sb.from("maintenance_requests").insert({
-            title: `${maintenanceCategory.input.value || "General Facility Repairs"} · Guest complaint`,
-            description: `${complaint.guest_name}: ${complaint.description}`,
-            priority: ["staff", "billing"].includes(complaint.category) ? "high" : "normal",
-            room_id: Number(complaint.room_id),
-            reported_by: currentUser.id,
-            reported_by_name: currentUserName,
-            source: "receptionist"
-          });
-        } else {
-          result = await sb.from("housekeeping_tasks").insert({
-            room_id: Number(complaint.room_id),
-            task_type: "cleaning",
-            request_type: "guest_complaint",
-            request_status: "sent",
-            status: "pending",
-            notes: `Complaint ${complaint.id}: ${complaint.description}`
-          });
-        }
-        if (!result.error) {
-          const updated = await sb.from("guest_complaints").update({
-            forwarded_to: target,
-            status: "in_progress",
-            assigned_to: currentUser.id,
-            updated_at: new Date().toISOString()
-          }).eq("id", complaint.id).select().maybeSingle();
-          result.error = updated.error;
-          if (updated.data) Object.assign(complaint, updated.data);
-        }
+        const { error } = await sb.rpc("forward_guest_complaint", {
+          p_complaint_id: complaint.id,
+          p_target: target,
+          p_maintenance_category: target === "maintenance" ? maintenanceCategory.input.value : null
+        });
         forwardButton.disabled = false;
-        if (result.error) return notify(result.error.message, "error");
+        if (error) return notify(error.message, "error");
         notify(`Complaint forwarded to ${humanize(target)}.`);
-        draw();
-        openComplaint(complaint);
+        await renderModule("Guest Requests");
       });
       detail.appendChild(forwardForm);
       detail.hidden = false;
@@ -1001,7 +1108,7 @@
       "id,item_name,description,found_location,date_found,reported_by_name,item_status,claimant_name,claimant_contact,date_returned,updated_at",
       "date_found"
     );
-    const panel = addPanel(content, "Lost & Found", "Search found items and record claimant details or returns.");
+    const panel = addPanel(content, "Lost & Found");
     const search = document.createElement("input");
     search.type = "search";
     search.placeholder = "Search item, description, location, or claimant";
@@ -1113,21 +1220,36 @@
 
   /* ---------- forward a complaint or request ---------- */
   async function renderGuestRequests(content) {
-    const [rooms, reservations, tasks, issues, complaints, serviceRequests] = await Promise.all([
+    const [rooms, reservations, tasks, issues, complaints, serviceRequests, housekeepersResult] = await Promise.all([
       loadRowsByRole("rooms", "id,room_number", "room_number"),
-      loadRowsByRole("reservations", "id,guest_id,room_id,status,guests(full_name,profile_id),rooms(room_number)", "check_in"),
+      loadRowsByRole("reservations", "id,guest_id,room_id,check_in,check_out,status,guests(full_name,profile_id),rooms(room_number)", "check_in"),
       loadRowsByRole("housekeeping_tasks", "id,task_type,status,request_type,request_status,notes,scheduled_for,rooms(room_number)", "scheduled_for"),
-      loadRowsByRole("maintenance_requests", "id,title,priority,status,created_at,rooms(room_number)", "created_at"),
-      loadRowsByRole("guest_complaints", "id,guest_profile_id,guest_id,room_id,guest_name,room_number,category,description,status,staff_reply,resolution_note,assigned_to,forwarded_to,is_escalated,created_at,resolved_at", "created_at"),
-      loadRowsByRole("guest_service_requests", "id,guest_name,room_number,request_type,description,status,created_at,accepted_at,completed_at,confirmed_at", "created_at")
+      loadRowsByRole("maintenance_requests", "id,title,priority,status,created_at,assigned_to,rooms(room_number)", "created_at"),
+      loadRowsByRole("guest_complaints", "id,guest_profile_id,guest_id,reservation_id,room_id,guest_name,room_number,category,description,status,staff_reply,resolution_note,assigned_to,forwarded_to,forwarded_work_item_id,is_escalated,created_at,resolved_at", "created_at"),
+      loadRowsByRole("guest_service_requests", "id,guest_name,room_number,request_type,description,status,created_at,accepted_at,completed_at,confirmed_at", "created_at"),
+      sb.rpc("list_housekeeping_staff")
     ]);
     const inHouse = reservations.filter((r) => r.status === "checked_in");
+
     const roomNumberOf = (id) => rooms.find((room) => String(room.id) === String(id))?.room_number;
+    const forwardedWorkStatus = (complaint) => {
+      if (!complaint.forwarded_to) return "—";
+      const workItemId = String(complaint.forwarded_work_item_id || "");
+      if (!workItemId) return "Forwarded";
+      if (complaint.forwarded_to === "housekeeping") {
+        const task = tasks.find((item) => String(item.id) === workItemId);
+        return task ? humanize(task.status) : "Work item unavailable";
+      }
+      const request = issues.find((item) => String(item.id) === workItemId);
+      if (!request) return "Work item unavailable";
+      if (request.status === "resolved" || request.status === "completed") return "Completed";
+      if (request.status === "in_progress") return "In Progress";
+      return request.assigned_to ? "Assigned" : "Pending";
+    };
 
     const panel = addPanel(
       content,
-      "Create and forward a guest request",
-      "Send a service request to housekeeping or a repair need to maintenance. Complaints are tracked separately above."
+      "Create a guest request",
     );
     const dept = makeSelect("Send to", "frDept", [["housekeeping", "Housekeeping"], ["maintenance", "Maintenance"]]);
     const guest = makeSelect(
@@ -1138,12 +1260,20 @@
     );
     const room = makeSelect("Room", "frRoom", [["", "No specific room"], ...rooms.map((r) => [r.id, r.room_number])], false);
     const priority = makeSelect(
-      "Priority (maintenance only)",
+      "Priority",
       "frPriority",
       [["low", "Low"], ["normal", "Normal"], ["high", "High"], ["urgent", "Urgent"]],
       false
     );
     priority.input.value = "normal";
+    const housekeepers = (housekeepersResult.data || []).map((staff) => [staff.id, staff.full_name || staff.email]);
+    if (housekeepersResult.error) console.error("Unable to load housekeepers:", housekeepersResult.error);
+    const housekeeper = makeSelect(
+      "Assign to housekeeper",
+      "frHousekeeper",
+      [["", "Unassigned"], ...housekeepers],
+      false
+    );
     const maintenanceCategory = makeSelect("Maintenance category", "frMaintenanceCategory", [
       ["", "Choose a category"],
       ["Air Conditioning", "Air Conditioning"], ["Electrical Problems", "Electrical Problems"],
@@ -1151,6 +1281,18 @@
       ["Appliance Problems", "Appliance Problems"], ["General Facility Repairs", "General Facility Repairs"]
     ], false);
     const details = makeInput("Details", "frDetails", "textarea");
+    const updateDepartmentFields = () => {
+      const housekeepingSelected = dept.input.value === "housekeeping";
+      housekeeper.wrapper.hidden = !housekeepingSelected;
+      maintenanceCategory.wrapper.hidden = housekeepingSelected;
+      housekeeper.input.value = "";
+      maintenanceCategory.input.value = "";
+      details.input.placeholder = housekeepingSelected
+        ? "Describe the cleaning or service needed"
+        : "Describe the repair needed";
+    };
+    dept.input.addEventListener("change", updateDepartmentFields);
+    updateDepartmentFields();
     const syncGuestRoom = () => {
       const match = inHouse.find((r) => r.id === guest.input.value);
       if (guest.input.value) {
@@ -1164,7 +1306,7 @@
     };
     guest.input.addEventListener("change", syncGuestRoom);
 
-    makeForm(panel, [dept, guest, room, priority, maintenanceCategory, details], "Forward request", async (form) => {
+    makeForm(panel, [dept, guest, room, maintenanceCategory, housekeeper, priority, details], "Forward request", async (form) => {
       const selectedGuest = inHouse.find((r) => r.id === guest.input.value);
       const roomId = room.input.value ? Number(room.input.value) : null;
       if (dept.input.value === "maintenance" && !maintenanceCategory.input.value) {
@@ -1180,14 +1322,23 @@
           notify("Choose the room for a housekeeping task.", "error");
           return;
         }
-        result = await sb.from("housekeeping_tasks").insert({
+        const housekeepingPayload = {
           room_id: roomId,
           task_type: "cleaning",
+          cleaning_status: "dirty",
           request_type: "guest_service",
           request_status: "sent",
           status: "pending",
+          assigned_to: housekeeper.input.value || null,
           notes: note
+        };
+        result = await sb.from("housekeeping_tasks").insert({
+          ...housekeepingPayload,
+          priority: priority.input.value || "normal"
         });
+        if (result.error && /priority|column/i.test(result.error.message || "")) {
+          result = await sb.from("housekeeping_tasks").insert(housekeepingPayload);
+        }
       } else {
         result = await sb.from("maintenance_requests").insert({
           title: `${maintenanceCategory.input.value} · ${label}${roomId ? ` · Room ${roomNumberOf(roomId) || roomId}` : ""}`,
@@ -1203,12 +1354,14 @@
         notify(result.error.message, "error");
         return;
       }
-      notify(`Forwarded to ${dept.input.value}.`);
+      notify(dept.input.value === "housekeeping" && housekeeper.input.value
+        ? `Forwarded to housekeeping and assigned to the selected housekeeper.`
+        : `Forwarded to ${dept.input.value}.`);
       form.reset();
       await renderModule("Guest Requests");
     });
 
-    const taskPanel = addPanel(content, "Open housekeeping tasks", "Where forwarded housekeeping requests stand.");
+    const taskPanel = addPanel(content, "Open housekeeping tasks");
     makeTable(
       taskPanel,
       ["Room", "Task", "Notes", "Scheduled", "Status"],
@@ -1217,22 +1370,24 @@
         cell(row, task.rooms?.room_number);
         cell(row, humanize(task.task_type));
         cell(row, task.notes);
-        cell(row, task.scheduled_for ? new Date(task.scheduled_for).toLocaleString() : "—");
+        cell(row, task.scheduled_for ? formatManilaDateTime(task.scheduled_for) : "—");
         cell(row, humanize(task.status));
       }
     );
-    const completedTaskPanel = addPanel(content, "Completed housekeeping requests", "Finished work stays visible as a completed record.");
+    const completedTaskPanel = addPanel(content, "Completed housekeeping requests");
     makeTable(
       completedTaskPanel,
-      ["Room", "Request", "Notes", "Completed", "Action"],
+      ["Room", "Request", "Notes", "Completed", "Status / Action"],
       tasks.filter((task) => task.request_type && task.status === "done").slice(0, 30),
       (task, row) => {
         cell(row, task.rooms?.room_number);
         cell(row, humanize(task.request_type));
         cell(row, task.notes);
-        cell(row, task.scheduled_for ? new Date(task.scheduled_for).toLocaleString() : "—");
+        cell(row, task.scheduled_for ? formatManilaDateTime(task.scheduled_for) : "—");
         const action = document.createElement("td");
-        if (task.request_status === "done") {
+        if (task.task_type === "cleaning") {
+          action.textContent = "Completed";
+        } else if (task.request_status === "done") {
           action.appendChild(smallButton("Confirm", true, async (button) => {
             button.disabled = true;
             const { data, error } = await sb.rpc("confirm_housekeeping_guest_request", {
@@ -1251,23 +1406,23 @@
         row.appendChild(action);
       }
     );
-    const openServices = addPanel(content, "Guest service requests", "Requests are tracked through Sent, Accepted, Done, and guest-confirmed.");
+    const openServices = addPanel(content, "Guest service requests");
     makeTable(openServices, ["Guest", "Room", "Request", "Sent", "Status"], serviceRequests.filter((request) => ["sent", "accepted"].includes(request.status)), (request, row) => {
       cell(row, request.guest_name);
       cell(row, request.room_number);
       cell(row, `${humanize(request.request_type)}${request.description ? ` · ${request.description}` : ""}`);
-      cell(row, new Date(request.created_at).toLocaleString());
+      cell(row, formatManilaDateTime(request.created_at));
       cell(row, humanize(request.status));
     });
-    const completedServices = addPanel(content, "Completed service requests", "Completed requests stay visible while the guest confirms them.");
+    const completedServices = addPanel(content, "Completed service requests");
     makeTable(completedServices, ["Guest", "Room", "Request", "Completed", "Status"], serviceRequests.filter((request) => ["done", "confirmed"].includes(request.status)), (request, row) => {
       cell(row, request.guest_name);
       cell(row, request.room_number);
       cell(row, `${humanize(request.request_type)}${request.description ? ` · ${request.description}` : ""}`);
-      cell(row, request.completed_at ? new Date(request.completed_at).toLocaleString() : "—");
+      cell(row, request.completed_at ? formatManilaDateTime(request.completed_at) : "—");
       cell(row, humanize(request.status));
     });
-    const issuePanel = addPanel(content, "Open maintenance requests", "Where forwarded maintenance requests stand.");
+    const issuePanel = addPanel(content, "Open maintenance requests");
     makeTable(
       issuePanel,
       ["Room", "Request", "Priority", "Reported", "Status"],
@@ -1276,11 +1431,11 @@
         cell(row, issue.rooms?.room_number || "—");
         cell(row, issue.title);
         cell(row, humanize(issue.priority));
-        cell(row, new Date(issue.created_at).toLocaleDateString());
+        cell(row, formatManilaDate(issue.created_at));
         cell(row, humanize(issue.status));
       }
     );
-    const completedIssuePanel = addPanel(content, "Completed maintenance requests", "Resolved, completed, and returned work remains available for follow-up.");
+    const completedIssuePanel = addPanel(content, "Completed maintenance requests");
     makeTable(
       completedIssuePanel,
       ["Room", "Request", "Priority", "Reported", "Status"],
@@ -1289,7 +1444,7 @@
         cell(row, issue.rooms?.room_number || "—");
         cell(row, issue.title);
         cell(row, humanize(issue.priority));
-        cell(row, new Date(issue.created_at).toLocaleDateString());
+        cell(row, formatManilaDate(issue.created_at));
         cell(row, humanize(issue.status));
       }
     );
@@ -1300,7 +1455,7 @@
   /* ---------- room availability (look only, no booking) ---------- */
   async function renderRoomAvailability(content) {
     const types = await loadRowsByRole("room_types", "id,name,active", "name");
-    const panel = addPanel(content, "Room availability", "Check which rooms are free for a date range and what they cost for the stay. To book one, use Walk-in Booking.");
+    const panel = addPanel(content, "Room availability");
     const checkIn = makeInput("Check-in", "fdAvailIn", "date");
     checkIn.input.min = todayLocal();
     checkIn.input.value = dateOffset(0);
@@ -1360,7 +1515,6 @@
     const findPanel = addPanel(
       content,
       "1 · Find a room",
-      "Choose the stay and how many guests, then pick one of the free rooms. You will ask for the guest's name and phone after that."
     );
     const checkIn = makeInput("Check-in", "fdWalkIn", "date");
     checkIn.input.min = todayLocal();

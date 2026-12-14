@@ -74,18 +74,46 @@ async function handleLostFoundSubmit(event) {
 }
 
 function populateChecklistTasks() {
+  const roomSelect = document.getElementById("checklistRoom");
   const select = document.getElementById("checklistTask");
-  const selectedRoom = document.getElementById("checklistRoom").value;
   const previousTask = select.value;
-  const tasks = data.tasks.filter((task) => !task.isRequest && ["dirty", "cleaning"].includes(task.status) &&
-    (!selectedRoom || String(task.roomId) === String(selectedRoom)));
-  fillSelect(select, tasks.length ? "Choose a cleaning task" : "No tasks for this room", tasks.map((task) => ({
+  const tasks = data.tasks.filter((task) =>
+    !task.isRequest &&
+    task.status === "cleaning" &&
+    String(task.assignedTo) === String(currentUser.id)
+  );
+  fillSelect(select, tasks.length ? "Choose an accepted cleaning task" : "No accepted cleaning tasks", tasks.map((task) => ({
     value: task.id,
     label: `Room ${task.room} · ${task.type} · ${cleaningLabel(task.status)}${
       data.checklists.some((checklist) => String(checklist.task_id) === String(task.id)) ? " · Checklist started" : ""
     }`
   })), previousTask);
+  syncChecklistRoomAndTemplate();
   updateChecklistSubmitLabel();
+}
+
+function syncChecklistRoomAndTemplate() {
+  const taskSelect = document.getElementById("checklistTask");
+  const roomSelect = document.getElementById("checklistRoom");
+  const templateSelect = document.getElementById("checklistTemplate");
+  const task = data.tasks.find((entry) => String(entry.id) === String(taskSelect.value));
+
+  if (task) {
+    fillSelect(roomSelect, "", [{ value: task.roomId, label: `Room ${task.room} · ${task.roomType}` }], task.roomId);
+  } else {
+    fillSelect(roomSelect, "Choose an accepted cleaning task", [], "");
+  }
+
+  if (data.checklistTemplates.length === 1) {
+    fillSelect(templateSelect, "", [{ value: data.checklistTemplates[0].id, label: data.checklistTemplates[0].template_name }], data.checklistTemplates[0].id);
+  } else if (data.checklistTemplates.length === 0) {
+    fillSelect(templateSelect, "No checklist template available", [], "");
+  } else {
+    fillSelect(templateSelect, "Choose a checklist template", data.checklistTemplates.map((template) => ({
+      value: template.id,
+      label: template.template_name
+    })), templateSelect.value);
+  }
 }
 
 function updateChecklistSubmitLabel() {
@@ -97,7 +125,7 @@ function updateChecklistSubmitLabel() {
 
 function populateFeatureSelects() {
   const roomOptions = data.rooms.map((room) => ({ value: room.id, label: `${room.number} · ${room.type}` }));
-  fillSelect(document.getElementById("checklistRoom"), "Choose a room", roomOptions);
+  fillSelect(document.getElementById("checklistRoom"), "Choose an accepted cleaning task", []);
   fillSelect(document.getElementById("lostRoom"), "Not linked to a room", roomOptions);
   populateChecklistTasks();
 
@@ -131,6 +159,7 @@ function renderChecklists() {
     card.appendChild(header);
     const items = data.checklistItems.filter((item) => String(item.checklist_id) === String(checklist.id));
     const completed = items.filter((item) => item.is_completed).length;
+    card.classList.add(checklist.status === "completed" ? "hk-checklist-card-history" : "hk-checklist-card-active");
     card.appendChild(element("p", "hk-checklist-progress", `${completed} of ${items.length} items completed`));
     const itemList = element("div", "hk-checklist-items");
     items.forEach((item) => {
@@ -154,16 +183,21 @@ function renderChecklists() {
 
 async function handleChecklistSubmit(event) {
   event.preventDefault();
-  const values = new FormData(event.currentTarget);
-  const roomId = String(values.get("room") || "");
-  const taskId = String(values.get("task") || "");
-  const templateId = String(values.get("template") || "");
+  const form = event.currentTarget;
+  if (!form) return;
+  const values = new FormData(form);
+  const taskId = String(document.getElementById("checklistTask").value || "");
+  const selectedTask = data.tasks.find((task) => String(task.id) === taskId);
+  const roomId = selectedTask ? String(selectedTask.roomId) : "";
+  const templateId = data.checklistTemplates.length === 1
+    ? String(data.checklistTemplates[0].id)
+    : String(document.getElementById("checklistTemplate").value || "");
   const existingChecklist = data.checklists.find((checklist) => String(checklist.task_id) === taskId);
   if (!roomId || !taskId || (!templateId && !existingChecklist)) {
     notify("Choose a room and cleaning task, and choose a template for a new checklist.", "error");
     return;
   }
-  const button = event.currentTarget.querySelector("button[type='submit']");
+  const button = form.querySelector("button[type='submit']");
   button.disabled = true;
   try {
     const { error } = await sb.rpc("create_housekeeping_checklist", {
@@ -173,7 +207,7 @@ async function handleChecklistSubmit(event) {
       p_remarks: String(values.get("remarks") || "").trim() || null
     });
     if (error) throw error;
-    event.currentTarget.reset();
+    form.reset();
     await loadFeatureData();
     populateFeatureSelects();
     notify("Room cleaning checklist started.");
@@ -195,10 +229,27 @@ async function toggleChecklistItem(checkbox) {
       p_is_completed: checkbox.checked
     });
     if (error) throw error;
-    await loadData();
-    notify(nextStatus === "completed"
-      ? "Checklist completed. The room is now awaiting inspection."
-      : "Checklist progress saved.");
+    item.is_completed = checkbox.checked;
+    const card = checkbox.closest(".hk-checklist-card");
+    if (nextStatus === "completed") {
+      checklist.status = "completed";
+      checklist.completed_at = new Date().toISOString();
+      await loadFeatureData({ silent: true });
+      renderChecklists();
+      notify("Checklist completed. The room is now awaiting inspection.");
+    } else {
+      checkbox.disabled = false;
+      if (card) {
+        const completed = data.checklistItems
+          .filter((entry) => String(entry.checklist_id) === String(checklist.id) && entry.is_completed)
+          .length;
+        const total = data.checklistItems
+          .filter((entry) => String(entry.checklist_id) === String(checklist.id))
+          .length;
+        const progress = card.querySelector(".hk-checklist-progress");
+        if (progress) progress.textContent = `${completed} of ${total} items completed`;
+      }
+    }
   } catch (error) {
     reportError(error, "Unable to save checklist progress:");
     checkbox.disabled = false;

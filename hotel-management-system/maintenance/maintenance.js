@@ -2,21 +2,26 @@
 "use strict";
 
 async function loadData() {
-  const [requestsResult, roomsResult, scheduleResult] = await Promise.all([
+  const [requestsResult, roomsResult, scheduleResult, shiftsResult] = await Promise.all([
     sb.from("maintenance_requests")
       .select("id,title,priority,status,description,created_at,reported_by,reported_by_name,assigned_to,room_id,resolved_at,completion_note,cancellation_reason,source,rooms(room_number)")
       .order("created_at", { ascending: false }),
     sb.from("rooms")
-      .select("id,room_number")
+      .select("id,room_number,status,cleaning_status")
       .order("room_number"),
     sb.from("maintenance_schedule")
       .select("id,title,task_type,location,technician,scheduled_for,created_by,created_at")
-      .order("scheduled_for")
+      .order("scheduled_for"),
+    sb.from("maintenance_staff_shifts")
+      .select("id,staff_id,started_at,ended_at")
+      .order("started_at", { ascending: false })
+      .limit(500)
   ]);
   const failed = [requestsResult, roomsResult, scheduleResult].find((result) => result.error);
   if (failed) throw failed.error;
 
   data.rooms = roomsResult.data || [];
+  data.shifts = shiftsResult.error ? [] : (shiftsResult.data || []);
   const staffIds = [...new Set((requestsResult.data || []).flatMap((record) => [record.reported_by, record.assigned_to]).filter(Boolean))];
   if (staffIds.length) {
     const { data: profiles, error: profilesError } = await sb.from("profiles").select("id,full_name,email").in("id", staffIds);
@@ -95,6 +100,8 @@ function renderAll() {
   renderWorkOrders();
   renderMaintenanceStaff();
   renderEquipmentRequests();
+  renderMaintenanceRoomBlocks();
+  renderRepeatProblems();
   renderSchedule();
   renderSpareParts();
   renderInventoryHistory();
@@ -127,9 +134,9 @@ function bindEvents() {
     if (button.dataset.action === "cancel") void cancelRequest(request.id);
     if (button.dataset.action === "accept") void acceptRequest(request.id);
   });
-  $("workOrdersBody").addEventListener("change", (event) => {
-    const select = event.target.closest("select[data-status-id]");
-    if (select) updateStatus(select.dataset.statusId, select.value);
+  $("workOrdersBody").addEventListener("click", (event) => {
+    const button = event.target.closest("button[data-complete-request]");
+    if (button) void updateStatus(button.dataset.completeRequest, "Completed");
   });
   $("scheduleList").addEventListener("click", (event) => {
     const button = event.target.closest("button[data-schedule-delete]");
@@ -151,6 +158,13 @@ function bindEvents() {
     renderReport();
   });
   $("historySearch").addEventListener("input", renderHistory);
+  $("startShiftButton").addEventListener("click", () => void startMaintenanceShift());
+  $("endShiftButton").addEventListener("click", () => void endMaintenanceShift());
+  $("maintenanceRoomBlocksBody").addEventListener("click", (event) => {
+    const button = event.target.closest("button[data-room-block]");
+    if (button) void setMaintenanceRoomBlock(button.dataset.roomBlock, button.dataset.action === "release");
+  });
+  $("downloadReportCsv").addEventListener("click", downloadReportCsv);
   $("newScheduleButton").addEventListener("click", () => openScheduleForm(true));
   $("cancelScheduleButton").addEventListener("click", () => openScheduleForm(false));
   $("scheduleForm").addEventListener("submit", handleScheduleSubmit);
@@ -198,7 +212,7 @@ async function initializeWorkspace() {
     bindNavigation();
 
     $("todayLabel").textContent = new Intl.DateTimeFormat(undefined, {
-      weekday: "long", month: "long", day: "numeric", year: "numeric"
+      weekday: "long", month: "long", day: "numeric", year: "numeric", timeZone: HOTEL_TIME_ZONE
     }).format(new Date());
     initializeSelects();
     bindEvents();

@@ -107,6 +107,7 @@
         <form id="mfaForm">
           <label for="mfaCode">Verification code</label>
           <input type="text" id="mfaCode" required minlength="6" maxlength="6" pattern="[0-9]{6}" autocomplete="one-time-code" inputmode="numeric" />
+          <div class="msg" id="mfaMsg" role="status" aria-live="polite"></div>
           <button class="button button-primary button-wide" type="submit" id="mfaBtn">Verify and continue</button>
         </form>
         <p class="switch"><a id="mfaResend" href="#resend">Resend code</a> &middot; <a id="mfaCancel" href="#signout">Sign out</a></p>

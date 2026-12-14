@@ -8,19 +8,15 @@ const bookingState = {
 
 /* ---------- dates ---------- */
 function localDateOffset(days) {
-  const date = new Date();
-  date.setDate(date.getDate() + days);
-  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
+  return calendarDateOffset(manilaDateString(), days);
 }
 
 function dateOffsetFrom(value, days) {
-  const date = new Date(`${value}T12:00:00`);
-  date.setDate(date.getDate() + days);
-  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
+  return calendarDateOffset(value, days);
 }
 
 function currentYearBookingLimits() {
-  const year = new Date().getFullYear();
+  const year = Number(manilaDateString().slice(0, 4));
   const lastCheckout = `${year}-12-31`;
   return {
     year,
@@ -40,8 +36,7 @@ function nightsBetween(checkIn, checkOut) {
 }
 
 function formatBookingDate(value) {
-  const [year, month, day] = value.split("-").map(Number);
-  return new Intl.DateTimeFormat(undefined, { dateStyle: "medium" }).format(new Date(year, month - 1, day));
+  return formatManilaDate(value);
 }
 
 /* ---------- small helpers ---------- */
@@ -255,13 +250,28 @@ async function initBookingPage() {
   }
   document.getElementById("bookingApp").hidden = false;
 
-  // Admin > System settings > "Online booking enabled". When it is off, guests cannot search or book.
-  const { data: bookingOpen, error: bookingOpenError } = await sb.rpc("online_booking_enabled");
-  if (!bookingOpenError && bookingOpen === false) {
+  const { data: settings, error: settingsError } = await sb.rpc("public_booking_settings");
+  if (settingsError) {
     document.getElementById("searchRooms").disabled = true;
+    document.getElementById("completeBooking").disabled = true;
+    showBookingStatus(`Unable to load booking settings: ${settingsError.message}`);
+    return;
+  }
+  // Admin > System settings > "Online booking enabled". When it is off, guests cannot search or book.
+  if (settings.online_booking_enabled === false) {
+    document.getElementById("searchRooms").disabled = true;
+    document.getElementById("completeBooking").disabled = true;
     showBookingStatus("Online booking is temporarily unavailable. Please contact the hotel to make a reservation.");
     return;
   }
+  if (!settings.default_check_in_time || !settings.default_check_out_time) {
+    document.getElementById("searchRooms").disabled = true;
+    document.getElementById("completeBooking").disabled = true;
+    showBookingStatus("Default check-in and check-out times are not configured. Please contact the hotel.");
+    return;
+  }
+  document.getElementById("checkInTime").value = settings.default_check_in_time.slice(0, 5);
+  document.getElementById("checkOutTime").value = settings.default_check_out_time.slice(0, 5);
 
   document.getElementById("stayHere").addEventListener("click", stopReturnCountdown);
 
@@ -303,6 +313,19 @@ async function initBookingPage() {
   /* ---- step 1: search for rooms ---- */
   document.getElementById("availabilityForm").addEventListener("submit", async (event) => {
     event.preventDefault();
+    const { data: settingsNow, error: settingsNowError } = await sb.rpc("public_booking_settings");
+    if (settingsNowError) {
+      document.getElementById("searchRooms").disabled = true;
+      document.getElementById("completeBooking").disabled = true;
+      showBookingStatus(`Unable to verify booking settings: ${settingsNowError.message}`);
+      return;
+    }
+    if (settingsNow.online_booking_enabled === false) {
+      document.getElementById("searchRooms").disabled = true;
+      document.getElementById("completeBooking").disabled = true;
+      showBookingStatus("Online booking is temporarily unavailable. Please contact the hotel to make a reservation.");
+      return;
+    }
     clearBookingStatus();
     const form = event.currentTarget;
     const checkInValue = checkIn.value;
@@ -401,6 +424,20 @@ async function initBookingPage() {
   /* ---- step 5: complete the booking ---- */
   document.getElementById("completeBooking").addEventListener("click", async (event) => {
     const button = event.currentTarget;
+    const { data: settingsNow, error: settingsNowError } = await sb.rpc("public_booking_settings");
+    if (settingsNowError) {
+      document.getElementById("searchRooms").disabled = true;
+      button.disabled = true;
+      showBookingStatus(`Unable to verify booking settings: ${settingsNowError.message}`);
+      return;
+    }
+    if (settingsNow.online_booking_enabled === false) {
+      document.getElementById("searchRooms").disabled = true;
+      button.disabled = true;
+      showBookingStep("search");
+      showBookingStatus("Online booking is temporarily unavailable. Please contact the hotel to make a reservation.");
+      return;
+    }
     if (!await requireGuestAccount()) return;
     if (!bookingState.room || !bookingState.search || !bookingState.contact) {
       showBookingStatus("Complete the room search and guest details before confirming your reservation.");
@@ -437,9 +474,9 @@ async function initBookingPage() {
       );
       if (reservationError) throw new Error(reservationError.message);
 
-      setText("confRef", reservationId);
+      setText("confRef", String(reservationId).slice(0, 8).toUpperCase());
       setText("confRoom", `${bookingState.room.room_type} · Room ${bookingState.room.room_number}`);
-      setText("confDates", `${formatBookingDate(bookingState.search.checkIn)} to ${formatBookingDate(bookingState.search.checkOut)}`);
+      setText("confDates", `${formatBookingDate(bookingState.search.checkIn)} - ${formatBookingDate(bookingState.search.checkOut)}`);
       sendConfirmationEmail(reservationId);
       showBookingStep("complete");
       startReturnCountdown();

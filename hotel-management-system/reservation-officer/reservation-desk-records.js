@@ -4,7 +4,7 @@
 
   const core = window.ReservationDeskCore;
   const { RES_SELECT, guestName, roomLabel, contactOf, stayOf, guestCountOf, statusLabel, hasOpenRequest,
-    openRequestsOf, isRejected, outcomeLabel, shiftDate, dayOf, smallButton, askReason, runRpc,
+    openRequestEntriesOf, handledRequestsOf, cleanRequestText, isRejected, outcomeLabel, shiftDate, dayOf, smallButton, askReason, runRpc,
     openEditPanel, decisionButtons, matches, emailConfirmation, lastMonths } = core;
 
   // Saves a CSV file that opens correctly in Excel.
@@ -37,7 +37,7 @@
     const panel = addPanel(
       content,
       "Bookings awaiting confirmation",
-      `${pending.length} online booking(s) need a decision, oldest first. Confirm or reject each one, or edit it first.`
+      `${pending.length} online booking(s)`
     );
     makeTable(panel, ["Guest", "Contact", "Room", "Stay", "Guests", "Special requests", "Booked", "Decision"], pending, (r, row) => {
       cell(row, guestName(r));
@@ -45,8 +45,8 @@
       cell(row, roomLabel(r));
       cell(row, stayOf(r));
       cell(row, guestCountOf(r));
-      cell(row, r.special_requests);
-      cell(row, r.created_at ? new Date(r.created_at).toLocaleString() : "—");
+      cell(row, cleanRequestText(r.special_requests) || "—");
+      cell(row, r.created_at ? formatManilaDateTime(r.created_at) : "—");
       row.appendChild(decisionButtons(r, "Reservation Requests", () => openEditPanel(editHost, r, "Reservation Requests")));
     });
   }
@@ -57,48 +57,42 @@
     const editHost = document.createElement("div");
     content.appendChild(editHost);
 
-    const open = reservations.filter(hasOpenRequest);
-    const openPanel = addPanel(
-      content,
-      "Open change requests",
-      `${open.length} request(s) to change dates, room type or guest count. Edit the reservation if needed, then mark the request as handled.`
-    );
+    const open = reservations.flatMap((r) => openRequestEntriesOf(r).map((entry) => ({ reservation: r, ...entry })));
+    const openPanel = addPanel(content, "Open change requests");
     makeTable(
       openPanel,
       ["Guest", "Contact", "Current room", "Current stay", "Guests", "Status", "Request", "Actions"],
       open,
-      (r, row) => {
+      (entry, row) => {
+        const r = entry.reservation;
         cell(row, guestName(r));
         cell(row, contactOf(r));
         cell(row, roomLabel(r));
         cell(row, stayOf(r));
         cell(row, guestCountOf(r));
-        cell(row, statusLabel(r));
-        cell(row, openRequestsOf(r).join("\n"));
+        cell(row, "Pending");
+        cell(row, entry.text);
         const td = document.createElement("td");
-        td.appendChild(smallButton("Edit reservation", false, () => openEditPanel(editHost, r, "Booking Changes")));
+        td.appendChild(smallButton("Edit reservation", false, () => openEditPanel(editHost, r, "Booking Changes", { marker: entry.marker, text: entry.text })));
         td.appendChild(
           smallButton("Mark handled", true, async () => {
-            const note = await askReason("How was this request handled? (for example: dates moved to 12-14 Dec)");
+            const note = await askReason("How was this request handled?");
             if (!note) return;
-            await runRpc("resolve_change_request", { p_reservation_id: r.id, p_note: note }, "Request marked as handled.", "Booking Changes");
+            await runRpc("resolve_change_request", { p_reservation_id: r.id, p_note: note, p_request_marker: entry.marker }, "Request marked as handled.", "Booking Changes");
           })
         );
         row.appendChild(td);
       }
     );
 
-    const handled = reservations.filter((r) => String(r.special_requests || "").includes("[Request handled "));
-    const handledLines = (r) =>
-      String(r.special_requests || "")
-        .split("\n")
-        .filter((line) => line.startsWith("[Change request handled ") || line.startsWith("[Request handled "));
-    const handledPanel = addPanel(content, "Handled change requests", "The record of requests that were dealt with, and what was done.");
-    makeTable(handledPanel, ["Guest", "Stay", "Status", "Request and outcome"], handled, (r, row) => {
+    const handled = reservations.flatMap((r) => handledRequestsOf(r).map((entry) => ({ reservation: r, ...entry })));
+    const handledPanel = addPanel(content, "Handled change requests");
+    makeTable(handledPanel, ["Guest", "Stay", "Status", "Request and outcome"], handled, (entry, row) => {
+      const r = entry.reservation;
       cell(row, guestName(r));
       cell(row, stayOf(r));
-      cell(row, statusLabel(r));
-      cell(row, handledLines(r).join("\n"));
+      cell(row, "Completed");
+      cell(row, [entry.request, entry.outcome].filter(Boolean).join(" - ") || "—");
     });
   }
 
@@ -113,7 +107,6 @@
     const panel = addPanel(
       content,
       "Cancellation records",
-      "Cancelled and rejected bookings and no-shows, with the reason that was recorded. Cancellations made by the guest online have no reason."
     );
     const stats = document.createElement("div");
     stats.className = "stat-grid";
@@ -167,8 +160,8 @@
           cell(row, stayOf(r));
           cell(row, outcomeLabel(r));
           cell(row, reasonOf(r));
-          cell(row, r.created_at ? new Date(r.created_at).toLocaleDateString() : "—");
-          cell(row, r.updated_at ? new Date(r.updated_at).toLocaleString() : "—");
+          cell(row, r.created_at ? formatManilaDate(r.created_at) : "—");
+          cell(row, r.updated_at ? formatManilaDateTime(r.updated_at) : "—");
         }
       );
     };
@@ -194,7 +187,6 @@
     const totalsPanel = addPanel(
       content,
       "Booking totals",
-      "View all bookings grouped by status. "
     );
     const totalStats = document.createElement("div");
     totalStats.className = "stat-grid";
@@ -223,7 +215,7 @@
       const key = dayOf(r.created_at).slice(0, 7);
       if (receivedByMonth.has(key)) receivedByMonth.set(key, receivedByMonth.get(key) + 1);
     });
-    const monthPanel = addPanel(content, "Bookings received per month", "New bookings by the month they were made, over the last 6 months.");
+    const monthPanel = addPanel(content, "Bookings received per month", "New bookings over the last 6 months.");
     addOverviewBarChart(monthPanel, months.map((m) => ({ label: m.label, value: receivedByMonth.get(m.key) })));
     addExport(monthPanel, "bookings-received-per-month", ["Month", "Bookings received"],
       () => months.map((m) => [m.label, receivedByMonth.get(m.key)]));
@@ -242,12 +234,11 @@
     const forecastPanel = addPanel(
       content,
       "Occupancy forecast, next 14 days",
-      `Share of the ${usableRooms} usable room(s) booked each night, including pending bookings. Bars are scaled to the busiest night.`
     );
     addOverviewBarChart(
       forecastPanel,
       days.map((d) => ({
-        label: `${new Date(`${d}T00:00:00`).toLocaleDateString(undefined, { weekday: "short" })} ${d.slice(5)}`,
+        label: `${formatManilaDate(d, { weekday: "short" })} ${d.slice(5)}`,
         value: usableRooms ? Math.round((occupiedBy.get(d).size / usableRooms) * 100) : 0
       })),
       (value) => `${value}%`
@@ -263,7 +254,6 @@
     const cancelPanel = addPanel(
       content,
       "Cancellation statistics",
-      "Cancelled, rejected and no-show bookings as a share of all bookings."
     );
     const cancelStats = document.createElement("div");
     cancelStats.className = "stat-grid";
@@ -279,7 +269,7 @@
         const key = dayOf(r.updated_at).slice(0, 7);
         if (closedByMonth.has(key)) closedByMonth.set(key, closedByMonth.get(key) + 1);
       });
-    const closedPanel = addPanel(cancelPanel, "Closed per month", "Bookings cancelled, rejected or marked no-show, by the month it happened (approximate).");
+    const closedPanel = addPanel(cancelPanel, "Closed per month");
     addOverviewBarChart(closedPanel, months.map((m) => ({ label: m.label, value: closedByMonth.get(m.key) })));
     addExport(cancelPanel, "cancellation-statistics", ["Section", "Item", "Value"], () => [
       ["Summary", "Cancellation rate", `${rate}%`],

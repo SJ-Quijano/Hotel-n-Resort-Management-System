@@ -136,7 +136,7 @@ function makeTable(panel, headers, rows, rowBuilder) {
     const cell = document.createElement("td");
     cell.colSpan = headers.length;
     cell.className = "empty-state";
-    cell.textContent = "No records to display.";
+    cell.textContent = "No records yet.";
     emptyRow.appendChild(cell);
     tbody.appendChild(emptyRow);
   } else {
@@ -171,20 +171,17 @@ function formatDate(value) {
   if (!value) return "—";
   // Accept "2026-11-20" and also longer values such as "2026-11-20T00:00:00+00:00".
   const day = String(value).slice(0, 10);
-  const date = new Date(`${day}T00:00:00`);
+  const date = new Date(`${day}T12:00:00Z`);
   if (Number.isNaN(date.getTime())) return String(value); // never crash a whole page over one bad date
-  return new Intl.DateTimeFormat(undefined, { dateStyle: "medium" }).format(date);
+  return formatManilaDate(date);
 }
 
 function todayLocal() {
-  const today = new Date();
-  return `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, "0")}-${String(today.getDate()).padStart(2, "0")}`;
+  return manilaDateString();
 }
 
 function dateOffset(days) {
-  const date = new Date();
-  date.setDate(date.getDate() + days);
-  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
+  return calendarDateOffset(manilaDateString(), days);
 }
 
 async function loadTable(name, selection, orderColumn = "created_at") {

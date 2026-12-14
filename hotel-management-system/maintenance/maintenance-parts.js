@@ -234,7 +234,8 @@ function editSparePart(partId) {
   $("sparePartFormTitle").textContent = "Edit spare part";
   $("savePartButton").textContent = "Save changes";
   $("cancelPartEdit").hidden = false;
-  form.scrollIntoView({ behavior: "smooth", block: "start" });
+  window.scrollTo({ top: 0, behavior: "smooth" });
+  form.elements.namedItem("part_name").focus({ preventScroll: true });
 }
 
 async function handleSparePartSubmit(event) {

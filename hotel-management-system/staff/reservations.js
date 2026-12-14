@@ -174,7 +174,7 @@ async function renderAvailability(content, staffBooking) {
             notify(bookingError.message, "error");
             return;
           }
-          notify(`Reservation confirmed. Reference: ${reservationId}`);
+          notify(`Reservation confirmed. Reference: ${String(reservationId).slice(0, 8).toUpperCase()}`);
           await searchRooms();
         });
         card.append(heading, capacity, rate, reserve);
@@ -190,11 +190,53 @@ async function renderAvailability(content, staffBooking) {
   search.addEventListener("click", searchRooms);
 }
 
+function formatReservationDateTime(date, time) {
+  const datePart = String(date || "").slice(0, 10);
+  if (!datePart) return "—";
+  const timePart = String(time || "00:00").slice(0, 5);
+  const value = new Date(`${datePart}T${timePart}:00+08:00`);
+  if (Number.isNaN(value.getTime())) return "—";
+  return new Intl.DateTimeFormat("en-US", {
+    month: "short",
+    day: "numeric",
+    year: "numeric",
+    hour: "numeric",
+    minute: "2-digit",
+    timeZone: "Asia/Manila"
+  }).format(value);
+}
+
+function formatRecordedDateTime(value) {
+  if (!value) return "—";
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return "—";
+  return new Intl.DateTimeFormat("en-US", {
+    month: "short",
+    day: "numeric",
+    year: "numeric",
+    hour: "numeric",
+    minute: "2-digit",
+    timeZone: "Asia/Manila"
+  }).format(date);
+}
+
+function cellWithLines(row, lines) {
+  const td = document.createElement("td");
+  td.classList.add("reservation-date-time-cell");
+  lines.forEach((line) => {
+    const span = document.createElement("span");
+    span.textContent = line;
+    td.appendChild(span);
+  });
+  row.appendChild(td);
+  return td;
+}
+
 async function renderReservations(content, mode) {
   const isGuest = activeRole === "guest";
   const isAdmin = activeRole === "admin" && mode === "all";
   const isStayOperation = mode === "checkin" || mode === "checkout";
-  const panel = addPanel(content, isAdmin ? "Reservation history & schedule" : mode === "checkin" ? "Today's arrivals & check-in" : mode === "checkout" ? "Today's departures & check-out" : "Reservations", isGuest ? "View and manage your upcoming and past stays." : isStayOperation ? "Review guest details, room assignments, stay dates, charges, and balances before approving a stay status change." : ["manager", "accountant"].includes(activeRole) ? "" : "Reservation records and changes are protected by role-based database policies.");
+  const panel = addPanel(content, isAdmin ? "Reservation history & schedule" : mode === "checkin" ? "Today's arrivals & check-in" : mode === "checkout" ? "Today's departures & check-out" : "Reservations", isGuest ? "View and manage your upcoming and past stays." : isStayOperation ? "Review guest details, room assignments, stay dates, and charges before approving a stay status change." : ["manager", "accountant"].includes(activeRole) ? "" : "Reservation records and changes are protected by role-based database policies.");
   const rows = await loadRowsByRole(
     "reservations",
     "id,guest_id,room_id,check_in,check_out,check_in_time,check_out_time,checked_in_at,checked_out_at,status,adults,children,nightly_rate,created_at,guests(full_name,email,phone,address,identification_type,identification_number),rooms(room_number,status,cleaning_status,room_types(name))",
@@ -204,17 +246,29 @@ async function renderReservations(content, mode) {
   const [invoices, payments, serviceUsage] = financeVisible ? await Promise.all([
     loadRowsByRole("invoices", "id,reservation_id,total,status", "issued_at"),
     loadRowsByRole("payments", "invoice_id,amount,status", "paid_at"),
-    loadRowsByRole("service_usage", "reservation_id,quantity,unit_price", "used_at")
+    loadRowsByRole("service_usage", "reservation_id,quantity,unit_price,invoice_id", "used_at")
   ]) : [[], [], []];
-  const invoiceByReservation = new Map(invoices.map((invoice) => [invoice.reservation_id, invoice]));
-  const invoiceTotals = new Map(invoices.map((invoice) => [invoice.reservation_id, Number(invoice.total)]));
+  const invoicesByReservation = new Map();
+  const invoiceTotals = new Map();
+  const voidInvoiceIds = new Set(invoices.filter((invoice) => invoice.status === "void").map((invoice) => invoice.id));
+  invoices.forEach((invoice) => {
+    const reservationInvoices = invoicesByReservation.get(invoice.reservation_id) || [];
+    reservationInvoices.push(invoice);
+    invoicesByReservation.set(invoice.reservation_id, reservationInvoices);
+    invoiceTotals.set(invoice.reservation_id, Number(invoice.total));
+  });
   const paidByInvoice = new Map();
   payments.filter((payment) => payment.status === "completed").forEach((payment) => {
     paidByInvoice.set(payment.invoice_id, (paidByInvoice.get(payment.invoice_id) || 0) + Number(payment.amount));
   });
   const servicesByReservation = new Map();
+  const unbilledServicesByReservation = new Map();
   serviceUsage.forEach((usage) => {
-    servicesByReservation.set(usage.reservation_id, (servicesByReservation.get(usage.reservation_id) || 0) + Number(usage.quantity) * Number(usage.unit_price));
+    const charge = Number(usage.quantity) * Number(usage.unit_price);
+    servicesByReservation.set(usage.reservation_id, (servicesByReservation.get(usage.reservation_id) || 0) + charge);
+    if (!usage.invoice_id || voidInvoiceIds.has(usage.invoice_id)) {
+      unbilledServicesByReservation.set(usage.reservation_id, (unbilledServicesByReservation.get(usage.reservation_id) || 0) + charge);
+    }
   });
   const guests = isAdmin ? await loadRowsByRole("guests", "id,full_name,email", "full_name") : [];
   const rooms = isAdmin
@@ -340,9 +394,10 @@ async function renderReservations(content, mode) {
     toFilter.input.value = todayLocal();
   }
   filters.append(statusFilter.wrapper, fromFilter.wrapper, toFilter.wrapper);
-  const historyPanel = addPanel(content, isAdmin ? "Booking history" : "Reservation register", "Filter reservation history by status or scheduled arrival date.");
+  const historyPanel = addPanel(content, isAdmin ? "Booking history" : "Reservation register");
   historyPanel.appendChild(filters);
   const tableContainer = document.createElement("div");
+  if (isStayOperation) tableContainer.className = "reservation-stay-table";
   historyPanel.appendChild(tableContainer);
 
   const tableRows = mode === "checkin" ? rows.filter((item) => ["reserved", "checked_in"].includes(item.status) && item.check_in <= todayLocal())
@@ -359,17 +414,24 @@ async function renderReservations(content, mode) {
     );
     tableContainer.replaceChildren();
     const headers = isStayOperation
-      ? ["Reservation ID", "Guest", "Contact", "Room", "Stay schedule", "Guests", "Stay status", "Recorded arrival/departure", "Total charges", "Service charges", "Paid", "Balance", "Actions"]
-      : ["Reservation ID", "Guest", "Room assigned", "Check-in", "Check-out", "Guests", "Reservation date", "Total amount", "Status", "Actions"];
+      ? ["Reservation ID", "Guest", "Contact", "Room", "Stay schedule", "Guests", "Stay status", "Recorded arrival/departure", "Total charges", ...(mode === "checkin" ? ["Service charges"] : []), "Paid", ...(mode === "checkin" ? ["Balance"] : []), "Actions"]
+      : ["Reservation ID", "Guest", "Room assigned", "Check-in", "Check-out", "Guests", "Reservation date", "Total amount", "Status", ...(mode === "cancel" ? [] : ["Actions"])];
     makeTable(tableContainer, headers, filteredRows, (reservation, row) => {
-      const invoice = invoiceByReservation.get(reservation.id);
+      const reservationInvoices = invoicesByReservation.get(reservation.id) || [];
+      const activeInvoices = reservationInvoices.filter((item) => item.status !== "void");
+      const hasActiveInvoice = activeInvoices.length > 0;
       const nights = Math.max(0, Math.round((new Date(`${reservation.check_out}T00:00:00`) - new Date(`${reservation.check_in}T00:00:00`)) / 86400000));
       const estimatedRoomCharge = nights * Number(reservation.nightly_rate || 0);
       const serviceCharge = servicesByReservation.get(reservation.id) || 0;
-      const invoiceTotal = invoice ? Number(invoice.total) : estimatedRoomCharge + serviceCharge;
-      const paid = invoice ? (paidByInvoice.get(invoice.id) || 0) : 0;
-      const balance = invoice?.status === "void" ? 0 : Math.max(0, invoiceTotal - paid);
-      cell(row, reservation.id);
+      const unbilledServiceCharge = unbilledServicesByReservation.get(reservation.id) || 0;
+      const invoiceTotal = hasActiveInvoice
+        ? activeInvoices.reduce((sum, item) => sum + Number(item.total), 0)
+        : estimatedRoomCharge + serviceCharge;
+      const paid = activeInvoices.reduce((sum, item) => sum + (paidByInvoice.get(item.id) || 0), 0);
+      const balance = hasActiveInvoice
+        ? activeInvoices.reduce((sum, item) => sum + Math.max(0, Number(item.total) - (paidByInvoice.get(item.id) || 0)), 0) + unbilledServiceCharge
+        : invoiceTotal;
+      cell(row, String(reservation.id).slice(0, 8));
       cell(row, `${reservation.guests?.full_name || "Guest"}${reservation.guests?.email ? ` · ${reservation.guests.email}` : ""}`);
       if (isStayOperation) {
         cell(row, [
@@ -380,14 +442,20 @@ async function renderReservations(content, mode) {
             : null
         ].filter(Boolean).join(" · ") || "—");
         cell(row, `${reservation.rooms?.room_number || "—"} · ${reservation.rooms?.room_types?.name || "Room"}`);
-        cell(row, `In ${formatDate(reservation.check_in)} ${reservation.check_in_time || ""} · Out ${formatDate(reservation.check_out)} ${reservation.check_out_time || ""}`);
-        cell(row, `${Number(reservation.adults || 0) + Number(reservation.children || 0)} (${reservation.adults} adult(s), ${reservation.children} child(ren))`);
+        cellWithLines(row, [
+          `In: ${formatReservationDateTime(reservation.check_in, reservation.check_in_time)}`,
+          `Out: ${formatReservationDateTime(reservation.check_out, reservation.check_out_time)}`
+        ]);
+        cell(row, `${reservation.adults ?? 0} adult(s) · ${reservation.children ?? 0} child(ren)`);
         cell(row, humanize(reservation.status));
-        cell(row, `In: ${reservation.checked_in_at ? new Date(reservation.checked_in_at).toLocaleString() : "Not recorded"} · Out: ${reservation.checked_out_at ? new Date(reservation.checked_out_at).toLocaleString() : "Not recorded"}`);
-        cell(row, `${currency(invoiceTotal)}${invoice ? "" : " (estimated)"}`);
-        cell(row, currency(serviceCharge));
+        cellWithLines(row, [
+          `In: ${formatRecordedDateTime(reservation.checked_in_at)}`,
+          `Out: ${formatRecordedDateTime(reservation.checked_out_at)}`
+        ]);
+        cell(row, currency(invoiceTotal + (hasActiveInvoice ? unbilledServiceCharge : 0)));
+        if (mode === "checkin") cell(row, currency(serviceCharge));
         cell(row, currency(paid));
-        cell(row, `${currency(balance)}${invoice?.status === "void" ? " (void invoice)" : ""}`);
+        if (mode === "checkin") cell(row, `${currency(balance)}${reservationInvoices.length > 0 && !hasActiveInvoice ? " (void invoice)" : ""}`);
         const actionCell = document.createElement("td");
         const transitionStatus = mode === "checkin" ? "reserved" : "checked_in";
         if (reservation.status === transitionStatus && ["admin", "manager", "receptionist"].includes(activeRole)) {
@@ -404,6 +472,10 @@ async function renderReservations(content, mode) {
           action.addEventListener("click", async () => {
             if (mode === "checkin" && !roomReady) {
               notify("Housekeeping must mark this room clean before check-in.", "error");
+              return;
+            }
+            if (mode === "checkout" && balance > 0) {
+              notify("Collect the outstanding balance, including unbilled service charges, before check-out.", "error");
               return;
             }
             action.disabled = true;
@@ -429,13 +501,14 @@ async function renderReservations(content, mode) {
       cell(row, `${reservation.rooms?.room_number || "—"} · ${reservation.rooms?.room_types?.name || "Room"}`);
       cell(row, formatDate(reservation.check_in));
       cell(row, formatDate(reservation.check_out));
-      cell(row, `${Number(reservation.adults || 0) + Number(reservation.children || 0)} (${reservation.adults} adult(s), ${reservation.children} child(ren))`);
-      cell(row, reservation.created_at ? new Date(reservation.created_at).toLocaleString() : "—");
+      cell(row, `${reservation.adults ?? 0} adult(s) · ${reservation.children ?? 0} child(ren)`);
+      cell(row, reservation.created_at ? formatManilaDateTime(reservation.created_at) : "—");
       const total = invoiceTotals.has(reservation.id)
         ? currency(invoiceTotals.get(reservation.id))
-        : `${currency(estimatedRoomCharge + serviceCharge)} (estimated)`;
+        : currency(estimatedRoomCharge + serviceCharge);
       cell(row, total);
       cell(row, humanize(reservation.status));
+      if (mode === "cancel") return;
       const actions = document.createElement("td");
       if (isAdmin) {
         if (reservation.status === "pending") {
@@ -669,8 +742,8 @@ async function renderGuestRegistration(content) {
   listPanel.appendChild(searchToolbar);
   const guestTable = document.createElement("div");
   listPanel.appendChild(guestTable);
-  const historyPanel = addPanel(content, "Guest reservation history", isGuest ? "Your reservation history." : "Select a guest's history to review their stays.");
-  historyPanel.hidden = limited;
+  const historyPanel = addPanel(content, "Guest reservation history", isGuest ? "Your reservation history." : "Reservation history for this registered guest.");
+  historyPanel.hidden = limited || !isGuest;
   const historyContent = document.createElement("div");
   historyPanel.appendChild(historyContent);
   const drawGuests = () => {
@@ -684,14 +757,15 @@ async function renderGuestRegistration(content) {
       ? ["Guest ID", "Full name", "Phone", "Email", "Registered"]
       : ["Guest ID", "Full name", "Phone", "Email", "Identification", "Registered", ...(canEdit && !isGuest ? ["Actions"] : [])];
     makeTable(guestTable, headers, filtered, (guest, row) => {
-      cell(row, guest.id);
+      const guestRef = cell(row, String(guest.id).slice(0, 8).toUpperCase());
+      guestRef.title = `Guest ID: ${String(guest.id)}`;
       cell(row, guest.full_name);
       cell(row, guest.phone);
       cell(row, guest.email);
       if (!limited) {
         cell(row, [guest.identification_type, guest.identification_number].filter(Boolean).join(" · "));
       }
-      cell(row, new Date(guest.created_at).toLocaleDateString());
+      cell(row, formatManilaDate(guest.created_at));
       if (canEdit && !isGuest) {
       const actions = document.createElement("td");
       const edit = document.createElement("button");
@@ -714,6 +788,7 @@ async function renderGuestRegistration(content) {
       history.className = "button button-outline button-small";
       history.textContent = "History";
       history.addEventListener("click", () => {
+        historyPanel.hidden = false;
         const guestIds = new Set(guest._guestIds);
         const stays = reservations
           .filter((reservation) => guestIds.has(reservation.guest_id))
@@ -723,7 +798,7 @@ async function renderGuestRegistration(content) {
         heading.textContent = `${guest.full_name} · ${stays.length} reservation(s)`;
         historyContent.appendChild(heading);
         makeTable(historyContent, ["Reservation ID", "Room", "Check-in", "Check-out", "Status"], stays, (reservation, historyRow) => {
-          cell(historyRow, reservation.id);
+          cell(historyRow, String(reservation.id).slice(0, 8).toUpperCase());
           cell(historyRow, reservation.rooms?.room_number || "—");
           cell(historyRow, formatDate(reservation.check_in));
           cell(historyRow, formatDate(reservation.check_out));
@@ -737,7 +812,7 @@ async function renderGuestRegistration(content) {
         const stays = reservations.filter((reservation) => reservation.guest_id === guest.id);
         historyContent.replaceChildren();
         makeTable(historyContent, ["Reservation ID", "Room", "Check-in", "Check-out", "Status"], stays, (reservation, historyRow) => {
-          cell(historyRow, reservation.id);
+          cell(historyRow, String(reservation.id).slice(0, 8));
           cell(historyRow, reservation.rooms?.room_number || "—");
           cell(historyRow, formatDate(reservation.check_in));
           cell(historyRow, formatDate(reservation.check_out));
@@ -772,8 +847,7 @@ async function renderOnlineReservations(content) {
     return humanize(r.status);
   };
   const dayOfIso = (iso) => {
-    const d = new Date(iso);
-    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+    return manilaDateString(new Date(iso));
   };
   const nightsOf = (r) => Math.max(0, Math.round((new Date(`${r.check_out}T00:00:00`) - new Date(`${r.check_in}T00:00:00`)) / 86400000));
 
@@ -828,7 +902,7 @@ async function renderOnlineReservations(content) {
       cell(row, Number(r.adults || 0) + Number(r.children || 0));
       cell(row, currency(r.total_amount));
       cell(row, statusText(r));
-      const booked = cell(row, r.created_at ? `${new Date(r.created_at).toLocaleDateString()}\n${new Date(r.created_at).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}` : "—");
+      const booked = cell(row, r.created_at ? `${formatManilaDate(r.created_at)}\n${formatManilaTime(r.created_at)}` : "—");
       booked.style.whiteSpace = "pre-line";
     });
   };

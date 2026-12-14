@@ -332,7 +332,7 @@ async function loadRequests() {
     const row = document.createElement("tr");
     appendCell(row, person.full_name);
     appendCell(row, employeeEmail(person));
-    appendCell(row, new Date(request.requested_at).toLocaleString());
+    appendCell(row, formatManilaDateTime(request.requested_at));
     appendCell(row, "Pending");
 
     const validityCell = document.createElement("td");

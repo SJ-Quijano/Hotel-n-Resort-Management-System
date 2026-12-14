@@ -55,6 +55,7 @@ let data = {
   rooms: [],
   spareParts: [],
   inventoryTransactions: [],
+  shifts: [],
   inventoryError: null,
   staffProfiles: []
 };
@@ -107,10 +108,7 @@ function activateView(view, addHistory) {
 }
 
 function localDate(date) {
-  const year = date.getFullYear();
-  const month = String(date.getMonth() + 1).padStart(2, "0");
-  const day = String(date.getDate()).padStart(2, "0");
-  return `${year}-${month}-${day}`;
+  return manilaDateString(date);
 }
 
 function updateStorageNotice() {
@@ -189,15 +187,14 @@ function formatDate(value) {
   if (!value) return "—";
   const parts = String(value).slice(0, 10).split("-").map(Number);
   if (parts.length !== 3 || parts.some(Number.isNaN)) return value;
-  return new Intl.DateTimeFormat(undefined, { month: "short", day: "numeric", year: "numeric" })
-    .format(new Date(parts[0], parts[1] - 1, parts[2]));
+  return formatManilaDate(String(value).slice(0, 10), { month: "short", day: "numeric", year: "numeric" });
 }
 
 function formatDateTime(value) {
   const date = new Date(value);
   return Number.isNaN(date.getTime())
     ? "Recently"
-    : new Intl.DateTimeFormat(undefined, { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }).format(date);
+    : formatManilaDateTime(date, { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
 }
 
 function populateSelect(select, options, placeholder) {

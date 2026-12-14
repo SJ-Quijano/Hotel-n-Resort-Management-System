@@ -66,7 +66,7 @@ function renderCleaningActivities(tasks) {
 function renderInspections() {
   const body = document.getElementById("inspectionBody");
   body.replaceChildren();
-  const tasks = data.tasks.filter((task) => !task.isRequest && task.status === "clean");
+  const tasks = data.tasks.filter((task) => task.taskType === "cleaning" && task.status === "clean");
   if (!tasks.length) {
     emptyRow(body, 5, "No rooms are waiting for inspection.");
     return;
@@ -78,7 +78,7 @@ function renderInspections() {
     appendCell(row, displayDate(task.checkoutDate));
     appendCell(row, task.staff);
     const action = document.createElement("td");
-    const button = element("button", "hk-button hk-button-primary hk-button-small", "Approve · mark Clean");
+    const button = element("button", "hk-button hk-button-primary hk-button-small", "Checked");
     button.type = "button";
     button.dataset.action = "inspect-task";
     button.dataset.taskId = task.id;
@@ -91,9 +91,9 @@ function renderInspections() {
 function renderTasks() {
   const body = document.getElementById("tasksBody");
   body.replaceChildren();
-  const tasks = data.tasks.filter((task) => !task.isRequest);
+  const tasks = data.tasks.filter((task) => !task.isRequest && ["dirty", "cleaning"].includes(task.status));
   if (!tasks.length) {
-    emptyRow(body, 9, "No room cleaning tasks are assigned.");
+    emptyRow(body, 9, "No active room cleaning tasks.");
     return;
   }
 
@@ -114,18 +114,24 @@ function renderTasks() {
     row.appendChild(statusCell);
 
     const actionCell = document.createElement("td");
-    if (task.status === "dirty") {
+    if (task.status === "dirty" && !task.assignedTo) {
       const button = element("button", "hk-button hk-button-primary hk-button-small", "Accept room");
       button.type = "button";
       button.dataset.action = "update-task";
       button.dataset.taskId = task.id;
       actionCell.appendChild(button);
+    } else if (task.status === "dirty" && task.assignedTo) {
+      actionCell.appendChild(element("span", "hk-assignment-note", "Assigned to another staff member"));
     } else if (task.status === "cleaning") {
-      const button = element("button", "hk-button hk-button-primary hk-button-small", "Mark done");
-      button.type = "button";
-      button.dataset.action = "update-task";
-      button.dataset.taskId = task.id;
-      actionCell.appendChild(button);
+      if (String(task.assignedTo) === String(currentUser.id)) {
+        const button = element("button", "hk-button hk-button-primary hk-button-small", "Mark done");
+        button.type = "button";
+        button.dataset.action = "update-task";
+        button.dataset.taskId = task.id;
+        actionCell.appendChild(button);
+      } else {
+        actionCell.appendChild(element("span", "hk-assignment-note", task.assignedTo ? "Cleaning by another housekeeper" : "Not yet assigned"));
+      }
     } else {
       actionCell.appendChild(element("span", "", task.status === "clean" ? "Awaiting inspection" : "Complete"));
     }
@@ -152,6 +158,7 @@ function renderRooms() {
     card.appendChild(element("p", "", room.type));
     const specialState = ["maintenance", "out_of_service", "inactive"].includes(room.status) || room.status === "occupied";
     card.appendChild(specialState ? statusBadge(roomLabel(room)) : cleaningBadge(room.cleaningStatus));
+    if (room.urgentToday) card.appendChild(priorityBadge("Urgent · arriving today"));
     grid.appendChild(card);
   });
 }
@@ -159,10 +166,10 @@ function renderRooms() {
 function renderSchedule() {
   const body = document.getElementById("scheduleBody");
   body.replaceChildren();
-  const tasks = data.tasks.filter((task) => !task.isRequest)
+  const tasks = data.tasks.filter((task) => !task.isRequest && ["dirty", "cleaning"].includes(task.status))
     .sort((a, b) => String(a.date || "").localeCompare(String(b.date || "")));
   if (!tasks.length) {
-    emptyRow(body, 5, "Your schedule is clear. No assigned tasks yet.");
+    emptyRow(body, 5, "No active cleaning tasks are scheduled.");
     return;
   }
   tasks.forEach((task) => {
@@ -284,35 +291,44 @@ async function updateTask(button) {
   }
   button.disabled = true;
   try {
-    const { data: updated, error } = await sb.from("housekeeping_tasks")
-      .update({
-        cleaning_status: nextStatus,
-        status: nextStatus === "cleaning" ? "in_progress" : "done",
-        assigned_to: currentUser.id
-      })
-      .eq("id", task.id)
-      .select("id")
-      .maybeSingle();
+    let updated;
+    let error;
+    if (nextStatus === "cleaning") {
+      const result = await sb.rpc("accept_housekeeping_task", { p_task_id: task.id });
+      updated = result.data;
+      error = result.error;
+    } else {
+      const result = await sb.rpc("complete_housekeeping_task", { p_task_id: task.id });
+      updated = result.data;
+      error = result.error;
+    }
     if (error) throw error;
     if (!updated) throw new Error("No task was updated. Check your housekeeping access and try again.");
     await loadData();
     notify(nextStatus === "cleaning" ? `Room ${task.room} accepted for cleaning.` : `Room ${task.room} marked done and set to Clean.`);
   } catch (error) {
-    reportError(error, "Unable to update the cleaning task:");
+    const message = String(error?.message || "");
+    if (message.includes("Complete the room checklist")) {
+      notify("Complete the room checklist for this room before marking it done.", "error");
+    } else if (message.includes("Accept and own") || message.includes("assigned")) {
+      notify("Another housekeeper is already cleaning this room, or this task is assigned to someone else.", "error");
+    } else {
+      reportError(error, "Unable to update the cleaning task:");
+    }
     button.disabled = false;
   }
 }
 
 async function inspectTask(button) {
   const task = data.tasks.find((entry) => String(entry.id) === button.dataset.taskId);
-  if (!task || task.isRequest || task.status !== "clean") {
+  if (!task || task.taskType !== "cleaning" || task.status !== "clean") {
     notify("That room is not awaiting inspection. Refresh and try again.", "error");
     return;
   }
   button.disabled = true;
   try {
     const { data: updated, error } = await sb.from("housekeeping_tasks")
-      .update({ cleaning_status: "inspected", assigned_to: currentUser.id })
+      .update({ cleaning_status: "inspected" })
       .eq("id", task.id)
       .select("id")
       .maybeSingle();

@@ -1,4 +1,9 @@
+let activeReceptionModule = "Dashboard";
+let roomStatusChannel;
+let complaintUpdateChannel;
+
 async function renderModule(name) {
+  activeReceptionModule = name;
   document.getElementById("sectionEyebrow").textContent = "FRONT DESK";
   try {
     const menu = ROLE_MENUS.receptionist || [];
@@ -84,7 +89,29 @@ async function initReceptionist() {
   addNavigation(activeRole);
   await refreshComplaintBadge();
   window.setInterval(refreshComplaintBadge, 30000);
+  complaintUpdateChannel = sb.channel("receptionist-new-complaints")
+    .on("postgres_changes", {
+      event: "INSERT",
+      schema: "public",
+      table: "guest_complaints",
+      filter: "status=eq.submitted"
+    }, () => { void refreshComplaintBadge(); })
+    .subscribe((status, error) => {
+      if (status === "CHANNEL_ERROR" || status === "TIMED_OUT") {
+        console.error("Unable to subscribe to new guest complaints:", error);
+      }
+    });
   await renderModule("Dashboard");
+  roomStatusChannel = sb.channel("receptionist-room-status")
+    .on("postgres_changes", { event: "UPDATE", schema: "public", table: "rooms" }, () => {
+        if (!(["Dashboard", "Check-in", "Check-out"].includes(activeReceptionModule)) || document.querySelector("dialog[open]")) return;
+      void renderModule(activeReceptionModule);
+    })
+    .subscribe((status, error) => {
+      if (status === "CHANNEL_ERROR" || status === "TIMED_OUT") {
+        console.error("Unable to subscribe to room status changes:", error);
+      }
+    });
 
   if (legacyProfileSchema) {
     notify("Signed in, but this database uses an older schema. Ask an administrator to review the database upgrade before using hotel operations.", "error");

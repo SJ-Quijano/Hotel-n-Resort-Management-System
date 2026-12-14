@@ -1,7 +1,5 @@
 /* Guest dashboard */
 
-const CHECK_IN_TIME = "2:00 PM";
-const CHECK_OUT_TIME = "12:00 NN";
 const HOTEL_INFO = "Front desk is open 24/7. Please bring a valid ID at check-in."; // edit freely
 const MAX_PROOF_MB = 5;
 const PAID_PAYMENT_STATUSES = ["completed", "paid", "succeeded"];
@@ -14,17 +12,24 @@ const money = (n) => new Intl.NumberFormat("en-PH", {
   currency: "PHP"
 }).format(Number(n || 0));
 const parseDate = (d) => new Date(`${d}T00:00:00`);
-const fmtDate = (d) => (d ? parseDate(d).toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" }) : "-");
+const fmtDate = (d) => (d ? formatManilaDate(d, { month: "short", day: "numeric", year: "numeric" }) : "-");
+const fmtTime = (value) => {
+  if (!value) return "—";
+  const [hours, minutes] = String(value).split(":").map(Number);
+  if (!Number.isInteger(hours) || !Number.isInteger(minutes)) return "—";
+  return formatManilaTime(new Date(Date.UTC(2000, 0, 1, hours - 8, minutes)));
+};
 const localToday = () => {
-  const d = new Date();
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+  return manilaDateString();
 };
 const nightsBetween = (a, b) => Math.max(1, Math.round((parseDate(b) - parseDate(a)) / 864e5));
 const cls = (s) => String(s || "").toLowerCase().replace(/[^a-z_]/g, "");
 
 const state = {
   uid: null, email: "", profile: {}, guest: null,
+  defaultCheckInTime: null, defaultCheckOutTime: null,
   reservations: [], invoices: [], payments: [], proofs: [], feedback: [], complaints: [], complaintAlerts: [], serviceRequests: [],
+  notifiedComplaintAlertIds: new Set(),
   filter: "all", warnings: []
 };
 
@@ -41,14 +46,18 @@ async function load() {
   state.uid = session.user.id;
   state.email = session.user.email || "";
 
-  const [prof, guestRes] = await Promise.all([
+  const [prof, guestRes, bookingSettings] = await Promise.all([
     sb.from("profiles").select("full_name,email,phone").eq("id", state.uid).maybeSingle(),
-    sb.from("guests").select("*").or(`user_id.eq.${state.uid},profile_id.eq.${state.uid}`).limit(1).maybeSingle()
+    sb.from("guests").select("*").or(`user_id.eq.${state.uid},profile_id.eq.${state.uid}`).limit(1).maybeSingle(),
+    sb.rpc("public_booking_settings")
   ]);
   note("Profile", prof.error);
   note("Guest record", guestRes.error);
+  note("Booking settings", bookingSettings.error);
   state.profile = prof.data || {};
   state.guest = guestRes.data || null;
+  state.defaultCheckInTime = bookingSettings.data?.default_check_in_time || null;
+  state.defaultCheckOutTime = bookingSettings.data?.default_check_out_time || null;
 
   if (!state.guest) return;
   const gid = state.guest.id;
@@ -122,6 +131,34 @@ const isPast = (r) => !isCancelled(r) && (["checked_out", "completed"].includes(
 const isUpcoming = (r) => !isCancelled(r) && !isPast(r);
 //const canChange = (r) => ["pending", "confirmed"].includes(status(r)) && r.check_in > localToday();
 const canChange = (r) => ["pending", "reserved", "confirmed"].includes(status(r)) && r.check_in > localToday();
+const requestLinesOf = (value) => String(value || "")
+  .replace(/\r\n?/g, "\n")
+  .split("\n")
+  .map((line) => line.trim())
+  .filter(Boolean);
+const markerTextOf = (line) => {
+  const text = String(line || "").trim();
+  if (!text.startsWith("[")) return "";
+  const close = text.indexOf("]");
+  return close >= 0 ? text.slice(0, close + 1) : "";
+};
+const visibleSpecialRequests = (value) => requestLinesOf(value)
+  .filter((line) => {
+    const marker = markerTextOf(line).toLowerCase();
+    return !marker.startsWith("[guest change request") && !marker.startsWith("[change request handled") && !marker.startsWith("[request handled");
+  })
+  .join("\n");
+const openChangeRequests = (value) => requestLinesOf(value)
+  .filter((line) => markerTextOf(line).toLowerCase().startsWith("[guest change request"))
+  .map((line) => line.slice(markerTextOf(line).length).trim())
+  .filter(Boolean)
+  .map((text) => ({ text, status: "Pending" }));
+const handledChangeRequests = (value) => requestLinesOf(value)
+  .filter((line) => markerTextOf(line).toLowerCase().startsWith("[change request handled"))
+  .map((line) => line.slice(markerTextOf(line).length).trim())
+  .filter(Boolean)
+  .map((text) => ({ text, status: "Completed" }));
+const allChangeRequests = (value) => [...openChangeRequests(value), ...handledChangeRequests(value)];
 const roomLabel = (r) => {
   const type = r.rooms?.room_types?.name;
   const num = r.rooms?.room_number;
@@ -173,10 +210,10 @@ function renderOverview() {
   $("#nextStay").innerHTML = next
     ? `<h2>Your next stay</h2>
        <p><b>${esc(roomLabel(next))}</b><br>${fmtDate(next.check_in)} → ${fmtDate(next.check_out)} (${nightsBetween(next.check_in, next.check_out)} nights)</p>
-       <p class="muted">Check-in from ${CHECK_IN_TIME} · Check-out until ${CHECK_OUT_TIME}</p>
+       <p class="muted">Check-in from ${fmtTime(next.check_in_time)} · Check-out until ${fmtTime(next.check_out_time)}</p>
        <button class="btn sm" data-details="${esc(next.id)}">Check-in details</button>`
     : `<h2>No upcoming stays</h2><p>Ready for a getaway?</p><a class="btn primary sm" href="../public/book.html">Book a room</a>`;
-  $("#hotelInfo").innerHTML = `<h2>Hotel information</h2><p>Check-in from <b>${CHECK_IN_TIME}</b> · Check-out until <b>${CHECK_OUT_TIME}</b></p><p class="muted">${esc(HOTEL_INFO)}</p>`;
+  $("#hotelInfo").innerHTML = `<h2>Hotel information</h2><p>Check-in from <b>${fmtTime(state.defaultCheckInTime)}</b> · Check-out until <b>${fmtTime(state.defaultCheckOutTime)}</b></p><p class="muted">${esc(HOTEL_INFO)}</p>`;
 }
 
 function renderBookings() {
@@ -187,7 +224,7 @@ function renderBookings() {
     <div class="booking">
       <div>
         <h3>${esc(roomLabel(r))} <span class="badge ${cls(r.status)}">${esc(labelOf(String(r.status || "")))}</span></h3>
-        <div class="muted">${fmtDate(r.check_in)} → ${fmtDate(r.check_out)} · ${esc(r.adults ?? 1)} adult(s)${r.children ? `, ${esc(r.children)} child(ren)` : ""} · ${money(r.total_amount)}</div>
+        <div class="muted">${fmtDate(r.check_in)} → ${fmtDate(r.check_out)} · ${esc(r.adults ?? 1)} adult(s) · ${esc(r.children ?? 0)} child(ren) · ${money(r.total_amount)}</div>
       </div>
       <div class="actions">
         <button class="btn sm" data-details="${esc(r.id)}">Check-in details</button>
@@ -250,9 +287,64 @@ function renderComplaints() {
       <p class="muted">${reservation ? `${esc(roomLabel(reservation))} · ` : ""}${fmtDate(complaint.created_at.slice(0, 10))}</p>
       ${complaint.staff_reply ? `<p><strong>Staff reply:</strong> ${esc(complaint.staff_reply)}</p>` : ""}
       ${complaint.resolution_note ? `<p><strong>Resolution:</strong> ${esc(complaint.resolution_note)}</p>` : ""}
+      ${complaint.reopen_reason ? `<p><strong>Reason for reopening:</strong> ${esc(complaint.reopen_reason)}</p>` : ""}
       ${complaint.status === "resolved" ? `<button class="btn sm" type="button" data-reopen-complaint="${esc(complaint.id)}">Reopen complaint</button>` : ""}
     </article>`;
   }).join("") : '<p class="muted">You have not submitted any complaints.</p>';
+}
+
+function askComplaintReopenReason() {
+  return new Promise((resolve) => {
+    let settled = false;
+    const modal = $("#modal");
+    const previousClose = $("#modalClose").onclick;
+    const previousBackdrop = modal.onclick;
+    const finish = (reason) => {
+      if (settled) return;
+      settled = true;
+      $("#modalClose").onclick = previousClose;
+      modal.onclick = previousBackdrop;
+      closeModal();
+      resolve(reason);
+    };
+    openModal(`<h2>Reopen complaint</h2>
+      <p>Tell us why this complaint needs further attention.</p>
+      <form id="reopenComplaintForm">
+        <label for="reopenComplaintReason">Reason</label>
+        <textarea id="reopenComplaintReason" rows="4" maxlength="500" required placeholder="Explain what still needs to be addressed"></textarea>
+        <div class="actions">
+          <button class="btn" id="cancelReopenComplaint" type="button">Cancel</button>
+          <button class="btn primary" type="submit">Reopen complaint</button>
+        </div>
+      </form>`);
+    $("#modalClose").onclick = () => finish(null);
+    modal.onclick = (event) => { if (event.target === modal) finish(null); };
+    $("#cancelReopenComplaint").onclick = () => finish(null);
+    $("#reopenComplaintForm").onsubmit = (event) => {
+      event.preventDefault();
+      const reason = $("#reopenComplaintReason").value.trim();
+      if (!reason) return $("#reopenComplaintReason").focus();
+      finish(reason);
+    };
+    $("#reopenComplaintReason").focus();
+  });
+}
+
+async function refreshComplaintUpdates() {
+  const [complaints, alerts] = await Promise.all([
+    sb.from("guest_complaints").select("*").eq("guest_profile_id", state.uid).order("created_at", { ascending: false }),
+    sb.from("guest_complaint_alerts").select("id,complaint_id,message,created_at,read_at").eq("guest_profile_id", state.uid).order("created_at", { ascending: false }).limit(20)
+  ]);
+  if (!complaints.error) state.complaints = complaints.data || [];
+  if (!alerts.error) {
+    state.complaintAlerts = alerts.data || [];
+    state.complaintAlerts.forEach((alert) => {
+      if (state.notifiedComplaintAlertIds.has(alert.id)) return;
+      state.notifiedComplaintAlertIds.add(alert.id);
+      toast(alert.message);
+    });
+  }
+  renderComplaints();
 }
 
 function renderServiceRequests() {
@@ -291,10 +383,11 @@ function showDetails(id) {
   if (!r) return;
   openModal(`<h2>Stay details</h2>
     <p><b>${esc(roomLabel(r))}</b> <span class="badge ${cls(r.status)}">${esc(labelOf(String(r.status || "")))}</span></p>
-    <p>Arrival: <b>${fmtDate(r.check_in)}</b>, from ${CHECK_IN_TIME}<br>Departure: <b>${fmtDate(r.check_out)}</b>, until ${CHECK_OUT_TIME}</p>
-    <p>Guests: ${esc(r.adults ?? 1)} adult(s)${r.children ? `, ${esc(r.children)} child(ren)` : ""}<br>
+    <p>Arrival: <b>${fmtDate(r.check_in)}</b>, from ${fmtTime(r.check_in_time)}<br>Departure: <b>${fmtDate(r.check_out)}</b>, until ${fmtTime(r.check_out_time)}</p>
+    <p>Guests: ${esc(r.adults ?? 1)} adult(s) · ${esc(r.children ?? 0)} child(ren)<br>
        Rate: ${money(r.nightly_rate)} / night · Total: ${money(r.total_amount)}</p>
-    ${r.special_requests ? `<p class="muted">Special requests: ${esc(r.special_requests)}</p>` : ""}
+    ${visibleSpecialRequests(r.special_requests) ? `<div class="muted"><b>Special requests</b><ul>${visibleSpecialRequests(r.special_requests).split("\n").map((line) => `<li>${esc(line)}</li>`).join("")}</ul></div>` : ""}
+    ${allChangeRequests(r.special_requests).length ? `<div class="muted"><b>Change requests</b><ul>${allChangeRequests(r.special_requests).map((entry) => `<li>${esc(entry.text)} <span class="request-status">${esc(entry.status)}</span></li>`).join("")}</ul></div>` : ""}
     <p class="muted">Please bring a valid ID.</p>`);
 }
 
@@ -552,14 +645,22 @@ function wire() {
   $("#complaintList").addEventListener("click", async (event) => {
     const button = event.target.closest("[data-reopen-complaint]");
     if (!button) return;
+    const reason = await askComplaintReopenReason();
+    if (reason === null) return;
     button.disabled = true;
-    const { data, error } = await sb.rpc("reopen_guest_complaint", { p_complaint_id: button.dataset.reopenComplaint });
+    const { data, error } = await sb.rpc("reopen_guest_complaint", {
+      p_complaint_id: button.dataset.reopenComplaint,
+      p_reason: reason
+    });
     if (error || !data) {
       button.disabled = false;
       return toast(error?.message || "That complaint could not be reopened.");
     }
     const complaint = state.complaints.find((item) => item.id === button.dataset.reopenComplaint);
-    if (complaint) complaint.status = "submitted";
+    if (complaint) {
+      complaint.status = "submitted";
+      complaint.reopen_reason = reason;
+    }
     renderComplaints();
     toast("Your complaint was reopened.");
   });
@@ -607,20 +708,40 @@ function wire() {
     console.error(err);
     state.warnings.push(err.message || "Unexpected error");
   }
+  state.notifiedComplaintAlertIds = new Set(state.complaintAlerts.map((alert) => alert.id));
   renderAll();
+  sb.channel(`guest-reservations-${state.uid}`)
+    .on("postgres_changes", {
+      event: "*",
+      schema: "public",
+      table: "reservations",
+      filter: `guest_id=eq.${state.guest.id}`
+    }, () => {
+      void load().then(() => renderAll());
+    })
+    .subscribe();
+
+  sb.channel(`guest-complaint-alerts-${state.uid}`)
+    .on("postgres_changes", {
+      event: "INSERT",
+      schema: "public",
+      table: "guest_complaint_alerts",
+      filter: `guest_profile_id=eq.${state.uid}`
+    }, (payload) => {
+      const alert = payload.new;
+      if (!alert?.id || state.notifiedComplaintAlertIds.has(alert.id)) return;
+      state.notifiedComplaintAlertIds.add(alert.id);
+      toast(alert.message);
+      void refreshComplaintUpdates();
+    })
+    .subscribe((status, error) => {
+      if (status === "CHANNEL_ERROR" || status === "TIMED_OUT") {
+        console.error("Unable to subscribe to guest complaint updates:", error);
+      }
+    });
   window.setInterval(async () => {
-    const previousAlertIds = new Set(state.complaintAlerts.map((alert) => alert.id));
-    const [complaints, alerts] = await Promise.all([
-      sb.from("guest_complaints").select("*").eq("guest_profile_id", state.uid).order("created_at", { ascending: false }),
-      sb.from("guest_complaint_alerts").select("id,complaint_id,message,created_at,read_at").eq("guest_profile_id", state.uid).order("created_at", { ascending: false }).limit(20)
-    ]);
-    if (!complaints.error) state.complaints = complaints.data || [];
-    if (!alerts.error) {
-      state.complaintAlerts = alerts.data || [];
-      alerts.data?.filter((alert) => !previousAlertIds.has(alert.id)).forEach((alert) => toast(alert.message));
-    }
+    await refreshComplaintUpdates();
     await loadServiceRequests();
-    renderComplaints();
     renderServiceRequests();
   }, 30000);
 })();

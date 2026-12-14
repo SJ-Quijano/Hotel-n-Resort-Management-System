@@ -491,6 +491,13 @@ input:disabled{background:#f0f1ee}
   position:relative;
   box-shadow:0 30px 60px -24px rgba(8,22,24,.6)
 }
+.modal-box .muted ul{
+  margin:6px 0 14px;
+  padding-left:22px;
+}
+.modal-box .muted ul:last-child{margin-bottom:0}
+.modal-box .muted li{margin:2px 0}
+.request-status{display:inline-block;margin-left:6px;font-size:.78rem;font-weight:600;color:#7d6a43}
 .close{
   position:absolute;
   right:14px;

@@ -12,7 +12,7 @@ const SETTING_DEFS = [
 
 /* ------------------------------------------------------------ shared helpers */
 function adminWhen(value) {
-  return value ? new Date(value).toLocaleString() : "—";
+  return value ? formatManilaDateTime(value) : "—";
 }
 
 async function adminRows(query, label) {

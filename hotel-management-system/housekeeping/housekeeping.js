@@ -2,30 +2,36 @@
 "use strict";
 
 async function loadData() {
-  const [roomsResult, tasksResult, reportsResult, serviceRequestsResult] = await Promise.all([
+  const [roomsResult, tasksResult, reportsResult, serviceRequestsResult, arrivalsResult] = await Promise.all([
     sb.from("rooms")
       .select("id,room_number,status,cleaning_status,room_types(name)")
       .order("room_number"),
     sb.from("housekeeping_tasks")
-      .select("id,room_id,task_type,status,cleaning_status,request_type,request_status,inspection_note,priority,notes,scheduled_for,checkout_date,checkout_reservation_id,assigned_to,cleaned_at,created_at,rooms(room_number,room_types(name))")
+      .select("id,room_id,task_type,status,cleaning_status,request_type,request_status,notes,scheduled_for,checkout_date,checkout_reservation_id,assigned_to,cleaned_at,created_at,priority,rooms(room_number,room_types(name))")
       .order("scheduled_for", { ascending: true, nullsFirst: false }),
     sb.from("maintenance_requests")
       .select("id,room_id,title,description,priority,status,reported_on,created_at,rooms(room_number)")
       .like("title", "% · Housekeeping report")
       .order("created_at", { ascending: false }),
     sb.from("guest_service_requests")
-      .select("id,guest_name,room_number,request_type,description,status,priority,created_at")
-      .order("created_at", { ascending: false })
+      .select("id,guest_name,room_number,request_type,description,status,created_at")
+      .order("created_at", { ascending: false }),
+    sb.from("reservations")
+      .select("room_id")
+      .eq("check_in", localDate())
+      .in("status", ["reserved", "checked_in"])
   ]);
   const failed = [roomsResult, tasksResult].find((result) => result.error);
   if (failed) throw failed.error;
 
+  const arrivalRoomIds = new Set((arrivalsResult.data || []).map((reservation) => String(reservation.room_id)));
   data.rooms = (roomsResult.data || []).map((room) => ({
     id: room.id,
     number: room.room_number,
     type: room.room_types?.name || "Room",
     status: room.status,
     cleaningStatus: room.cleaning_status || "dirty",
+    urgentToday: arrivalRoomIds.has(String(room.id)) && !["inspected", "occupied"].includes(room.cleaning_status),
     guest: "—"
   }));
   data.tasks = (tasksResult.data || []).map((task) => {
@@ -36,6 +42,7 @@ async function loadData() {
       roomId: task.room_id,
       room: room.room_number || "—",
       roomType: room.room_types?.name || "Room",
+      taskType: task.task_type,
       guest: checkout ? "Checked out" : "—",
       type: checkout ? "Check-out Cleaning" : String(task.task_type || "Cleaning").replaceAll("_", " "),
       staff: task.assigned_to ? "Assigned" : "Unassigned",
@@ -112,10 +119,12 @@ async function loadData() {
   await loadFeatureData();
 }
 
-async function loadFeatureData() {
-  setFeatureState("lostFoundState", "Loading Lost & Found records...");
-  setFeatureState("inventoryState", "Loading linen and supplies...");
-  setFeatureState("checklistState", "Loading cleaning checklists...");
+async function loadFeatureData(options = {}) {
+  if (!options.silent) {
+    setFeatureState("lostFoundState", "Loading Lost & Found records...");
+    setFeatureState("inventoryState", "Loading linen and supplies...");
+    setFeatureState("checklistState", "Loading cleaning checklists...");
+  }
   const [lostResult, inventoryResult, transactionResult, templateResult, checklistResult, checklistItemResult] = await Promise.all([
     sb.from("housekeeping_lost_found")
       .select("id,item_name,description,found_location,room_id,date_found,reported_by,reported_by_name,item_status")
@@ -212,19 +221,6 @@ function bindEvents() {
 
   document.getElementById("inventoryForm").addEventListener("submit", (event) => void handleInventorySubmit(event));
   document.getElementById("inventoryCancel").addEventListener("click", resetInventoryForm);
-  const categorySelect = document.getElementById("inventoryCategory");
-  let lastCategory = "";
-  categorySelect.addEventListener("focus", () => { lastCategory = categorySelect.value; });
-  categorySelect.addEventListener("change", () => {
-    if (categorySelect.value !== "__other__") return;
-    const name = (window.prompt("New category name:") || "").trim().slice(0, 80);
-    if (!name) {
-      categorySelect.value = lastCategory;
-      return;
-    }
-    ensureCategoryOption(name);
-    categorySelect.value = name;
-  });
   document.getElementById("inventoryBody").addEventListener("click", (event) => {
     const button = event.target.closest("button[data-action]");
     if (!button) return;
@@ -234,8 +230,11 @@ function bindEvents() {
   });
 
   document.getElementById("checklistForm").addEventListener("submit", (event) => void handleChecklistSubmit(event));
-  document.getElementById("checklistRoom").addEventListener("change", populateChecklistTasks);
-  document.getElementById("checklistTask").addEventListener("change", updateChecklistSubmitLabel);
+  document.getElementById("checklistRoom").disabled = true;
+  document.getElementById("checklistTask").addEventListener("change", () => {
+    syncChecklistRoomAndTemplate();
+    updateChecklistSubmitLabel();
+  });
   document.getElementById("checklistList").addEventListener("change", (event) => {
     const checkbox = event.target.closest("input[data-action='toggle-checklist-item']");
     if (checkbox) void toggleChecklistItem(checkbox);
@@ -262,11 +261,24 @@ async function initialize() {
   bindNavigation();
 
   document.getElementById("todayLabel").textContent = new Intl.DateTimeFormat(undefined, {
-    weekday: "long", month: "long", day: "numeric"
+    weekday: "long", month: "long", day: "numeric", timeZone: HOTEL_TIME_ZONE
   }).format(new Date());
   document.getElementById("reportDate").value = localDate();
   bindEvents();
   await loadData();
+
+  const housekeepingChannel = sb.channel("housekeeping-live-sync")
+    .on("postgres_changes", { event: "*", schema: "public", table: "housekeeping_tasks" }, () => {
+      void loadData().catch((error) => console.error("Unable to refresh housekeeping tasks:", error));
+    })
+    .on("postgres_changes", { event: "UPDATE", schema: "public", table: "rooms" }, () => {
+      void loadData().catch((error) => console.error("Unable to refresh housekeeping rooms:", error));
+    })
+    .subscribe();
+
+  window.setInterval(() => {
+    void loadData().catch((error) => console.error("Unable to poll housekeeping data:", error));
+  }, 30000);
 }
 
 initialize().catch((error) => {

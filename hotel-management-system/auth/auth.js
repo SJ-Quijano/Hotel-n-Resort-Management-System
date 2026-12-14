@@ -98,6 +98,12 @@ async function initLogin() {
   const mfaForm = document.getElementById("mfaForm");
   const mfaCode = document.getElementById("mfaCode");
   const mfaHint = document.getElementById("mfaHint");
+  const mfaMsg = document.getElementById("mfaMsg");
+  const showMfaMessage = (text, type = "") => {
+    if (!mfaMsg) return;
+    mfaMsg.textContent = text;
+    mfaMsg.className = `msg ${type}`.trim();
+  };
   const mfaResend = document.getElementById("mfaResend");
 
   // Shown after a deactivated account was signed out.
@@ -303,12 +309,33 @@ async function initLogin() {
 
   async function sendMfaCode() {
     try {
-      const result = await RoleGuard.otpCall({ action: "send" });
-      mfaHint.textContent = `We sent a 6-digit code to ${result.email_hint}. It expires in 10 minutes.`;
+      const { data: sessionData } = await sb.auth.getSession();
+      const session = sessionData?.session;
+      let personalEmail = "";
+      let accountName = "";
+      if (session?.user?.id) {
+        const { data: profile } = await sb
+          .from("profiles")
+          .select("personal_email,full_name")
+          .eq("id", session.user.id)
+          .maybeSingle();
+        personalEmail = String(profile?.personal_email || "").trim();
+        accountName = String(profile?.full_name || "").trim();
+      }
+      const result = await RoleGuard.otpCall({
+        action: "send",
+        email: personalEmail || undefined,
+        full_name: accountName || undefined
+      });
+      const emailHint = personalEmail || String(result.email_hint || "");
+      const [account, domain] = emailHint.split("@");
+      const visibleAccount = account.replace(/\*+$/, "").slice(0, 3);
+      const maskedEmail = domain ? `${visibleAccount}***@${domain}` : "***";
+      mfaHint.textContent = `We sent a 6-digit code to ${maskedEmail}. It expires in 10 minutes.`;
       startMfaCooldown(30);
-      showAuthMessage("Verification code sent. Check your inbox and spam folder.", "success");
+      showMfaMessage("Verification code sent. Check your inbox and spam folder.", "success");
     } catch (sendError) {
-      showAuthMessage(sendError.message, "error");
+      showMfaMessage(sendError.message, "error");
     }
   }
 
@@ -347,7 +374,7 @@ async function initLogin() {
     const button = document.getElementById("mfaBtn");
     const code = mfaCode.value.trim();
     if (!/^\d{6}$/.test(code)) {
-      showAuthMessage("Enter the 6-digit code.", "error");
+      showMfaMessage("Enter the 6-digit code.", "error");
       return;
     }
     button.disabled = true;
@@ -359,7 +386,7 @@ async function initLogin() {
       button.textContent = "Verified. Redirecting…";
       window.location.replace(await afterAuthDestination());
     } catch (verifyError) {
-      showAuthMessage(verifyError.message, "error");
+      showMfaMessage(verifyError.message, "error");
       mfaCode.value = "";
       mfaCode.focus();
       button.disabled = false;

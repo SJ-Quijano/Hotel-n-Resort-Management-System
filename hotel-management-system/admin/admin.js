@@ -3,15 +3,28 @@ const STAFF_ROLES = ROLES.filter((r) => r !== "guest");
 const ROLE_NAMES = { admin: "Administrator", reservation_officer: "Reservation officer" };
 const LOGIN_TABLES = ["auth", "auth_events"];
 const SECURITY_TABLES = ["admin_action", "profiles", "role_modules", "system_settings", "room_types"];
-const SETTING_TYPES = { default_check_in_time: "time", default_check_out_time: "time", online_booking_enabled: "boolean", support_email: "email" };
+const SETTING_TYPES = {
+  default_check_in_time: "time",
+  default_check_out_time: "time",
+  hotel_name: "text",
+  online_booking_enabled: "boolean",
+  support_email: "email"
+};
+const SETTING_HELP = {
+  default_check_in_time: "Default arrival time",
+  default_check_out_time: "Default departure time",
+  hotel_name: "Name shown across the system",
+  online_booking_enabled: "Whether online booking is open",
+  support_email: "Contact address for guests and staff"
+};
 
 /* ------------------------------------------------------------------ helpers */
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const roleLabel = (r) => ROLE_NAMES[r] || r.charAt(0).toUpperCase() + r.slice(1).replace(/_/g, " ");
 const humanize = (v) => String(v ?? "").replace(/_/g, " ").replace(/^./, (c) => c.toUpperCase()) || "—";
-const fmtTime = (d) => (d ? new Date(d).toLocaleString() : "—");
-const localDate = (d = new Date()) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+const fmtTime = (d) => (d ? formatManilaDateTime(d) : "—");
+const localDate = (d = new Date()) => manilaDateString(d);
 const money = (n) => new Intl.NumberFormat(undefined, { style: "currency", currency: typeof CURRENCY_CODE !== "undefined" ? CURRENCY_CODE : "USD" }).format(Number(n || 0));
 
 // Tiny DOM builder. Text always goes in as text, never as HTML.
@@ -198,7 +211,7 @@ async function renderRoomCategories(root) {
   cancel.addEventListener("click", stopEdit);
 
   const rateOf = (t) => Number(t.nightly_rate) || Number(t.base_rate) || 0;
-  root.append(panel("Room categories", "Names, descriptions and capacity. Prices are set by a manager, not the administrator.",
+  root.append(panel("Room categories", "",
     table(["Category", "Description", "Capacity", "Price / night", "Status", "Actions"], types.map((t) => [
       t.name, t.description, t.capacity, rateOf(t) > 0 ? money(rateOf(t)) : tag("Not priced", "warn"),
       tag(t.active ? "Active" : "Inactive", t.active ? "ok" : ""),
@@ -239,14 +252,19 @@ async function renderRoomCategories(root) {
 async function renderSettings(root) {
   const rows = await load("system settings", sb.from("system_settings").select("key,value,description,updated_at").order("key"));
   const inputs = new Map();
-  const fields = rows.map((row) => {
+  const supportedRows = rows.filter((row) => Object.prototype.hasOwnProperty.call(SETTING_TYPES, row.key));
+  const fields = supportedRows.map((row) => {
     const type = SETTING_TYPES[row.key];
     const input = type === "boolean"
       ? h("select", {}, h("option", { value: "true", text: "Yes" }), h("option", { value: "false", text: "No" }))
       : h("input", { type: type || "text", maxlength: 200 });
-    input.value = row.value;
+    if (type === "boolean") {
+      input.value = String(row.value).toLowerCase() === "true" ? "true" : "false";
+    } else {
+      input.value = row.value;
+    }
     inputs.set(row.key, [input, row.value]);
-    return h("label", {}, humanize(row.key), input, row.description ? h("span", { class: "adm-muted", text: row.description }) : null);
+    return h("label", {}, humanize(row.key), input, h("span", { class: "adm-muted", text: row.description || SETTING_HELP[row.key] }));
   });
   const save = h("button", { type: "submit", class: "adm-btn primary", text: "Save settings" });
   const form = h("form", { class: "adm-form" }, fields, h("div", { class: "wide" }, save));
@@ -262,8 +280,11 @@ async function renderSettings(root) {
     notify(`${changed.length} setting${changed.length > 1 ? "s" : ""} saved.`);
     show("System Settings");
   });
-  root.append(panel("System settings", "Changes are logged with your name and the time.",
-    rows.length ? form : h("p", { class: "adm-muted", text: "No settings found. Run migration 018_admin_system.sql." })));
+  root.append(panel(
+    "System settings",
+    "Changes are logged with your name and the time.",
+    supportedRows.length ? form : h("p", { class: "adm-muted", text: "No supported settings found." })
+  ));
 }
 
 /* --------------------------------------------------------------------- logs */
@@ -359,17 +380,18 @@ async function renderDatabase(root) {
 
 /* ------------------------------------------------------------------ reports */
 async function renderReports(root) {
-  const since14 = new Date(); since14.setDate(since14.getDate() - 13); since14.setHours(0, 0, 0, 0);
-  const since30 = new Date(); since30.setDate(since30.getDate() - 29); since30.setHours(0, 0, 0, 0);
+  const today = localDate();
+  const since14 = calendarDateOffset(today, -13);
+  const since30 = calendarDateOffset(today, -29);
   const [accounts, logins, events] = await Promise.all([
     load("accounts", sb.from("profiles").select("id,active,roles(name)")),
-    load("sign-ins", sb.from("audit_logs").select("created_at").in("table_name", LOGIN_TABLES).eq("action", "login").gte("created_at", since14.toISOString()).limit(5000)),
-    load("system events", sb.from("audit_logs").select("action").in("table_name", SECURITY_TABLES).gte("created_at", since30.toISOString()).limit(5000))
+    load("sign-ins", sb.from("audit_logs").select("created_at").in("table_name", LOGIN_TABLES).eq("action", "login").gte("created_at", manilaMidnightIso(since14)).limit(5000)),
+    load("system events", sb.from("audit_logs").select("action").in("table_name", SECURITY_TABLES).gte("created_at", manilaMidnightIso(since30)).limit(5000))
   ]);
 
   const byRole = ROLES.map((r) => [roleLabel(r), accounts.filter((a) => a.roles?.name === r).length]);
   const activeCount = accounts.filter((a) => a.active).length;
-  const days = Array.from({ length: 14 }, (_, i) => { const d = new Date(since14); d.setDate(d.getDate() + i); return localDate(d); });
+  const days = Array.from({ length: 14 }, (_, i) => calendarDateOffset(since14, i));
   const perDay = days.map((day) => [day, logins.filter((l) => localDate(new Date(l.created_at)) === day).length]);
   const counts = new Map();
   events.forEach((e) => counts.set(e.action, (counts.get(e.action) || 0) + 1));

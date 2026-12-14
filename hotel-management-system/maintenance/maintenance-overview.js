@@ -48,9 +48,14 @@ function renderDashboardDetails() {
     ));
   }
 
+  const activeShiftIds = new Set(data.shifts.filter((shift) => !shift.ended_at).map((shift) => String(shift.staff_id)));
+  $("staffOnDutyCount").textContent = String(activeShiftIds.size);
+  $("maintenanceShiftStatus").textContent = activeShiftIds.has(String(currentUser.id))
+    ? "Your Maintenance shift is active."
+    : "You are not currently on a recorded Maintenance shift.";
+  $("startShiftButton").hidden = activeShiftIds.has(String(currentUser.id));
+  $("endShiftButton").hidden = !activeShiftIds.has(String(currentUser.id));
   const active = data.requests.filter(isOpenRequest);
-  const staffIds = new Set(active.map((request) => request.assignedTo).filter(Boolean));
-  $("staffOnDutyCount").textContent = String(staffIds.size);
   const equipmentRequests = active.filter((request) => EQUIPMENT_CATEGORIES.has(request.category));
   $("equipmentAttentionCount").textContent = `${equipmentRequests.length} open`;
   const equipmentList = $("equipmentAttentionList");
@@ -123,15 +128,16 @@ function renderHistory() {
   body.replaceChildren();
   const term = $("historySearch").value.trim().toLowerCase();
   const completed = data.requests.filter((request) => request.status === "Completed").filter((request) =>
-    [request.title, request.location, request.technician, request.category].join(" ").toLowerCase().includes(term))
+    [request.title, request.room, request.location, request.technician, request.category].join(" ").toLowerCase().includes(term))
     .sort((a, b) => String(b.completedAt || b.dateReported).localeCompare(String(a.completedAt || a.dateReported)));
   if (!completed.length) {
-    emptyRow(body, 5, "No completed maintenance records match your search.");
+    emptyRow(body, 6, "No completed maintenance records match your search.");
     return;
   }
   completed.forEach((request) => {
     const row = document.createElement("tr");
     appendCell(row, request.title);
+    appendCell(row, request.room || "—");
     appendCell(row, request.location);
     appendCell(row, request.technician || "Unassigned");
     appendCell(row, formatDate(request.completedAt || request.dateReported));
@@ -140,6 +146,106 @@ function renderHistory() {
     row.appendChild(statusCell);
     body.appendChild(row);
   });
+}
+
+function renderMaintenanceRoomBlocks() {
+  const body = $("maintenanceRoomBlocksBody");
+  body.replaceChildren();
+  if (!data.rooms.length) {
+    emptyRow(body, 4, "No rooms are available.");
+    return;
+  }
+  data.rooms.forEach((room) => {
+    const blocked = room.status === "maintenance";
+    const row = document.createElement("tr");
+    appendCell(row, `Room ${room.room_number}`);
+    appendCell(row, blocked ? "Under Maintenance" : String(room.status || "Available"));
+    appendCell(row, String(room.cleaning_status || "dirty").replaceAll("_", " "));
+    const actionCell = document.createElement("td");
+    const button = node("button", "mt-button mt-button-small", blocked ? "Release room" : "Block room");
+    button.type = "button";
+    button.dataset.roomBlock = room.id;
+    button.dataset.action = blocked ? "release" : "block";
+    button.className = `mt-button mt-button-small ${blocked ? "mt-button-primary" : "mt-button-outline"}`;
+    actionCell.appendChild(button);
+    row.appendChild(actionCell);
+    body.appendChild(row);
+  });
+}
+
+async function setMaintenanceRoomBlock(roomId, release) {
+  const payload = release
+    ? { status: "available", cleaning_status: "dirty", maintenance_released_at: new Date().toISOString() }
+    : { status: "maintenance", maintenance_released_at: null };
+  const { error } = await sb.from("rooms").update(payload).eq("id", roomId);
+  if (error) {
+    notify(`Room status could not be updated: ${error.message}`, "error");
+    return;
+  }
+  notify(release ? "Room maintenance block released." : "Room blocked for maintenance.");
+  await loadData();
+}
+
+function renderRepeatProblems() {
+  const body = $("repeatProblemsBody");
+  body.replaceChildren();
+  const groups = new Map();
+  data.requests.forEach((request) => {
+    const location = request.location || "Unspecified location";
+    const key = `${location}|${request.category || "General"}`;
+    if (!groups.has(key)) groups.set(key, { location, category: request.category || "General", count: 0, latest: "" });
+    const group = groups.get(key);
+    group.count += 1;
+    if (String(request.createdAt || "") > String(group.latest || "")) {
+      group.latest = request.createdAt || "";
+    }
+  });
+  const repeats = [...groups.values()].filter((group) => group.count >= 2)
+    .sort((a, b) => b.count - a.count || b.latest.localeCompare(a.latest));
+  if (!repeats.length) {
+    emptyRow(body, 4, "No repeated room or equipment problems detected.");
+    return;
+  }
+  repeats.forEach((group) => {
+    const row = document.createElement("tr");
+    appendCell(row, group.location);
+    appendCell(row, group.category);
+    appendCell(row, String(group.count));
+    appendCell(row, formatDate(group.latest));
+    body.appendChild(row);
+  });
+}
+
+async function startMaintenanceShift() {
+  const active = data.shifts.find((shift) => String(shift.staff_id) === String(currentUser.id) && !shift.ended_at);
+  if (active) {
+    notify("You already have an active Maintenance shift.", "error");
+    return;
+  }
+  const { error } = await sb.from("maintenance_staff_shifts").insert({ staff_id: currentUser.id, started_at: new Date().toISOString() });
+  if (error) {
+    notify(`Shift could not be started: ${error.message}`, "error");
+    return;
+  }
+  notify("Maintenance shift started.");
+  await loadData();
+}
+
+async function endMaintenanceShift() {
+  const active = data.shifts.find((shift) => String(shift.staff_id) === String(currentUser.id) && !shift.ended_at);
+  if (!active) {
+    notify("You do not have an active Maintenance shift.", "error");
+    return;
+  }
+  const { error } = await sb.from("maintenance_staff_shifts")
+    .update({ ended_at: new Date().toISOString() })
+    .eq("id", active.id);
+  if (error) {
+    notify(`Shift could not be ended: ${error.message}`, "error");
+    return;
+  }
+  notify("Maintenance shift ended.");
+  await loadData();
 }
 
 function matchesReport(request) {
@@ -164,6 +270,58 @@ function renderReport() {
   $("reportCaption").textContent = results.length
     ? `Showing ${results.length} ${results.length === 1 ? "request" : "requests"} reported in the selected range.`
     : "No requests match the selected report filters.";
+
+  const completed = results.filter((request) => request.status === "Completed")
+    .sort((a, b) => String(b.completedAt || b.dateReported).localeCompare(String(a.completedAt || a.dateReported)));
+  const body = $("reportHistoryBody");
+  body.replaceChildren();
+  $("reportHistoryCount").textContent = `${completed.length} ${completed.length === 1 ? "record" : "records"}`;
+  if (!completed.length) {
+    emptyRow(body, 6, "No completed maintenance records match the selected filters.");
+    return;
+  }
+  completed.forEach((request) => {
+    const row = document.createElement("tr");
+    appendCell(row, request.title);
+    appendCell(row, request.location);
+    appendCell(row, request.category);
+    appendCell(row, request.technician || "Unassigned");
+    const priorityCell = document.createElement("td");
+    priorityCell.appendChild(badge(request.priority, "priority"));
+    row.appendChild(priorityCell);
+    appendCell(row, formatDate(request.completedAt || request.dateReported));
+    body.appendChild(row);
+  });
+}
+
+function downloadReportCsv() {
+  const results = data.requests.filter(matchesReport);
+  const columns = ["Repair", "Location", "Room", "Category", "Priority", "Status", "Reported by", "Assigned technician", "Date reported", "Date completed", "Description", "Completion note"];
+  const rows = results.map((request) => [
+    request.title,
+    request.location,
+    request.room || "",
+    request.category,
+    request.priority,
+    request.status,
+    request.reportedBy,
+    request.technician || "Unassigned",
+    request.dateReported,
+    request.completedAt ? formatDate(request.completedAt) : "",
+    request.description,
+    request.completionNote || ""
+  ]);
+  const escapeCsv = (value) => `"${String(value ?? "").replaceAll('"', '""')}"`;
+  const csv = [columns, ...rows].map((row) => row.map(escapeCsv).join(",")).join("\r\n");
+  const blob = new Blob(["\uFEFF", csv], { type: "text/csv;charset=utf-8" });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = `lunara-maintenance-report-${localDate(new Date())}.csv`;
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  URL.revokeObjectURL(url);
 }
 
 function renderActivities() {

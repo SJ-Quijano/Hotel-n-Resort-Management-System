@@ -67,7 +67,7 @@ async function printReceipt(inv, button) {
     printDocument({
       layout: "receipt",
       heading: "Official receipt",
-      reference: `Invoice ${inv.invoice_number} · ${new Date(inv.issued_at).toLocaleDateString()}`,
+      reference: `Invoice ${inv.invoice_number} · ${formatManilaDate(inv.issued_at)}`,
       sections: [
         {
           title: "Guest",
@@ -82,7 +82,7 @@ async function printReceipt(inv, button) {
         {
           title: "Payments",
           rows: payments.length
-            ? payments.map((p) => [`${humanize(p.method)} · ${new Date(p.paid_at).toLocaleDateString()}`, currency(p.amount)])
+            ? payments.map((p) => [`${humanize(p.method)} · ${formatManilaDate(p.paid_at)}`, currency(p.amount)])
             : [["No payment yet", ""]]
         },
         { rows: [["Amount paid", currency(paid)], ["Balance", currency(balance), true]] }
@@ -113,9 +113,70 @@ function downloadCsv(name, headers, rows) {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
+async function renderPaymentVoidApprovals(content, payments) {
+  const requests = await loadRowsByRole(
+    "payment_void_requests",
+    "id,payment_id,requested_by,reason,created_at,status",
+    "created_at"
+  );
+  const pending = requests.filter((request) => request.status === "pending");
+  const requesterIds = [...new Set(pending.map((request) => request.requested_by).filter(Boolean))];
+  const staffResult = requesterIds.length
+    ? await sb.from("profiles").select("id,full_name,email").in("id", requesterIds)
+    : { data: [], error: null };
+  if (staffResult.error) console.error("Unable to load payment void requesters:", staffResult.error);
+  const staffNames = new Map((staffResult.data || []).map((staff) => [staff.id, staff.full_name || staff.email || "Accountant"]));
+  const panel = addPanel(content, "Payment void approvals", "Approve or reject Accountant requests. Approved payments remain in the audit history as void.");
+  makeTable(panel, ["Payment", "Amount", "Method", "Requested by", "Reason", "Requested", "Decision"], pending, (request, row) => {
+    const payment = payments.find((item) => String(item.id) === String(request.payment_id));
+    cell(row, payment?.invoices?.invoice_number || `Payment ${request.payment_id}`);
+    cell(row, payment ? currency(payment.amount) : "—");
+    cell(row, payment ? humanize(payment.method) : "—");
+    cell(row, staffNames.get(request.requested_by) || "Accountant");
+    cell(row, request.reason);
+    cell(row, formatManilaDateTime(request.created_at));
+    const actions = document.createElement("td");
+    const group = document.createElement("div");
+    group.className = "action-button-box";
+    [[true, "Approve"], [false, "Reject"]].forEach(([approve, label]) => {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.className = `button ${approve ? "button-primary" : "button-outline"} button-small`;
+      button.textContent = label;
+      button.addEventListener("click", async () => {
+        const confirmed = await confirmDialog({
+          title: approve ? "Approve payment void?" : "Reject payment void?",
+          message: approve
+            ? "This marks the payment void and recalculates the invoice balance. The payment record will not be deleted."
+            : "The payment remains completed and unchanged.",
+          confirmText: approve ? "Approve void" : "Reject request",
+          danger: approve
+        });
+        if (!confirmed) return;
+        button.disabled = true;
+        const { error } = await sb.rpc("decide_payment_void", {
+          p_request_id: request.id,
+          p_approve: approve,
+          p_decision_note: null
+        });
+        if (error) {
+          button.disabled = false;
+          notify(error.message, "error");
+          return;
+        }
+        notify(approve ? "Payment void approved." : "Payment void request rejected.");
+        await renderModule("Payment");
+      });
+      group.appendChild(button);
+    });
+    actions.appendChild(group);
+    row.appendChild(actions);
+  });
+}
+
 
 async function renderBilling(content, paymentOnly = false) {
-  const panel = addPanel(content, paymentOnly ? "Payments" : "Billing & invoices", "Invoices and payment records are restricted to authorized financial roles and each guest's own records.");
+  const panel = addPanel(content, paymentOnly ? "Payments" : "Billing & invoices");
   const invoices = await loadRowsByRole("invoices", "id,invoice_number,reservation_id,subtotal,tax_amount,total,status,issued_at", "issued_at");
   if (!paymentOnly && ["manager", "accountant", "receptionist"].includes(activeRole)) {
     const reservations = await loadRowsByRole("reservations", "id,check_in,check_out,status,guests(full_name),rooms(room_number)", "check_in");
@@ -130,7 +191,7 @@ async function renderBilling(content, paymentOnly = false) {
       const activeReservations = reservations
         .filter((item) => ["reserved", "checked_in"].includes(item.status))
         .sort((a, b) => (a.status === "checked_in" ? 0 : 1) - (b.status === "checked_in" ? 0 : 1));
-      const serviceReservation = makeSelect("Reservation", "serviceReservation", activeReservations.map((item) => [item.id, `${item.guests?.full_name || "Guest"} · ${item.rooms?.room_number || ""} · ${formatDate(item.check_in)}${item.status === "checked_in" ? " · In house" : ""}`]));
+      const serviceReservation = makeSelect("Reservation", "serviceReservation", activeReservations.map((item) => [item.id, `${String(item.id).slice(0, 8).toUpperCase()} · ${item.guests?.full_name || "Guest"} · ${item.rooms?.room_number || ""} · ${formatDate(item.check_in)}${item.status === "checked_in" ? " · In house" : ""}`]));
       const service = makeSelect("Service", "usageService", services.map((item) => [item.id, `${item.name} · ${currency(item.unit_price)}`]));
       const quantity = makeInput("Quantity", "serviceQuantity", "number");
       quantity.input.min = "1";
@@ -148,7 +209,7 @@ async function renderBilling(content, paymentOnly = false) {
         else { notify("Service usage recorded."); form.reset(); renderModule("Billing"); }
       });
       }
-      const chargePanel = addPanel(content, "Service charges posted", "Everything charged to guests' stays so far, newest first.");
+      const chargePanel = addPanel(content, "Service charges posted");
       const chargeRows = (await loadRowsByRole("service_usage", "id,reservation_id,service_id,quantity,unit_price,used_at,invoice_id", "used_at"))
         .sort((a, b) => new Date(b.used_at) - new Date(a.used_at));
       makeTable(chargePanel, ["Guest", "Room", "Service", "Qty", "Price", "Total", "Posted", "Billed", ""], chargeRows, (c, row) => {
@@ -193,14 +254,14 @@ async function renderBilling(content, paymentOnly = false) {
         extrasTotals.set(c.reservation_id, (extrasTotals.get(c.reservation_id) || 0) + Number(c.unit_price) * Number(c.quantity));
       });
       const extraStays = reservations.filter((r) => extrasTotals.has(r.id) && invoices.some((inv) => inv.reservation_id === r.id));
-      const extrasPanel = addPanel(content, "Invoice extras", "Services posted after the room invoice was issued. A second invoice containing only those services.");
+      const extrasPanel = addPanel(content, "Invoice extras");
       if (!extraStays.length) {
         const note = document.createElement("p");
         note.className = "muted-note";
         note.textContent = "No unbilled extras. Every posted service is already on an invoice.";
         extrasPanel.appendChild(note);
       } else {
-        const extrasStay = makeSelect("Reservation", "extrasStay", extraStays.map((r) => [r.id, `${r.guests?.full_name || "Guest"} · Room ${r.rooms?.room_number || "—"} · ${currency(extrasTotals.get(r.id))} unbilled`]));
+        const extrasStay = makeSelect("Reservation", "extrasStay", extraStays.map((r) => [r.id, `${String(r.id).slice(0, 8).toUpperCase()} · ${r.guests?.full_name || "Guest"} · Room ${r.rooms?.room_number || "—"} · ${currency(extrasTotals.get(r.id))} unbilled`]));
         makeForm(extrasPanel, [extrasStay], "Create extras invoice", async () => {
           const { data, error } = await sb.rpc("create_extras_invoice", { p_reservation_id: extrasStay.input.value });
           if (error) { notify(error.message, "error"); return; }
@@ -211,8 +272,8 @@ async function renderBilling(content, paymentOnly = false) {
       }
     }
     if (activeRole !== "manager") {
-      const panelCreate = addPanel(content, "Issue invoice", "Invoice totals are calculated by the database from the booked rate and recorded service usage.");
-      const reservation = makeSelect("Reservation", "invoiceReservation", candidates.map((item) => [item.id, `${item.guests?.full_name || "Guest"} · ${item.rooms?.room_number || ""} · ${formatDate(item.check_in)}`]));
+      const panelCreate = addPanel(content, "Issue invoice");
+      const reservation = makeSelect("Reservation", "invoiceReservation", candidates.map((item) => [item.id, `${String(item.id).slice(0, 8).toUpperCase()} · ${item.guests?.full_name || "Guest"} · ${item.rooms?.room_number || ""} · ${formatDate(item.check_in)}`]));
       makeForm(panelCreate, [reservation], "Create invoice", async () => {
         const { data, error } = await sb.rpc("create_invoice", {
           p_reservation_id: reservation.input.value
@@ -262,13 +323,151 @@ async function renderBilling(content, paymentOnly = false) {
 
   // Date filter, CSV export and receipts for Billing & invoices / Payments
   const allRows = paymentOnly
-    ? await loadRowsByRole("payments", "id,invoice_id,amount,method,reference,status,paid_at,invoices(invoice_number)", "paid_at")
+    ? await loadRowsByRole("payments", "id,invoice_id,amount,method,reference,status,paid_at,received_by,invoices(invoice_number)", "paid_at")
     : invoices;
+  const pendingVoidPaymentIds = new Set();
   const dateOf = (record) => (paymentOnly ? record.paid_at : record.issued_at);
   const dayOf = (iso) => {
-    const d = new Date(iso);
-    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+    return manilaDateString(new Date(iso));
   };
+
+  if (paymentOnly && activeRole === "accountant") {
+    const voidRequests = await loadRowsByRole("payment_void_requests", "payment_id,status", "created_at");
+    voidRequests.filter((request) => request.status === "pending")
+      .forEach((request) => pendingVoidPaymentIds.add(String(request.payment_id)));
+    const cashPayments = allRows.filter((payment) => payment.status === "completed" && payment.method === "cash");
+    const staffIds = [...new Set(cashPayments.map((payment) => payment.received_by).filter(Boolean))];
+    const staffResult = staffIds.length
+      ? await sb.from("profiles").select("id,full_name,email").in("id", staffIds)
+      : { data: [], error: null };
+    if (staffResult.error) console.error("Unable to load payment staff names:", staffResult.error);
+    const staffNames = new Map((staffResult.data || []).map((staff) => [staff.id, staff.full_name || staff.email || "Staff"]));
+    const dailyByStaff = new Map();
+    cashPayments.forEach((payment) => {
+      if (!payment.paid_at) return;
+      const date = dayOf(payment.paid_at);
+      const staffId = payment.received_by || "unknown";
+      const key = `${date}|${staffId}`;
+      const entry = dailyByStaff.get(key) || { date, staffId, total: 0, count: 0 };
+      entry.total += Number(payment.amount || 0);
+      entry.count += 1;
+      dailyByStaff.set(key, entry);
+    });
+    const cashPanel = addPanel(content, "Daily cash summary", "Cash payments received by date and staff member.");
+    makeTable(cashPanel, ["Date", "Staff member", "Payments", "Cash received"],
+      [...dailyByStaff.values()].sort((a, b) => b.date.localeCompare(a.date) || a.staffId.localeCompare(b.staffId)),
+      (entry, row) => {
+        cell(row, formatDate(entry.date));
+        cell(row, staffNames.get(entry.staffId) || (entry.staffId === "unknown" ? "Staff not recorded" : `Staff ${entry.staffId.slice(0, 8)}`));
+        cell(row, entry.count);
+        cell(row, currency(entry.total));
+      });
+
+    const [paidRows, reservations] = await Promise.all([
+      Promise.resolve(allRows),
+      loadRowsByRole("reservations", "id,check_out,status,guests(full_name,email),rooms(room_number)", "check_out")
+    ]);
+    const paidByInvoice = new Map();
+    paidRows.filter((payment) => payment.status === "completed").forEach((payment) => {
+      paidByInvoice.set(payment.invoice_id, (paidByInvoice.get(payment.invoice_id) || 0) + Number(payment.amount || 0));
+    });
+    const today = new Intl.DateTimeFormat("en-CA", {
+      timeZone: "Asia/Manila",
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit"
+    }).format(new Date());
+    const stayByReservation = new Map(reservations.map((reservation) => [reservation.id, reservation]));
+    const outstandingBalances = invoices.filter((invoice) => invoice.status !== "void")
+      .map((invoice) => ({
+        invoice,
+        stay: stayByReservation.get(invoice.reservation_id),
+        paid: paidByInvoice.get(invoice.id) || 0,
+        balance: Math.max(0, Number(invoice.total || 0) - (paidByInvoice.get(invoice.id) || 0))
+      }))
+      .filter((entry) => entry.balance > 0)
+      .sort((a, b) => Number(b.stay?.check_out === today) - Number(a.stay?.check_out === today)
+        || String(a.stay?.check_out || "").localeCompare(String(b.stay?.check_out || "")));
+    const balancesPanel = addPanel(content, "Outstanding guest balances", "Guests with unpaid balances; check-outs today are listed first.");
+    makeTable(balancesPanel, ["Invoice", "Guest", "Room", "Check-out", "Total", "Paid", "Balance"], outstandingBalances, (entry, row) => {
+      cell(row, entry.invoice.invoice_number);
+      cell(row, entry.stay?.guests?.full_name || "Guest");
+      cell(row, entry.stay?.rooms?.room_number || "—");
+      cell(row, entry.stay?.check_out === today ? `${formatDate(entry.stay.check_out)} · Today` : formatDate(entry.stay?.check_out));
+      cell(row, currency(entry.invoice.total));
+      cell(row, currency(entry.paid));
+      cell(row, currency(entry.balance));
+    });
+
+    const { data: cashShifts, error: shiftsError } = await sb.from("accountant_cash_shifts")
+      .select("id,staff_id,started_at,ended_at,system_cash,counted_cash,variance,notes")
+      .eq("staff_id", currentUser.id)
+      .order("started_at", { ascending: false })
+      .limit(100);
+    if (shiftsError) throw new Error(`Unable to load cash shifts: ${shiftsError.message}`);
+    const shifts = cashShifts || [];
+    const activeShift = shifts.find((shift) => !shift.ended_at);
+    const shiftPanel = addPanel(content, "Cash shift reconciliation", "Count cash at the end of each shift and record any difference.");
+    if (activeShift) {
+      const currentSystemCash = allRows
+        .filter((payment) => payment.status === "completed" && payment.method === "cash"
+          && payment.received_by === currentUser.id && payment.paid_at >= activeShift.started_at)
+        .reduce((sum, payment) => sum + Number(payment.amount || 0), 0);
+      const shiftNote = document.createElement("p");
+      shiftNote.className = "muted-note";
+      shiftNote.textContent = `Shift started ${formatManilaDateTime(activeShift.started_at)}. Recorded cash so far: ${currency(currentSystemCash)}.`;
+      shiftPanel.appendChild(shiftNote);
+      const cashCount = makeInput("Cash counted", "cashShiftCount", "number");
+      cashCount.input.min = "0";
+      cashCount.input.step = "0.01";
+      cashCount.input.value = "0";
+      const reconciliationNotes = makeInput("Reconciliation notes", "cashShiftNotes", "textarea", false);
+      reconciliationNotes.input.maxLength = 500;
+      makeForm(shiftPanel, [cashCount, reconciliationNotes], "Reconcile and end shift", async () => {
+        const { data, error } = await sb.rpc("end_accountant_cash_shift", {
+          p_counted_cash: Number(cashCount.input.value),
+          p_notes: reconciliationNotes.input.value.trim() || null
+        });
+        if (error) {
+          notify(error.message, "error");
+          return;
+        }
+        const difference = Number(data?.variance || 0);
+        const varianceText = difference === 0 ? "No cash difference." : difference > 0
+          ? `Excess: ${currency(difference)}.`
+          : `Shortage: ${currency(Math.abs(difference))}.`;
+        notify(`Shift reconciled. System: ${currency(data.system_cash)}. Counted: ${currency(data.counted_cash)}. ${varianceText}`);
+        await renderModule("Payment");
+      });
+    } else {
+      const startShift = document.createElement("button");
+      startShift.type = "button";
+      startShift.className = "button button-primary";
+      startShift.textContent = "Start cash shift";
+      startShift.addEventListener("click", async () => {
+        startShift.disabled = true;
+        const { error } = await sb.rpc("start_accountant_cash_shift");
+        if (error) {
+          startShift.disabled = false;
+          notify(error.message, "error");
+          return;
+        }
+        notify("Cash shift started.");
+        await renderModule("Payment");
+      });
+      shiftPanel.appendChild(startShift);
+    }
+    makeTable(shiftPanel, ["Started", "Ended", "System cash", "Counted", "Difference", "Notes"], shifts, (shift, row) => {
+      cell(row, formatManilaDateTime(shift.started_at));
+      cell(row, shift.ended_at ? formatManilaDateTime(shift.ended_at) : "Open");
+      cell(row, shift.system_cash == null ? "—" : currency(shift.system_cash));
+      cell(row, shift.counted_cash == null ? "—" : currency(shift.counted_cash));
+      cell(row, shift.variance == null ? "—" : currency(shift.variance));
+      cell(row, shift.notes || "—");
+    });
+  }
+
+  if (paymentOnly && activeRole === "manager") await renderPaymentVoidApprovals(content, allRows);
 
   const monthNames = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
   const yearsInData = [...new Set(allRows.map((record) => dateOf(record)).filter(Boolean).map((iso) => dayOf(iso).slice(0, 4)).concat(todayLocal().slice(0, 4)))].sort().reverse();
@@ -288,13 +487,13 @@ async function renderBilling(content, paymentOnly = false) {
   let currentRows = allRows;
   exportBtn.addEventListener("click", () => {
     if (!currentRows.length) { notify("Nothing to export for this filter.", "error"); return; }
-    const stamp = new Date().toISOString().slice(0, 10);
+    const stamp = manilaDateString();
     if (paymentOnly) {
       downloadCsv(`payments-${stamp}.csv`, ["Invoice", "Amount", "Method", "Reference", "Status", "Received"],
-        currentRows.map((r) => [r.invoices?.invoice_number, Number(r.amount), humanize(r.method), r.reference, humanize(r.status), new Date(r.paid_at).toLocaleString()]));
+        currentRows.map((r) => [r.invoices?.invoice_number, Number(r.amount), humanize(r.method), r.reference, humanize(r.status), formatManilaDateTime(r.paid_at)]));
     } else {
       downloadCsv(`invoices-${stamp}.csv`, ["Invoice", "Reservation", "Subtotal", "Total", "Status", "Issued"],
-        currentRows.map((r) => [r.invoice_number, r.reservation_id, Number(r.subtotal), Number(r.total), humanize(r.status), new Date(r.issued_at).toLocaleDateString()]));
+        currentRows.map((r) => [r.invoice_number, String(r.reservation_id).slice(0, 8).toUpperCase(), Number(r.subtotal), Number(r.total), humanize(r.status), formatManilaDate(r.issued_at)]));
     }
   });
   panel.appendChild(dateBar);
@@ -314,23 +513,56 @@ async function renderBilling(content, paymentOnly = false) {
     count.className = "muted-note";
     count.textContent = `${shown.length} record(s)`;
     tableHost.appendChild(count);
-    makeTable(tableHost, paymentOnly
-      ? ["Invoice", "Amount", "Method", "Reference", "Status", "Received"]
-      : ["Invoice", "Reservation", "Subtotal", "Total", "Status", "Issued", "Receipt"], shown, (record, row) => {
+    const tableHeaders = paymentOnly
+      ? ["Invoice", "Amount", "Method", "Reference", "Status", "Received", ...(activeRole === "accountant" ? ["Action"] : [])]
+      : ["Invoice", "Reservation", "Subtotal", "Total", "Status", "Issued", "Receipt"];
+    makeTable(tableHost, tableHeaders, shown, (record, row) => {
       if (paymentOnly) {
         cell(row, record.invoices?.invoice_number);
         cell(row, currency(record.amount));
         cell(row, humanize(record.method));
         cell(row, record.reference);
         cell(row, humanize(record.status));
-        cell(row, new Date(record.paid_at).toLocaleString());
+        cell(row, formatManilaDateTime(record.paid_at));
+        if (activeRole === "accountant") {
+          const action = document.createElement("td");
+          if (record.status === "void") {
+            action.textContent = "Voided";
+          } else if (record.status === "completed" && pendingVoidPaymentIds.has(String(record.id))) {
+            action.textContent = "Void pending";
+          } else if (record.status === "completed") {
+            const button = document.createElement("button");
+            button.type = "button";
+            button.className = "button button-outline button-small";
+            button.textContent = "Request void";
+            button.addEventListener("click", async () => {
+              const askReason = window.ReservationDeskCore?.askReason;
+              if (!askReason) return notify("The reason dialog is unavailable. Reload the page and try again.", "error");
+              const reason = await askReason(`Explain why payment ${record.id} should be voided. A manager must approve the request.`);
+              if (reason === null) return;
+              button.disabled = true;
+              const { error } = await sb.rpc("request_payment_void", { p_payment_id: record.id, p_reason: reason });
+              if (error) {
+                button.disabled = false;
+                notify(error.message, "error");
+                return;
+              }
+              notify("Void request sent to a manager for approval.");
+              await renderModule("Payment");
+            });
+            action.appendChild(button);
+          } else {
+            action.textContent = "—";
+          }
+          row.appendChild(action);
+        }
       } else {
         cell(row, record.invoice_number);
-        cell(row, record.reservation_id);
+        cell(row, String(record.reservation_id).slice(0, 8).toUpperCase());
         cell(row, currency(record.subtotal));
         cell(row, currency(record.total));
         cell(row, humanize(record.status));
-        cell(row, new Date(record.issued_at).toLocaleDateString());
+        cell(row, formatManilaDate(record.issued_at));
         const receiptCell = document.createElement("td");
         const receiptBtn = document.createElement("button");
         receiptBtn.type = "button";
@@ -372,7 +604,7 @@ async function renderFeedback(content, title = "Guest feedback") {
     cell(row, record.guests?.full_name || "Guest");
     cell(row, `${record.rating} / 5`);
     cell(row, record.comments);
-    cell(row, new Date(record.created_at).toLocaleDateString());
+    cell(row, formatManilaDate(record.created_at));
   });
 
   if (!["manager", "admin"].includes(activeRole)) return;
@@ -398,6 +630,36 @@ async function renderFeedback(content, title = "Guest feedback") {
     : null;
 
   const reportPanel = addPanel(content, "Complaint reports", "Common issues, repeat rooms, escalation and resolution time.");
+  const complaintFrom = makeInput("From", "complaintReportFrom", "date", false);
+  const complaintTo = makeInput("To", "complaintReportTo", "date", false);
+  const exportComplaints = document.createElement("button");
+  exportComplaints.type = "button";
+  exportComplaints.className = "button button-outline button-small";
+  exportComplaints.textContent = "Export complaint report";
+  const complaintReportToolbar = document.createElement("div");
+  complaintReportToolbar.className = "toolbar";
+  complaintReportToolbar.append(complaintFrom.wrapper, complaintTo.wrapper, exportComplaints);
+  reportPanel.appendChild(complaintReportToolbar);
+  exportComplaints.addEventListener("click", () => {
+    const from = complaintFrom.input.value;
+    const to = complaintTo.input.value;
+    if (from && to && from > to) {
+      notify("The report start date must be on or before its end date.", "error");
+      return;
+    }
+    const filtered = complaints.filter((item) => {
+      const date = String(item.created_at || "").slice(0, 10);
+      return (!from || date >= from) && (!to || date <= to);
+    });
+    if (!filtered.length) {
+      notify("No complaints match that date range.", "error");
+      return;
+    }
+    downloadCsv(`complaints-${from || "all"}-to-${to || "all"}.csv`,
+      ["Complaint ID", "Guest", "Room", "Category", "Description", "Status", "Staff reply", "Resolution", "Submitted", "Resolved"],
+      filtered.map((item) => [item.id, item.guest_name, item.room_number, humanize(item.category), item.description,
+        humanize(item.status), item.staff_reply, item.resolution_note, item.created_at, item.resolved_at]));
+  });
   const metrics = document.createElement("div");
   metrics.className = "stat-grid";
   const addMetric = (label, value) => {
@@ -495,7 +757,7 @@ async function renderFeedback(content, title = "Guest feedback") {
 }
 
 async function renderReports(content, title = "Reports") {
-  const { content: page } = setContentTitle(title, "Live operational summaries. Results are limited to records your role is permitted to view.");
+  const { content: page } = setContentTitle(title, "Live operational summaries.");
   const definitions = activeRole === "guest"
     ? [["My reservations", "reservations", "id,status", (rows) => String(rows.length)]]
     : activeRole === "housekeeping"
@@ -533,14 +795,13 @@ async function renderReports(content, title = "Reports") {
     card.append(text, value);
     stats.appendChild(card);
   }
-  const summary = addPanel(page, "Operations summary", "Counts reflect currently visible records.");
+  const summary = addPanel(page, "Operations summary");
   summary.appendChild(stats);
   if (["admin", "manager", "accountant"].includes(activeRole)) {
     // Completed payments only. Paged loader, so a long payment history is never cut off.
     const payments = await loadAllRows("payments", "amount,paid_at", (query) => query.eq("status", "completed"), "paid_at");
     const dayOf = (iso) => {
-      const date = new Date(iso);
-      return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
+      return manilaDateString(new Date(iso));
     };
     const byMonth = new Map();
     payments.forEach((item) => {
@@ -559,7 +820,7 @@ async function renderReports(content, title = "Reports") {
     }, [0, 0]);
 
     // Month by month, for the chosen year
-    const monthPanel = addPanel(page, "Payments per month", "Completed payments received in each month of the chosen year.");
+    const monthPanel = addPanel(page, "Payments per month");
     const yearField = makeSelect("Year", "payYear", years.map((year) => [year, year]), false);
     yearField.input.value = thisYear;
     const toolbar = document.createElement("div");
@@ -579,7 +840,7 @@ async function renderReports(content, title = "Reports") {
       const keys = Array.from({ length: 12 }, (_, index) => `${year}-${String(index + 1).padStart(2, "0")}`);
       const rows = keys.map((key, index) => {
         const [total, count] = byMonth.get(key) || [0, 0];
-        return { label: new Date(Number(year), index, 1).toLocaleDateString(undefined, { month: "long" }), total, count };
+        return { label: formatManilaDate(new Date(Date.UTC(Number(year), index, 1, 12)), { month: "long" }), total, count };
       });
       const [yearTotal, yearCount] = sumOf(keys);
       rows.push({ label: `Total for ${year}`, total: yearTotal, count: yearCount });
@@ -598,7 +859,7 @@ async function renderReports(content, title = "Reports") {
     drawMonths();
 
     // Year by year
-    const yearPanel = addPanel(page, "Payments per year", "Completed payments received in each year, newest first.");
+    const yearPanel = addPanel(page, "Payments per year");
     const yearRows = years.map((year) => {
       const [total, count] = sumOf([...byMonth.keys()].filter((key) => key.startsWith(year)));
       return { label: year, total, count };
@@ -612,7 +873,7 @@ async function renderReports(content, title = "Reports") {
     });
 
     // Invoices that still have a balance
-    const owedPanel = addPanel(page, "Unpaid invoices", "Invoices with a balance still to collect, oldest first.");
+    const owedPanel = addPanel(page, "Unpaid invoices");
     const [allInvoices, allPaid, stays] = await Promise.all([
       loadAllRows("invoices", "id,invoice_number,reservation_id,total,status,issued_at", (query) => query.neq("status", "void"), "issued_at"),
       loadAllRows("payments", "invoice_id,amount", (query) => query.eq("status", "completed"), "paid_at"),
@@ -630,8 +891,77 @@ async function renderReports(content, title = "Reports") {
       cell(row, currency(item.inv.total));
       cell(row, currency(item.paid));
       cell(row, currency(Number(item.inv.total) - item.paid));
-      cell(row, new Date(item.inv.issued_at).toLocaleDateString());
+      cell(row, formatManilaDate(item.inv.issued_at));
     });
+
+    if (activeRole === "manager") {
+      const reportPanel = addPanel(page, "Occupancy and revenue by date");
+      const start = makeInput("From", "occupancyRevenueFrom", "date", false);
+      const end = makeInput("To", "occupancyRevenueTo", "date", false);
+      const defaultStart = new Date(`${todayLocal()}T00:00:00`);
+      defaultStart.setDate(defaultStart.getDate() - 6);
+      start.input.value = `${defaultStart.getFullYear()}-${String(defaultStart.getMonth() + 1).padStart(2, "0")}-${String(defaultStart.getDate()).padStart(2, "0")}`;
+      end.input.value = todayLocal();
+      const runReport = document.createElement("button");
+      runReport.type = "button";
+      runReport.className = "button button-outline button-small";
+      runReport.textContent = "Apply dates";
+      const exportReport = document.createElement("button");
+      exportReport.type = "button";
+      exportReport.className = "button button-outline button-small";
+      exportReport.textContent = "Export CSV";
+      const dateToolbar = document.createElement("div");
+      dateToolbar.className = "toolbar";
+      dateToolbar.append(start.wrapper, end.wrapper, runReport, exportReport);
+      reportPanel.appendChild(dateToolbar);
+      const reportTable = document.createElement("div");
+      reportPanel.appendChild(reportTable);
+      const [reservations, rooms] = await Promise.all([
+        loadAllRows("reservations", "room_id,check_in,check_out,status", (query) => query, "check_in"),
+        loadAllRows("rooms", "id,status", (query) => query, "id")
+      ]);
+      const serviceableRooms = rooms.filter((room) => !["maintenance", "out_of_service", "inactive"].includes(room.status)).length;
+      let reportRows = [];
+      const drawOccupancyReport = () => {
+        const from = start.input.value;
+        const to = end.input.value;
+        if (!from || !to || from > to) {
+          notify("Choose a valid date range.", "error");
+          return;
+        }
+        const cursor = new Date(`${from}T00:00:00`);
+        const last = new Date(`${to}T00:00:00`);
+        reportRows = [];
+        while (cursor <= last) {
+          const date = `${cursor.getFullYear()}-${String(cursor.getMonth() + 1).padStart(2, "0")}-${String(cursor.getDate()).padStart(2, "0")}`;
+          const occupied = new Set(reservations
+            .filter((reservation) => ["reserved", "checked_in", "checked_out"].includes(reservation.status)
+              && reservation.check_in <= date && date < reservation.check_out)
+            .map((reservation) => String(reservation.room_id))).size;
+          const collected = payments
+            .filter((payment) => payment.paid_at && dayOf(payment.paid_at) === date)
+            .reduce((sum, payment) => sum + Number(payment.amount || 0), 0);
+          reportRows.push({ date, occupied, capacity: serviceableRooms, occupancy: serviceableRooms ? `${Math.round(occupied / serviceableRooms * 100)}%` : "—", collected });
+          cursor.setDate(cursor.getDate() + 1);
+        }
+        reportTable.replaceChildren();
+        makeTable(reportTable, ["Date", "Rooms occupied", "Serviceable rooms", "Occupancy", "Payments received"], reportRows, (item, row) => {
+          cell(row, formatDate(item.date));
+          cell(row, item.occupied);
+          cell(row, item.capacity);
+          cell(row, item.occupancy);
+          cell(row, currency(item.collected));
+        });
+      };
+      runReport.addEventListener("click", drawOccupancyReport);
+      exportReport.addEventListener("click", () => {
+        if (!reportRows.length) return notify("Apply a valid date range before exporting.", "error");
+        downloadCsv(`occupancy-revenue-${start.input.value}-to-${end.input.value}.csv`,
+          ["Date", "Rooms occupied", "Serviceable rooms", "Occupancy", "Payments received"],
+          reportRows.map((item) => [item.date, item.occupied, item.capacity, item.occupancy, Number(item.collected.toFixed(2))]));
+      });
+      drawOccupancyReport();
+    }
   }
 }
 
@@ -674,7 +1004,7 @@ async function renderAuditLogs(content, title = "Audit logs") {
   };
 
   makeTable(panel, ["Time", "Who", "Action", "What", "Details"], rows, (record, row) => {
-    cell(row, new Date(record.created_at).toLocaleString());
+    cell(row, formatManilaDateTime(record.created_at));
     cell(row, whoOf(record));
     cell(row, actionText[record.action] || humanize(record.action));
     cell(row, `${tableText[record.table_name] || humanize(record.table_name)} ${record.record_id ? "#" + record.record_id : ""}`.trim());

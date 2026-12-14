@@ -2,6 +2,51 @@
 const SUPABASE_URL = "https://srkdhwvkorvjfejleflg.supabase.co";
 const SUPABASE_ANON_KEY = "sb_publishable_HK_E1EGgEkxHTPQjEuDgNw_saSLaZfn";
 const CURRENCY_CODE = "PHP";
+const HOTEL_TIME_ZONE = "Asia/Manila";
+
+function manilaDateString(value = new Date()) {
+  const parts = new Intl.DateTimeFormat("en", {
+    timeZone: HOTEL_TIME_ZONE,
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit"
+  }).formatToParts(value);
+  const part = (type) => parts.find((item) => item.type === type)?.value;
+  return `${part("year")}-${part("month")}-${part("day")}`;
+}
+
+function calendarDateOffset(value, days) {
+  const [year, month, day] = value.slice(0, 10).split("-").map(Number);
+  const date = new Date(Date.UTC(year, month - 1, day + days));
+  return date.toISOString().slice(0, 10);
+}
+
+function manilaMidnightIso(value) {
+  const [year, month, day] = value.slice(0, 10).split("-").map(Number);
+  return new Date(Date.UTC(year, month - 1, day, -8)).toISOString();
+}
+
+function formatManilaDate(value, options = { dateStyle: "medium" }) {
+  const text = String(value);
+  const date = /^\d{4}-\d{2}-\d{2}$/.test(text)
+    ? new Date(`${text}T12:00:00Z`)
+    : new Date(value);
+  return new Intl.DateTimeFormat(undefined, { ...options, timeZone: HOTEL_TIME_ZONE }).format(date);
+}
+
+function formatManilaDateTime(value, options = { dateStyle: "medium", timeStyle: "short" }) {
+  return new Intl.DateTimeFormat(undefined, {
+    ...options,
+    timeZone: HOTEL_TIME_ZONE
+  }).format(new Date(value));
+}
+
+function formatManilaTime(value, options = { hour: "numeric", minute: "2-digit" }) {
+  return new Intl.DateTimeFormat(undefined, {
+    ...options,
+    timeZone: HOTEL_TIME_ZONE
+  }).format(new Date(value));
+}
 
 // Password rules used by every password form (sign-up, reset, first sign-in, admin).
 const PASSWORD_RULES = {

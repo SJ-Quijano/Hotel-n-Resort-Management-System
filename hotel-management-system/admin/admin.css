@@ -129,8 +129,12 @@ body.adm{
 }
 
 .adm-main{
+  display:flex;
   flex:1;
+  min-height:calc(100vh - 76px);
   min-width:0;
+  margin:0 auto;
+  flex-direction:column;
   padding:26px 30px 50px;
   max-width:1180px}
 
@@ -278,9 +282,15 @@ label{
 }
 .adm-form{
   display:grid;
-  grid-template-columns:repeat(auto-fit,minmax(240px,1fr));
-  gap:14px
+  grid-template-columns:repeat(4,minmax(0,1fr));
+  gap:14px;
+  align-items:start
 }
+.adm-form label{
+  min-width:0
+}
+.adm-form input,
+.adm-form select{width:100%;box-sizing:border-box}
 
 .adm-form .wide{
   grid-column:1/-1

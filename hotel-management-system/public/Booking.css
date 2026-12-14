@@ -408,12 +408,14 @@
 .booking-complete .eyebrow { margin-top: 16px; }
 
 /* Confirmation text */
-.booking-complete > p:not(.eyebrow) { 
+.booking-confirmation-details {
   max-width: 600px;
-   margin: 14px auto 22px; 
-   color: var(--muted); 
-   line-height: 1.75; 
+  margin: 14px auto 22px;
+  color: var(--muted);
+  line-height: 1.65;
+  text-align: center;
 }
+.booking-confirmation-details p { margin: 3px 0; }
 /* Green circle with the check mark */
 .booking-confirm-mark { 
   display: grid; 

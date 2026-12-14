@@ -82,22 +82,22 @@
         <!--              BELOW THE BOXY SHITS      -->
       <section class="hk-dashboard-grid" aria-label="Today's housekeeping overview" data-page="dashboard">
         <article class="hk-panel">
-          <div class="section-title"><div><p class="panel-kicker">TODAY</p><h2>Today's Cleaning Schedule</h2><p>Tasks scheduled for the current day.</p></div></div>
+          <div class="section-title"><div><p class="panel-kicker">TODAY</p><h2>Today's Cleaning Schedule</h2></div></div>
           <ul class="hk-activity-list" id="todayScheduleList"></ul>
         </article>
         <article class="hk-panel">
-          <div class="section-title"><div><p class="panel-kicker">TEAM PULSE</p><h2>Recent Cleaning Activities</h2><p>Latest updates from housekeeping tasks.</p></div></div>
+          <div class="section-title"><div><p class="panel-kicker">TEAM PULSE</p><h2>Recent Cleaning Activities</h2></div></div>
           <ul class="hk-activity-list" id="cleaningActivityList"></ul>
         </article>
         <article class="hk-panel hk-empty-panel">
-          <div class="section-title"><div><p class="panel-kicker">INVENTORY</p><h2>Low Stock Housekeeping Supplies</h2><p>Items at or below their minimum stock levels.</p></div></div>
+          <div class="section-title"><div><p class="panel-kicker">INVENTORY</p><h2>Low Stock Housekeeping Supplies</h2></div></div>
           <ul class="hk-activity-list" id="lowStockList"></ul>
         </article>
       </section>
       <!--        CLEANING TASKS NAV                  -->
       <section class="hk-panel" id="cleaningTasks" aria-labelledby="tasksTitle" data-page="cleaning-tasks">
         <div class="section-title">
-          <div><p class="panel-kicker">YOUR ASSIGNMENTS</p><h2 id="tasksTitle">Room cleaning tasks</h2><p>Update each room as you work through your shift.</p></div>
+          <div><p class="panel-kicker">YOUR ASSIGNMENTS</p><h2 id="tasksTitle">Room cleaning tasks</h2></div>
           <span class="live-label"><span></span> Live task list</span>
         </div>
         <div class="table-wrap">
@@ -136,7 +136,7 @@
        <!--              CLEANING TASKS BELOW        -->
       <section class="hk-panel" id="guestRequests" aria-labelledby="requestsTitle" data-page="cleaning-tasks">
         <div class="section-title">
-          <div><p class="panel-kicker">GUEST CARE</p><h2 id="requestsTitle">Cleaning requests</h2><p>Special requests from guests and the front desk.</p></div>
+          <div><p class="panel-kicker">GUEST CARE</p><h2 id="requestsTitle">Cleaning requests</h2></div>
         </div>
         <div class="table-wrap">
           <table>
@@ -165,9 +165,9 @@
         <div class="hk-feature-state" id="checklistState" role="status" hidden></div>
         <form class="hk-form hk-feature-form" id="checklistForm">
           <div class="form-intro"><strong>Start or resume a room checklist</strong><span>Assigned to you as the signed-in housekeeping staff member.</span></div>
-          <div class="form-field"><label for="checklistRoom">Room</label><select id="checklistRoom" name="room" required></select></div>
+          <div class="form-field"><label for="checklistRoom">Room</label><select id="checklistRoom" name="room" required disabled></select></div>
           <div class="form-field"><label for="checklistTask">Cleaning task</label><select id="checklistTask" name="task"></select></div>
-          <div class="form-field"><label for="checklistTemplate">Checklist template</label><select id="checklistTemplate" name="template"></select></div>
+          <div class="form-field"><label for="checklistTemplate">Checklist template</label><select id="checklistTemplate" name="template" disabled></select></div>
           <div class="form-field checklist-remarks"><label for="checklistRemarks">Remarks</label><input id="checklistRemarks" name="remarks" maxlength="500" placeholder="Optional notes for this room" /></div>
           <button class="hk-button hk-button-primary" type="submit">＋ Start checklist</button>
         </form>
@@ -176,7 +176,7 @@
       <!--       LINEN AND SUPPLIES NAV    -->
       <section class="hk-panel" aria-labelledby="suppliesTitle" data-page="linen-supplies">
         <div class="section-title">
-          <div><p class="panel-kicker">INVENTORY</p><h2 id="suppliesTitle">Linen &amp; Supplies</h2><p>Track housekeeping stock and record each stock-in or stock-out movement.</p></div>
+          <div><p class="panel-kicker">INVENTORY</p><h2 id="suppliesTitle">Linen &amp; Supplies</h2></div>
         </div>
         <div class="hk-feature-state" id="inventoryState" role="status" hidden></div>
         <form class="hk-form hk-feature-form" id="inventoryForm">
@@ -186,7 +186,7 @@
             <select id="inventoryCategory" name="category" required>
               <option value="">Choose a category</option>
               <option>Bedsheets</option><option>Pillowcases</option><option>Towels</option><option>Blankets</option><option>Toiletries</option><option>Cleaning Supplies</option>
-              <option value="__other__">Other… (add a new category)</option>
+              <option>Others</option>
             </select>
           </div>
           <div class="form-field"><label for="inventoryUnit">Unit</label><input id="inventoryUnit" name="unit" required maxlength="32" placeholder="e.g. pieces, bottles" /></div>
@@ -237,7 +237,7 @@
       <!---                 HOUSEKEEPING REPORTS          -->
       <section class="hk-panel" aria-labelledby="reportsTitle" data-page="reports">
         <div class="section-title">
-          <div><p class="panel-kicker">ANALYTICS</p><h2 id="reportsTitle">Housekeeping Reports</h2><p>Live totals calculated from room and cleaning-task records.</p></div>
+          <div><p class="panel-kicker">ANALYTICS</p><h2 id="reportsTitle">Housekeeping Reports</h2></div>
         </div>
         <div class="hk-report-summary">
           <article><span>Total rooms</span><strong id="reportRooms">0</strong></article>
@@ -249,7 +249,7 @@
 
       <section class="hk-panel" id="roomReports" aria-labelledby="roomReportsTitle" data-page="reports">
         <div class="section-title">
-          <div><p class="panel-kicker">MAINTENANCE</p><h2 id="roomReportsTitle">Report a room problem</h2><p>Report damage or a repair need. It is sent to maintenance.</p></div>
+          <div><p class="panel-kicker">MAINTENANCE</p><h2 id="roomReportsTitle">Report a room problem</h2></div>
         </div>
         <form class="hk-form request-form" id="reportForm">
           <div class="form-intro"><strong>Add a room report</strong><span>Log damage or a maintenance issue found while cleaning.</span></div>
@@ -269,7 +269,7 @@
 
       <section class="hk-panel" id="cleaningHistory" aria-labelledby="historyTitle" data-page="reports">
         <div class="section-title">
-          <div><p class="panel-kicker">COMPLETED WORK</p><h2 id="historyTitle">Cleaning history</h2><p>Find recently completed housekeeping tasks.</p></div>
+          <div><p class="panel-kicker">COMPLETED WORK</p><h2 id="historyTitle">Cleaning history</h2></div>
         </div>
         <div class="history-filters">
           <div class="form-field"><label for="historySearch">Search records</label><input id="historySearch" type="search" placeholder="Search room, staff or cleaning type" /></div>
@@ -286,6 +286,17 @@
       <footer class="hk-footer">LUNARA Hotel &amp; Resort <span>•</span> Housekeeping workspace</footer>
     </main>
   </div>
+  <dialog class="hk-confirm-dialog" id="inventoryMovementDialog" aria-labelledby="inventoryMovementTitle" aria-describedby="inventoryMovementMessage">
+    <div class="hk-confirm-content">
+      <p class="panel-kicker">INVENTORY MOVEMENT</p>
+      <h2 id="inventoryMovementTitle">Confirm stock movement</h2>
+      <p id="inventoryMovementMessage"></p>
+      <form method="dialog" class="hk-confirm-actions">
+        <button class="hk-button hk-button-secondary" type="submit" value="cancel" autofocus>Cancel</button>
+        <button class="hk-button hk-button-primary" id="inventoryMovementConfirm" type="submit" value="confirm">Confirm</button>
+      </form>
+    </div>
+  </dialog>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script src="../shared/config.js"></script>
   <script src="../shared/role-guard.js"></script>
