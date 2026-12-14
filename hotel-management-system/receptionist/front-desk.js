@@ -1,3 +1,4 @@
+// Provides reception desk front desk behavior and data handling.
 /* Receptionist workspace for staff/dashboard.html. */
 (function () {
   "use strict";
@@ -1264,9 +1265,10 @@
       return request.assigned_to ? "Assigned" : "Pending";
     };
 
+    // RECEPTIONIST yung dating guest request
     const panel = addPanel(
       content,
-      "Create a guest request",
+      "Create Service Request",
     );
     const dept = makeSelect("Send to", "frDept", [["housekeeping", "Housekeeping"], ["maintenance", "Maintenance"]]);
     const guest = makeSelect(

@@ -1,16 +1,18 @@
+// Show status text in the authentication message box.
 function showAuthMessage(text, type) {
   const box = document.getElementById("msg");
   box.textContent = text;
   box.className = `msg ${type}`;
 }
 
+// Decide whether booking or normal authentication page flow should continue.
 function postAuthDestination() {
   return new URLSearchParams(window.location.search).get("next") === "book.html" ? "../public/book.html" : "";
 }
 
-// Guests go to the guest dashboard, the administrator to the administration page, and every
-// other staff role to the staff dashboard.
+// Send each account type to its own dashboard.
 // If the role can't be read, fall back to the guest page (least privilege).
+// Return the page for the signed-in user's role.
 async function roleHome() {
   const { data, error } = await sb.rpc("current_role");
   if (!error && !data) {
@@ -27,11 +29,19 @@ async function roleHome() {
   }
   if (error || data === "guest") return "../guest/guest-dashboard.html";
   if (data === "admin") return "../admin/admin.html";
+  if (data === "housekeeping") return "../housekeeping/housekeeping.html";
+  if (data === "maintenance") return "../maintenance/maintenance.html";
   return data === "receptionist" ? "../receptionist/receptionist.html" : "../staff/dashboard.html";
 }
 
+// Choose the next page after authentication.
 async function afterAuthDestination() {
-  return postAuthDestination() || await roleHome();
+  const bookingDestination = postAuthDestination();
+  if (bookingDestination) {
+    const { data: role, error } = await sb.rpc("current_role");
+    if (!error && role === "guest") return bookingDestination;
+  }
+  return roleHome();
 }
 
 // Staff sign in with an employee code. Supabase needs an email-shaped login, so the code is
@@ -49,6 +59,7 @@ function loginEmailFor(value) {
 }
 
 // True while an administrator-issued temporary password has not been replaced yet.
+// Check whether a signed-in staff account still needs a password change.
 async function mustChangePassword() {
   const { data: { session } } = await sb.auth.getSession();
   if (!session) return false;
@@ -60,6 +71,7 @@ async function mustChangePassword() {
   return !error && data?.must_change_password === true;
 }
 
+// Initialize the login, recovery, password change, and MFA flows.
 async function initLogin() {
   setupPasswordEyes();
   bindPasswordChecklist("recoveryPassword", "recoveryConfirmation", "recoveryRules");
@@ -501,6 +513,7 @@ async function initLogin() {
 
 // Requirements checklist that follows PASSWORD_RULES (shared/config.js) and
 // disappears once every rule is met.
+// Synchronize password and confirmation requirements for an auth form.
 function bindPasswordChecklist(passwordId, confirmId, rulesId) {
   const password = document.getElementById(passwordId);
   const confirmation = document.getElementById(confirmId);
@@ -525,11 +538,13 @@ function bindPasswordChecklist(passwordId, confirmId, rulesId) {
   refresh();
 }
 
+// Open supporting password tools for login and recovery forms.
 function initPasswordTools() {
   setupPasswordEyes();
   bindPasswordChecklist("password", "confirm", "passwordRules");
 }
 
+// Initialize the signup and account-creation form.
 function initSignup() {
   initPasswordTools();
   // A logged-in user has no business on the signup page: send them to their dashboard.
@@ -606,6 +621,7 @@ function initSignup() {
 const OTP_LENGTH = 6;
 
 // Shows a "type the code from your email" card in place of the signup form.
+// Replace the signup form with the email verification card.
 function showSignupOtp(email) {
   const signupForm = document.getElementById("signupForm");
   const existing = document.getElementById("otpForm");

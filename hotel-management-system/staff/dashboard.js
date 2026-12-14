@@ -1,3 +1,5 @@
+// Provides staff portal dashboard behavior and data handling.
+// Renders the manager overview view or data.
 async function renderManagerOverview() {
   const { content, panel } = setContentTitle("At a glance", "Today's snapshot of the hotel.");
   const today = todayLocal();
@@ -67,6 +69,7 @@ async function renderManagerOverview() {
 
 
 
+// Renders the accountant overview view or data.
 async function renderAccountantOverview() {
   const { content, panel } = setContentTitle("At a glance");
   const today = todayLocal();
@@ -111,6 +114,7 @@ async function renderAccountantOverview() {
   content.appendChild(panel);
 }
 
+// Renders the overview view or data.
 async function renderOverview() {
   if (activeRole === "admin") {
     try {
@@ -156,6 +160,7 @@ async function renderOverview() {
   content.appendChild(panel);
 }
 
+// Handles count records behavior for this page.
 async function countRecords(table, applyFilters = (query) => query, selection = "*") {
   const query = applyFilters(sb.from(table).select(selection, { count: "exact", head: true }));
   const { count, error } = await query;
@@ -163,6 +168,7 @@ async function countRecords(table, applyFilters = (query) => query, selection = 
   return count ?? 0;
 }
 
+// Loads all rows data and updates the page.
 async function loadAllRows(table, selection, applyFilters, orderColumn) {
   const pageSize = 500;
   const rows = [];
@@ -177,14 +183,17 @@ async function loadAllRows(table, selection, applyFilters, orderColumn) {
   }
 }
 
+// Handles local day start behavior for this page.
 function localDayStart(date) {
   return manilaMidnightIso(date);
 }
 
+// Handles next local day start behavior for this page.
 function nextLocalDayStart(date) {
   return manilaMidnightIso(calendarDateOffset(date, 1));
 }
 
+// Renders the module view or data.
 async function renderModule(name) {
   updateSubnav(name);
   document.getElementById("sectionEyebrow").textContent = "PROPERTY MANAGEMENT";
@@ -227,6 +236,7 @@ async function renderModule(name) {
   }
 }
 
+// Handles sign out behavior for this page.
 async function signOut() {
   // Ask first, using the same box as the other roles
   if (typeof RoleGuard !== "undefined" && RoleGuard.signOutWithConfirmation) {
@@ -240,6 +250,7 @@ async function signOut() {
   notify("Logout confirmation is unavailable.", "error");
 }
 
+// Initializes dashboard for the workspace.
 async function initDashboard() {
   const { data, error } = await sb.auth.getSession();
   if (error) {

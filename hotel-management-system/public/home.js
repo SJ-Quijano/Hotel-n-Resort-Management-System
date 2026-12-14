@@ -1,3 +1,4 @@
+// Hero element, image list, and rotation settings.
 const homeHero = document.querySelector(".home-hero");
 const heroImages = [
   "https://images.unsplash.com/photo-1571896349842-33c89424de2d?auto=format&fit=crop&w=2000&q=88",
@@ -12,6 +13,7 @@ let heroTransitioning = false;
 let heroRotationTimer = null;
 const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
+// Advance the hero image with a short cross-fade.
 function showNextHeroImage() {
   if (heroTransitioning) return;
 
@@ -29,11 +31,13 @@ function showNextHeroImage() {
   }, 500);
 }
 
+// Stop automatic hero image rotation.
 function pauseHeroRotation() {
   window.clearInterval(heroRotationTimer);
   heroRotationTimer = null;
 }
 
+// Start or restart hero rotation unless motion or the page is hidden.
 function startHeroRotation() {
   pauseHeroRotation();
   if (reduceMotion || document.hidden) return;
@@ -43,6 +47,7 @@ function startHeroRotation() {
 document.addEventListener("visibilitychange", startHeroRotation);
 startHeroRotation();
 
+// Reveal selected home-page sections as they enter the viewport.
 if ("IntersectionObserver" in window && !reduceMotion) {
   const revealObserver = new IntersectionObserver((entries, observer) => {
     entries.forEach((entry) => {

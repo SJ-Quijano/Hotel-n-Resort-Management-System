@@ -1,5 +1,6 @@
 <!DOCTYPE html>
 <html lang="en">
+<!-- Page head and resources. -->
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
@@ -10,9 +11,12 @@
   <link rel="stylesheet" href="guest.css" />
   <link rel="stylesheet" href="../shared/role-dialog.css" />
 </head>
+<!-- Page content. -->
 <body class="guest">
+  <!-- Sidebar. -->
   <aside class="sidebar" id="sidebar">
     <div class="brand"><span class="brand-mark" aria-hidden="true">L</span><span>LUNARA</span></div>
+    <!-- Navigation. -->
     <nav>
       <button class="nav-btn active" data-view="overview">
         <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 11l9-8 9 8"/><path d="M5 10v10h14V10"/></svg>Overview
@@ -41,7 +45,9 @@
     </button>
   </aside>
 
+  <!-- Main content. -->
   <main class="content">
+    <!-- Page header or top bar. -->
     <header class="topbar">
       <button class="menu-toggle" id="menuToggle" aria-label="Menu">☰</button>
       <h1 id="viewTitle">Overview</h1>
@@ -193,6 +199,7 @@
 
   <div class="toast" id="toast" hidden></div>
 
+  <!-- Page scripts. -->
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script src="../shared/config.js"></script>
   <script src="../shared/role-guard.js"></script>

@@ -1,5 +1,6 @@
 <!DOCTYPE html>
 <html lang="en">
+<!-- Page head and resources. -->
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
@@ -10,14 +11,17 @@
   <link rel="stylesheet" href="maintenance.css" />
   <link rel="stylesheet" href="maintenance-nav.css" />
 </head>
+<!-- Page content. -->
 <body class="maintenance-page">
   <a class="mt-skip-link" href="#mainContent">Skip to maintenance dashboard</a>
   <div class="mt-shell">
+    <!-- Sidebar. -->
     <aside class="mt-sidebar" aria-label="Main sidebar">
       <a class="mt-brand" href="maintenance.html">
         <span class="mt-brand-mark" aria-hidden="true">L</span>
         <span>LUNARA<small>HOTEL OPERATIONS</small></span>
       </a>
+      <!-- Navigation. -->
       <nav class="mt-nav" aria-label="Main navigation">
         <div class="mt-nav-group">
           <p class="mt-nav-label">WORKSPACE</p>
@@ -38,7 +42,9 @@
       <div class="mt-sidebar-foot"><span class="mt-status-dot"></span> Property operations</div>
     </aside>
 
+    <!-- Main content. -->
     <main class="mt-main" id="mainContent">
+      <!-- Page header or top bar. -->
       <header class="mt-topbar">
         <div>
           <p class="mt-eyebrow" id="activeViewLabel">MAINTENANCE · DASHBOARD</p>
@@ -51,6 +57,7 @@
       <div id="toast" class="mt-toast" role="status" aria-live="polite"></div>
       <div id="storageNotice" class="mt-storage-notice" role="alert" hidden></div>
 
+      <!-- Main page section. -->
       <section class="mt-hero" aria-labelledby="pageTitle" data-page="dashboard">
         <div>
           <p class="mt-eyebrow">LUNARA HOTEL &amp; RESORT</p>
@@ -305,6 +312,7 @@
         </div>
         <ol class="mt-activity-list" id="activityList"></ol>
       </section>
+      <!-- Page footer. -->
       <footer class="mt-footer">LUNARA Hotel &amp; Resort <span>•</span> Maintenance workspace</footer>
     </main>
   </div>
@@ -344,6 +352,7 @@
       <div class="mt-dialog-actions"><button class="mt-button mt-button-outline" type="button" id="closeViewButton">Close</button></div>
     </div>
   </dialog>
+  <!-- Page scripts. -->
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script src="../shared/config.js"></script>
   <script src="../shared/role-guard.js"></script>

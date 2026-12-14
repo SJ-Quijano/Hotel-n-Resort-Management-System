@@ -1,5 +1,7 @@
+// Provides shared staff utilities role guard behavior and data handling.
 /* role-guard.js
 */
+// Provides role guard as a reusable helper.
 const RoleGuard = (() => {
   const LOGIN_PAGE = "../auth/index.html";
   const STAFF_HOME = "../staff/dashboard.html";

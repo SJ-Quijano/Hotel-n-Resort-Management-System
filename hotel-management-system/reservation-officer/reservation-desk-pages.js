@@ -1,3 +1,4 @@
+// Provides reservation desk reservation desk pages behavior and data handling.
 /* Reservation officer pages: overview, guest register and new booking. */
 (function () {
   "use strict";

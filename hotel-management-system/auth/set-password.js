@@ -1,9 +1,11 @@
+// Show status text in the employee password setup page.
 function showInviteMessage(text, type) {
   const box = document.getElementById("msg");
   box.textContent = text;
   box.className = `msg ${type}`;
 }
 
+// Extract a readable error from an employee invitation function.
 async function invitationError(error, data, fallback) {
   let detail = data?.error || error?.message || fallback;
   if (error?.context && typeof error.context.json === "function") {
@@ -16,6 +18,7 @@ async function invitationError(error, data, fallback) {
   return detail;
 }
 
+// Update the password requirements checklist as the user types.
 function bindInvitePasswordRules() {
   const password = document.getElementById("password");
   const confirmation = document.getElementById("confirmPassword");
@@ -38,6 +41,7 @@ function bindInvitePasswordRules() {
   refresh();
 }
 
+// Validate the setup link and complete first-password setup.
 async function initEmployeePasswordSetup() {
   setupPasswordEyes();
   bindInvitePasswordRules();
@@ -118,4 +122,5 @@ async function initEmployeePasswordSetup() {
   });
 }
 
+// Start the employee first-password setup page.
 initEmployeePasswordSetup();

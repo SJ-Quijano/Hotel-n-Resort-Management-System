@@ -1,3 +1,5 @@
+// Provides staff portal property behavior and data handling.
+// Handles room readiness label behavior for this page.
 function roomReadinessLabel(room) {
   const staffStatus = { maintenance: "Under Maintenance", out_of_service: "Out of Service", inactive: "Deactivated" };
   if (staffStatus[room.status]) return staffStatus[room.status];
@@ -11,6 +13,7 @@ function roomReadinessLabel(room) {
   return cleanliness || humanize(room.status);
 }
 
+// Renders the rooms view or data.
 async function renderRooms(content, title = "Room Management") {
   // "Room Types" is its own page for the manager; "Room Management" keeps the rooms.
   const section = title === "Room Types" ? "types" : "rooms";
@@ -313,6 +316,7 @@ async function renderRooms(content, title = "Room Management") {
   }
 }
 
+// Renders the facilities view or data.
 async function renderFacilities(content) {
   const { content: page } = setContentTitle("Facilities & amenities", "Manage guest services and amenities offered with stays.");
   const canEdit = ["manager", "admin"].includes(activeRole);
@@ -416,6 +420,7 @@ async function renderFacilities(content) {
   });
 }
 
+// Renders the maintenance view or data.
 async function renderMaintenance(content) {
   const canReport = ["guest", "receptionist", "housekeeping", "maintenance", "manager", "admin"].includes(activeRole);
   const canManage = ["maintenance", "manager", "admin"].includes(activeRole);

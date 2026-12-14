@@ -1,5 +1,6 @@
 <!DOCTYPE html>
 <html lang="en">
+<!-- Page head and resources. -->
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
@@ -11,8 +12,10 @@
   <link rel="stylesheet" href="../shared/Base.css" />
   <link rel="stylesheet" href="Auth.css" />
 </head>
+<!-- Page content. -->
 <body class="auth-page auth-page--signup">
   <a class="back-link" id="authBack" href="index.html" aria-label="Go back to home"><span aria-hidden="true">←</span> Back</a>
+  <!-- Main content. -->
   <main class="auth-wrap">
     <form class="auth-card" id="signupForm">
       <a class="brand brand-auth" href="index.html"><span class="brand-mark">L</span><span>LUNARA</span></a>
@@ -49,12 +52,14 @@
       <div class="msg" id="msg" role="status" aria-live="polite"></div>
       <p class="switch">Already registered? <a id="loginLink" href="index.html">Sign in</a></p>
     </form>
+    <!-- Sidebar. -->
     <aside class="auth-story" aria-label="About the LUNARA experience">
       <p class="eyebrow">YOUR NEXT ESCAPE</p>
       <h2>Your next stay starts here.</h2>
       <p class="auth-story__copy">Create an account to book your stay and keep reservation details close, so you can spend more time looking forward to your visit.</p>
     </aside>
   </main>
+  <!-- Reusable template. -->
   <template id="signupOtpTemplate">
     <form id="otpForm" novalidate>
       <div class="otp-icon">✉️</div>
@@ -68,6 +73,7 @@
       </div>
     </form>
   </template>
+  <!-- Page scripts. -->
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script src="../shared/config.js"></script>
   <script src="password-visibility.js"></script>

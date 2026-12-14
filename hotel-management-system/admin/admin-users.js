@@ -1,3 +1,4 @@
+// Employee roles offered by the account management page.
 const EMPLOYEE_ROLES = [
   ["receptionist", "Receptionist"],
   ["reservation_officer", "Reservation Officer"],
@@ -66,12 +67,14 @@ function askDialog({ title, message = "", confirmText = "OK", input = null, dang
   });
 }
 
+// Show status text in an admin message box.
 function showAdminMessage(text, type, boxId = "msg") {
   const box = document.getElementById(boxId);
   box.textContent = text;
   box.className = `msg ${type}`;
 }
 
+// Add a table cell with a readable fallback.
 function appendCell(row, value) {
   const td = document.createElement("td");
   td.textContent = value || "—";
@@ -79,6 +82,7 @@ function appendCell(row, value) {
   return td;
 }
 
+// Choose the employee's account or personal email for display.
 function employeeEmail(user) {
   const personalEmail = String(user.personal_email || "").trim();
   if (personalEmail) return personalEmail;
@@ -88,6 +92,7 @@ function employeeEmail(user) {
     : accountEmail;
 }
 
+// Build the admin page navigation and menu controls.
 function initAdminNavigation() {
   const nav = document.getElementById("nav");
   [
@@ -113,6 +118,7 @@ function initAdminNavigation() {
   });
 }
 
+// Display a one-column message in a table.
 function messageRow(body, text, columns = 5) {
   const row = document.createElement("tr");
   const cell = document.createElement("td");
@@ -122,18 +128,21 @@ function messageRow(body, text, columns = 5) {
   body.appendChild(row);
 }
 
+// Describe whether a reset link is valid and when it expires.
 function resetLinkValidity(expiresAt) {
   const remainingMs = Number(expiresAt) - Date.now();
   if (!Number.isFinite(remainingMs) || remainingMs <= 0) return "Expired";
   return `Expires in ${Math.ceil(remainingMs / 60000)} min`;
 }
 
+// Refresh expiry labels for all password reset links.
 function refreshResetLinkValidity() {
   document.querySelectorAll("[data-reset-link-expiry]").forEach((cell) => {
     cell.textContent = resetLinkValidity(cell.dataset.resetLinkExpiry);
   });
 }
 
+// Extract an edge-function error message for the admin page.
 async function functionFailure(functionError, result, fallback) {
   let message = result?.error || functionError?.message || fallback;
   if (functionError?.context && typeof functionError.context.json === "function") {
@@ -147,6 +156,7 @@ async function functionFailure(functionError, result, fallback) {
   return message;
 }
 
+// Draw summary cards for employee account counts.
 function drawSummary() {
   const box = document.getElementById("summary");
   box.replaceChildren();
@@ -172,6 +182,7 @@ function drawSummary() {
 }
 
 /* --------------------------------------------------------------- directory */
+// Render the filtered employee directory and account actions.
 function drawUsers() {
   const body = document.getElementById("userRows");
   body.replaceChildren();
@@ -292,6 +303,7 @@ function drawUsers() {
   });
 }
 
+// Load employee accounts and refresh the directory summary.
 async function loadUsers() {
   const body = document.getElementById("userRows");
   const { data, error } = await sb
@@ -310,6 +322,7 @@ async function loadUsers() {
 }
 
 /* ------------------------------------------------------------ reset requests */
+// Load and render pending password reset requests.
 async function loadRequests() {
   const body = document.getElementById("requestRows");
   body.replaceChildren();
@@ -411,6 +424,7 @@ async function loadRequests() {
 }
 
 /* --------------------------------------------------------------------- init */
+// Verify access and start the employee management page.
 async function initAdminUsers() {
   const { data, error } = await sb.auth.getSession();
   if (error || !data.session) {

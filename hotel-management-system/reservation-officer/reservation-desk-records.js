@@ -1,3 +1,4 @@
+// Provides reservation desk reservation desk records behavior and data handling.
 /* Reservation officer requests, changes, cancellations and reports. */
 (function () {
   "use strict";

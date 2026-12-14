@@ -1,7 +1,9 @@
+// Provides reception desk receptionist behavior and data handling.
 let activeReceptionModule = "Dashboard";
 let roomStatusChannel;
 let complaintUpdateChannel;
 
+// Renders the module view or data.
 async function renderModule(name) {
   activeReceptionModule = name;
   document.getElementById("sectionEyebrow").textContent = "FRONT DESK";
@@ -23,6 +25,7 @@ async function renderModule(name) {
 }
 
 
+// Handles sign out behavior for this page.
 async function signOut() {
   try {
     await RoleGuard.signOutWithConfirmation("../public/home.html");
@@ -31,6 +34,7 @@ async function signOut() {
   }
 }
 
+// Handles refresh complaint badge behavior for this page.
 async function refreshComplaintBadge() {
   const badge = document.getElementById("complaintNavBadge");
   if (!badge) return;
@@ -46,6 +50,7 @@ async function refreshComplaintBadge() {
   badge.hidden = !count;
 }
 
+// Initializes receptionist for the workspace.
 async function initReceptionist() {
   if (!(await RoleGuard.require("staff", ["receptionist"]))) return;
   const { data, error } = await sb.auth.getSession();

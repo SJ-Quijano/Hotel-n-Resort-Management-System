@@ -1,3 +1,4 @@
+// Provides staff portal finance behavior and data handling.
 // pop up sa remove sa service charges posted
 function confirmDialog({ title, message = "", confirmText = "Confirm", danger = false }) {
   return new Promise((resolve) => {
@@ -34,6 +35,7 @@ function confirmDialog({ title, message = "", confirmText = "Confirm", danger = 
   });
 }
 
+// Prints receipt content.
 async function printReceipt(inv, button) {
   if (typeof printDocument !== "function") { notify("Printing is unavailable: the shared print module is not loaded.", "error"); return; }
   if (button) button.disabled = true;
@@ -96,6 +98,7 @@ async function printReceipt(inv, button) {
   }
 }
 
+// Downloads csv data for the user.
 function downloadCsv(name, headers, rows) {
   const esc = (value) => {
     let text = String(value ?? "");
@@ -113,6 +116,7 @@ function downloadCsv(name, headers, rows) {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
+// Renders the payment void approvals view or data.
 async function renderPaymentVoidApprovals(content, payments) {
   const requests = await loadRowsByRole(
     "payment_void_requests",
@@ -175,6 +179,7 @@ async function renderPaymentVoidApprovals(content, payments) {
 }
 
 
+// Renders the billing view or data.
 async function renderBilling(content, paymentOnly = false) {
   const panel = addPanel(content, paymentOnly ? "Payments" : "Billing & invoices");
   const invoices = await loadRowsByRole("invoices", "id,invoice_number,reservation_id,subtotal,tax_amount,total,status,issued_at", "issued_at");
@@ -480,6 +485,7 @@ async function renderBilling(content, paymentOnly = false) {
 }
 
 
+// Renders the feedback view or data.
 async function renderFeedback(content, title = "Guest feedback") {
   const panel = addPanel(content, title, "Guest reviews help the team understand and improve each stay.");
   if (activeRole === "guest") {
@@ -652,6 +658,7 @@ async function renderFeedback(content, title = "Guest feedback") {
   });
 }
 
+// Renders the reports view or data.
 async function renderReports(content, title = "Reports") {
   const { content: page } = setContentTitle(title, "Live operational summaries.");
   const definitions = activeRole === "guest"
@@ -861,6 +868,7 @@ async function renderReports(content, title = "Reports") {
   }
 }
 
+// Renders the accountant audit report view or data.
 async function renderAccountantAuditReport(panel) {
   panel.classList.add("accountant-audit-report");
   const actionText = { INSERT: "Added", UPDATE: "Changed", DELETE: "Removed" };
@@ -1155,6 +1163,7 @@ async function renderAccountantAuditReport(panel) {
   await draw();
 }
 
+// Renders the audit logs view or data.
 async function renderAuditLogs(content, title = "Audit logs") {
   const managerView = activeRole === "manager";
   const accountantView = activeRole === "accountant";

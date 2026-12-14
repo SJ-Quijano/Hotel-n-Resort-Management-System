@@ -1,8 +1,11 @@
+/* Menu button: gold outline when reached with the keyboard (Tab) */
 .receptionist-shell .nav-item:focus-visible {
   outline: 2px solid #d6bd8b;
   outline-offset: 2px;
 }
 
+/* ===== "Are you sure?" pop-up used for check-in, cancel and similar actions ===== */
+/* Dark blurred backdrop that covers the whole page */
 .reception-confirm-overlay {
   position: fixed;
   inset: 0;
@@ -14,6 +17,7 @@
   backdrop-filter: blur(3px);
   animation: reception-confirm-fade .16s ease-out;
 }
+/* The white pop-up box, with a gold line on top */
 .reception-confirm-card {
   width: min(440px, 100%);
   padding: 26px;
@@ -24,6 +28,7 @@
   box-shadow: 0 24px 70px rgba(8, 26, 34, .28);
   animation: reception-confirm-rise .18s ease-out;
 }
+/* Pop-up title */
 .reception-confirm-card h3 {
   margin: 0 0 14px;
   color: #18313c;
@@ -31,6 +36,7 @@
   font-size: 1.35rem;
   line-height: 1.25;
 }
+/* Grey box that holds the question or details (keeps line breaks) */
 .reception-confirm-message {
   margin: 0 0 22px;
   padding: 14px 16px;
@@ -42,11 +48,13 @@
   line-height: 1.7;
   white-space: pre-line;
 }
+/* Row of buttons, aligned to the right */
 .reception-confirm-actions {
   display: flex;
   justify-content: flex-end;
   gap: 10px;
 }
+/* Shared shape for both pop-up buttons */
 .reception-confirm-button {
   min-height: 40px;
   padding: 9px 16px;
@@ -55,47 +63,60 @@
   cursor: pointer;
   transition: background-color .16s ease, border-color .16s ease, color .16s ease, transform .16s ease;
 }
+/* Gold outline for keyboard users */
 .reception-confirm-button:focus-visible {
   outline: 2px solid #c49a5a;
   outline-offset: 2px;
 }
+/* "Cancel" button: white with a border */
 .reception-confirm-cancel {
   border: 1px solid #cfd6d2;
   background: #fff;
   color: #18313c;
 }
 .reception-confirm-cancel:hover { background: #f2f3f3; }
+/* "Confirm" button: navy */
 .reception-confirm-primary {
   border: 1px solid #122b3a;
   background: #122b3a;
   color: #fff;
 }
 .reception-confirm-primary:hover { background: #1e4051; border-color: #1e4051; }
+/* Small press effect */
 .reception-confirm-button:active { transform: translateY(1px); }
+/* Pop-up animations: backdrop fades in, box rises in */
 @keyframes reception-confirm-fade { from { opacity: 0; } to { opacity: 1; } }
 @keyframes reception-confirm-rise { from { opacity: 0; transform: translateY(8px) scale(.98); } to { opacity: 1; transform: translateY(0) scale(1); } }
+/* Small phones: buttons stack and fill the width */
 @media (max-width: 480px) {
   .reception-confirm-card { padding: 20px; }
   .reception-confirm-actions { flex-direction: column-reverse; }
   .reception-confirm-button { width: 100%; }
 }
+/* Accessibility: respect the "reduce motion" setting */
 @media (prefers-reduced-motion: reduce) {
+  /* Turn the pop-up animation off for people who prefer less motion */
   .reception-confirm-overlay, .reception-confirm-card { animation: none; }
 }
 
+/* Tables: keep the 5th column (usually the action buttons) on one line and wide enough */
 .receptionist-shell td:nth-child(5),
 .receptionist-shell th:nth-child(5) {
   min-width: 205px;
   white-space: nowrap;
 }
+/* Tables: minimum width for the 6th column */
 .receptionist-shell td:nth-child(6),
 .receptionist-shell th:nth-child(6) {
   min-width: 80px;
 }
-invoice-extras-panel [data-extra-state]:empty {
+/* "Invoice extras" panel: hide the status line while it has no message */
+.invoice-extras-panel [data-extra-state]:empty {
   display: none;
 }
 
+/* ===== Reservation request pop-up (guest change requests) ===== */
+/* Backdrop */
 .reservation-request-overlay {
   position: fixed;
   inset: 0;
@@ -106,6 +127,7 @@ invoice-extras-panel [data-extra-state]:empty {
   padding: 16px;
   background: rgba(8, 26, 34, .5);
 }
+/* The pop-up box; scrolls inside if it is taller than the screen */
 .reservation-request-card {
   width: min(720px, 100%);
   max-height: calc(100vh - 32px);
@@ -115,6 +137,7 @@ invoice-extras-panel [data-extra-state]:empty {
   background: #fff;
   box-shadow: 0 24px 60px rgba(8, 26, 34, .28);
 }
+/* Top part: title and short description */
 .reservation-request-header {
   display: flex;
   align-items: flex-start;
@@ -134,6 +157,7 @@ invoice-extras-panel [data-extra-state]:empty {
   color: #6f7b80;
   font-size: .82rem;
 }
+/* Four-column strip with the key reservation details */
 .reservation-request-summary {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
@@ -159,12 +183,14 @@ invoice-extras-panel [data-extra-state]:empty {
   font-size: .82rem;
   line-height: 1.45;
 }
+/* Two-column area with the request sections */
 .reservation-request-sections {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 12px;
   padding: 18px 22px 22px;
 }
+/* One section card */
 .reservation-request-section {
   min-width: 0;
   border: 1px solid #e2e5df;
@@ -178,6 +204,7 @@ invoice-extras-panel [data-extra-state]:empty {
   color: #18313c;
   font-size: .82rem;
 }
+/* Section list items */
 .reservation-request-section ul {
   margin: 0;
   padding: 8px 12px 10px 30px;
@@ -188,11 +215,13 @@ invoice-extras-panel [data-extra-state]:empty {
   font-size: .82rem;
   line-height: 1.45;
 }
+/* Message shown when a section has no items */
 .reservation-request-section li.reservation-request-empty {
   list-style: none;
   margin-left: -18px;
   color: #87918f;
 }
+/* Small status pill; colour depends on pending / handled / completed below */
 .reservation-request-status {
   display: inline-block;
   margin-left: 7px;
@@ -208,7 +237,83 @@ invoice-extras-panel [data-extra-state]:empty {
 .reservation-request-status.handled,
 .reservation-request-status.completed { background: #dff2e8; color: #2c7151; }
 
+/* Tablets and phones: stack the pop-up columns */
 @media (max-width: 760px) {
   .reservation-request-summary,
   .reservation-request-sections { grid-template-columns: 1fr; }
 }
+
+/* =====================================================================
+   Receptionist theme: same look as the housekeeping workspace.
+   Everything here is scoped to this page, so other roles are not affected.
+   ===================================================================== */
+
+/* ---------- Page layout: content column fills the screen so the footer sits at the bottom ---------- */
+.receptionist-shell .main { display: flex; min-height: 100vh; flex-direction: column; padding-top: 26px; padding-bottom: 28px; }
+.receptionist-shell .content { flex: 1 1 auto; align-content: start; }
+
+/* ---------- Heading row: small gold section label, greeting, role badge ---------- */
+.receptionist-shell .topbar { margin-bottom: 20px; }
+.receptionist-shell .topbar .eyebrow { margin: 0 0 5px; color: #c49a5a; font-size: .66rem; font-weight: 700; letter-spacing: .16em; }
+
+/* ---------- Tab buttons on top of the page (rounded pills) ---------- */
+.receptionist-shell .subnav { margin: 0 0 20px; }
+.receptionist-shell .subnav[hidden] { display: none; }
+.receptionist-shell .subnav-item {
+  padding: 10px 18px;
+  border: 1px solid #e4e6e2;
+  border-radius: 99px;
+  color: #122b3a;
+  background: #fff;
+  font: 500 .85rem "DM Sans", "Segoe UI", Arial, sans-serif;
+  cursor: pointer;
+  transition: background .15s ease, color .15s ease;
+}
+.receptionist-shell .subnav-item:hover { background: #f1f3ef; }
+.receptionist-shell .subnav-item.active { border-color: #122b3a; color: #fff; background: #122b3a; }
+.receptionist-shell .subnav-item:focus-visible { outline: 3px solid rgba(196, 154, 90, .55); outline-offset: 2px; }
+
+/* ---------- Sidebar menu: gold marker on the current page ---------- */
+.receptionist-shell .nav-item { padding: 11px 12px; font-size: .84rem; cursor: pointer; }
+.receptionist-shell .nav-item.active { box-shadow: inset 3px 0 0 #c49a5a; }
+
+/* ---------- Buttons: same shapes and colours as housekeeping ---------- */
+.receptionist-shell .button,
+.reception-confirm-overlay .button {
+  display: inline-flex;
+  min-height: 40px;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 9px 14px;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  font: 700 .8rem/1.2 "DM Sans", "Segoe UI", Arial, sans-serif;
+  text-decoration: none;
+  cursor: pointer;
+  transition: background .15s ease, border-color .15s ease, transform .15s ease;
+}
+.receptionist-shell .button:focus-visible { outline: 3px solid rgba(196, 154, 90, .55); outline-offset: 2px; }
+.receptionist-shell .button:disabled { opacity: .6; cursor: not-allowed; }
+.receptionist-shell .button-primary { color: #fff; background: #122b3a; }
+.receptionist-shell .button-primary:hover:not(:disabled) { background: #1e4051; }
+.receptionist-shell .button-secondary { border-color: #dce1de; color: #34474e; background: #fff; }
+.receptionist-shell .button-secondary:hover:not(:disabled) { border-color: #bdc7c2; background: #f7f8f6; }
+.receptionist-shell .button-danger { border-color: #f0c3bf; color: #942f2a; background: #fff3f1; }
+.receptionist-shell .button-danger:hover:not(:disabled) { background: #fde7e4; }
+.receptionist-shell .button-small { min-height: 34px; padding: 6px 10px; font-size: .73rem; white-space: nowrap; }
+
+/* Buttons that sit together in a table cell or toolbar: even spacing, aligned at the top */
+.receptionist-shell td > .button { margin: 0 6px 6px 0; vertical-align: top; }
+.receptionist-shell .toolbar .button,
+.receptionist-shell .inline-actions .button { margin: 0; }
+
+/* ---------- Cards and tables: same finish as housekeeping ---------- */
+.receptionist-shell .panel { border-radius: 9px; }
+.receptionist-shell th { font-size: .64rem; letter-spacing: .07em; }
+.receptionist-shell td:first-child { color: #122b3a; font-weight: 700; }
+.receptionist-shell tbody tr:hover { background: #fcfcfa; }
+
+/* ---------- Footer: small centered line at the bottom ---------- */
+.rc-footer { margin-top: 18px; padding: 18px 4px 4px; color: #8a9699; font-size: .68rem; text-align: center; }
+.rc-footer span { margin: 0 4px; color: #c49a5a; }

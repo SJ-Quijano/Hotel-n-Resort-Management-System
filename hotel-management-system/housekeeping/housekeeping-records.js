@@ -1,6 +1,8 @@
+// Provides housekeeping housekeeping records behavior and data handling.
 // Housekeeping: Lost & Found and cleaning checklists.
 "use strict";
 
+// Renders the lost found view or data.
 function renderLostFound() {
   const body = document.getElementById("lostFoundBody");
   const search = document.getElementById("lostFoundSearch").value.trim().toLowerCase();
@@ -34,12 +36,14 @@ function renderLostFound() {
   });
 }
 
+// Resets lost found form to its default state.
 function resetLostFoundForm() {
   const form = document.getElementById("lostFoundForm");
   form.reset();
   document.getElementById("lostDateFound").value = localDate();
 }
 
+// Handles lost found submit submission or user actions.
 async function handleLostFoundSubmit(event) {
   event.preventDefault();
   const form = event.currentTarget;
@@ -73,6 +77,7 @@ async function handleLostFoundSubmit(event) {
   }
 }
 
+// Populates checklist tasks controls or table content.
 function populateChecklistTasks() {
   const roomSelect = document.getElementById("checklistRoom");
   const select = document.getElementById("checklistTask");
@@ -92,6 +97,7 @@ function populateChecklistTasks() {
   updateChecklistSubmitLabel();
 }
 
+// Handles sync checklist room and template behavior for this page.
 function syncChecklistRoomAndTemplate() {
   const taskSelect = document.getElementById("checklistTask");
   const roomSelect = document.getElementById("checklistRoom");
@@ -116,6 +122,7 @@ function syncChecklistRoomAndTemplate() {
   }
 }
 
+// Updates checklist submit label state or display.
 function updateChecklistSubmitLabel() {
   const taskId = document.getElementById("checklistTask").value;
   const existingChecklist = data.checklists.some((checklist) => String(checklist.task_id) === String(taskId));
@@ -123,6 +130,7 @@ function updateChecklistSubmitLabel() {
     existingChecklist ? "↻ Resume checklist" : "＋ Start checklist";
 }
 
+// Populates feature selects controls or table content.
 function populateFeatureSelects() {
   const roomOptions = data.rooms.map((room) => ({ value: room.id, label: `${room.number} · ${room.type}` }));
   fillSelect(document.getElementById("checklistRoom"), "Choose an accepted cleaning task", []);
@@ -138,6 +146,7 @@ function populateFeatureSelects() {
   if (!dateInput.value) dateInput.value = localDate();
 }
 
+// Renders the checklists view or data.
 function renderChecklists() {
   const list = document.getElementById("checklistList");
   list.replaceChildren();
@@ -181,6 +190,7 @@ function renderChecklists() {
   });
 }
 
+// Handles checklist submit submission or user actions.
 async function handleChecklistSubmit(event) {
   event.preventDefault();
   const form = event.currentTarget;
@@ -218,6 +228,7 @@ async function handleChecklistSubmit(event) {
   }
 }
 
+// Handles toggle checklist item behavior for this page.
 async function toggleChecklistItem(checkbox) {
   const item = data.checklistItems.find((entry) => String(entry.id) === String(checkbox.dataset.itemId));
   const checklist = data.checklists.find((entry) => String(entry.id) === String(checkbox.dataset.checklistId));

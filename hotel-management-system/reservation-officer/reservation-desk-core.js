@@ -1,3 +1,4 @@
+// Provides reservation desk reservation desk core behavior and data handling.
 /* Reservation officer workspace for staff/dashboard.html. */
 (function () {
   "use strict";
@@ -157,6 +158,7 @@
     return button;
   }
 
+// Prompts the user for reason.
 function askReason(question) {
   return new Promise((resolve) => {
     const template = document.getElementById("reason-dialog-template");

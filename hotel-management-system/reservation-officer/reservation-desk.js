@@ -1,3 +1,4 @@
+// Provides reservation desk reservation desk behavior and data handling.
 /* Reservation officer workspace for staff/dashboard.html. */
 (function () {
   "use strict";

@@ -1,7 +1,11 @@
+// Modules displayed in the admin console.
 const ADMIN_MODULES = ["System Settings", "Room Categories", "Activity Logs"];
+// Admin modules that cannot be hidden.
 const PROTECTED_ADMIN_MODULES = ["User Management", "System Settings"];
 
+// Events included in the security activity log.
 const SECURITY_FILTER = "and(table_name.eq.profiles,action.eq.UPDATE),table_name.in.(role_modules,system_settings,admin_action,password_reset_requests),and(table_name.eq.auth,action.eq.password_change)";
+// System settings that the admin can change.
 const SETTING_DEFS = [
   ["hotel_name", "Hotel name", "text"],
   ["support_email", "Support email", "email"],
@@ -11,16 +15,19 @@ const SETTING_DEFS = [
 ];
 
 /* ------------------------------------------------------------ shared helpers */
+// Format an event time so it is easier to read.
 function adminWhen(value) {
   return value ? formatManilaDateTime(value) : "—";
 }
 
+// Return query results and show a clear error if the query fails.
 async function adminRows(query, label) {
   const { data, error } = await query;
   if (error) throw new Error(`${label}: ${error.message}`);
   return data || [];
 }
 
+// Map user IDs to names or email addresses.
 async function adminNameMap(ids) {
   const map = new Map();
   const list = [...new Set(ids.filter(Boolean))];
@@ -30,6 +37,7 @@ async function adminNameMap(ids) {
   return map;
 }
 
+// Keep a copy of each role's original menu for reuse.
 function defaultRoleMenus() {
   if (!window.__defaultRoleMenus) window.__defaultRoleMenus = JSON.parse(JSON.stringify(ROLE_MENUS));
   return window.__defaultRoleMenus;
@@ -37,6 +45,7 @@ function defaultRoleMenus() {
 
 /* Applies any module toggles saved in the role_modules table to the menu of the signed-in role.
    Called for every staff role at login. */
+// Update the menu based on the modules enabled or hidden for the role.
 async function applyRoleModuleOverrides(role) {
   const defaults = defaultRoleMenus();
   ROLE_MENUS[role] = [...(defaults[role] || [])];
@@ -52,6 +61,7 @@ async function applyRoleModuleOverrides(role) {
   }
 }
 
+// Create a short explanation from the audit event details.
 function describeChange(record, roleNames) {
   const before = record.old_data || {};
   const after = record.new_data || record.old_data || {};
@@ -70,12 +80,17 @@ function describeChange(record, roleNames) {
 }
 
 /* ------------------------------------------------------------------ overview */
+// Show an overview of accounts, activity, and system health.
 async function renderAdminConsoleOverview() {
+  // Record loading problems and continue with safe defaults.
   const warnings = [];
+  // Try to load data and return a default value if an error occurs.
   const safe = async (label, work, fallback) => {
     try { return await work; } catch (error) { warnings.push(`${label}: ${error.message}`); return fallback; }
   };
+  // Load rows and use an empty list if an error occurs.
   const rows = (label, query) => safe(label, adminRows(query, label), []);
+  // Count records and use zero if an error occurs.
   const count = (label, table, filter, selection) => safe(label, countRecords(table, filter, selection), 0);
   const startedAt = performance.now();
 
@@ -104,6 +119,7 @@ async function renderAdminConsoleOverview() {
   const latency = Math.round(performance.now() - startedAt);
   const roleNames = new Map(roles.map((role) => [role.id, humanize(role.name)]));
   const names = await adminNameMap([...logins, ...security].map((item) => item.actor_id));
+  // Show the user's name, or a default label if no name is available.
   const who = (id) => (id ? names.get(id) || "Unknown user" : "System");
 
   const { content, panel } = setContentTitle("System administration", "Technical overview of accounts, access, and system health.");
@@ -173,6 +189,7 @@ async function renderAdminConsoleOverview() {
 }
 
 /* ----------------------------------------------------------- system settings */
+// Display and save the hotel and system settings.
 async function renderSystemSettings() {
   const { content } = setContentTitle("System settings", "Platform configuration. Prices and taxes are managed by the Manager role.");
   const panel = addPanel(content, "Configuration",);
@@ -204,6 +221,7 @@ async function renderSystemSettings() {
 }
 
 /* ---------------------------------------------------------- room categories */
+// Display and manage room categories.
 async function renderRoomCategories() {
   const { content } = setContentTitle("Room categories", "Create and organise room categories. Prices are set by management and cannot be edited here.");
   const types = await adminRows(sb.from("room_types").select("id,name,description,capacity,nightly_rate,active").order("name"), "room categories");
@@ -280,6 +298,7 @@ async function renderRoomCategories() {
 }
 
 /* ------------------------------------------------------------ activity logs */
+// Display activity logs with filters and pagination.
 async function renderAuditViewer(title, description, baseFilter, areas) {
   const { content } = setContentTitle(title, description);
   const panel = addPanel(content, title, "");
@@ -309,6 +328,7 @@ async function renderAuditViewer(title, description, baseFilter, areas) {
 
   const PAGE = 100;
   let records = [];
+  // Redraw the table using the current logs.
   const draw = (done) => {
     tableBox.replaceChildren();
     makeTable(tableBox, ["Time", "User", "Action", "Area", "Target", "Details"], records, (record, row) => {
@@ -321,6 +341,7 @@ async function renderAuditViewer(title, description, baseFilter, areas) {
     });
     more.hidden = done;
   };
+  // Load the first batch or the next batch of logs.
   const load = async (reset) => {
     if (reset) records = [];
     let query = baseFilter(sb.from("audit_logs").select("id,actor_id,action,table_name,record_id,old_data,new_data,created_at"));
@@ -339,6 +360,7 @@ async function renderAuditViewer(title, description, baseFilter, areas) {
 }
 
 /* -------------------------------------------------------------------- router */
+// Choose which admin page to open.
 async function renderAdminModule(name) {
   if (name === "System Settings") return renderSystemSettings();
   if (name === "Room Categories") return renderRoomCategories();

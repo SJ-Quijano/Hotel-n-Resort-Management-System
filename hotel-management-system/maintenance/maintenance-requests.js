@@ -1,3 +1,4 @@
+// Provides maintenance maintenance requests behavior and data handling.
 // Maintenance: requests, work orders, request dialogs and status changes.
 "use strict";
 
@@ -11,6 +12,7 @@ const LEGACY_CATEGORY_ALIASES = {
   "Other": "General Facility Repairs"
 };
 
+// Handles parse request title behavior for this page.
 function parseRequestTitle(value) {
   const category = CATEGORIES.find((item) => value.startsWith(`${item} · `));
   if (category) return { category, title: value.slice(category.length + 3) };
@@ -20,10 +22,12 @@ function parseRequestTitle(value) {
     : { category: "General Facility Repairs", title: value };
 }
 
+// Handles encode request title behavior for this page.
 function encodeRequestTitle(category, title) {
   return `${category} · ${title}`;
 }
 
+// Handles parse request description behavior for this page.
 function parseRequestDescription(value, roomNumber) {
   const details = /^Location: ([^\r\n]*)\r?\nDue date: ([^\r\n]*)\r?\n\r?\n([\s\S]*)$/.exec(value || "");
   return {
@@ -33,10 +37,12 @@ function parseRequestDescription(value, roomNumber) {
   };
 }
 
+// Handles encode request description behavior for this page.
 function encodeRequestDescription(location, dueDate, description) {
   return `Location: ${location}\nDue date: ${dueDate}\n\n${description}`;
 }
 
+// Handles display status behavior for this page.
 function displayStatus(status, assignedTo) {
   switch (String(status || "").toLowerCase()) {
     case "in_progress": return "In Progress";
@@ -48,6 +54,7 @@ function displayStatus(status, assignedTo) {
   }
 }
 
+// Handles database status behavior for this page.
 function databaseStatus(status) {
   if (status === "In Progress") return "in_progress";
   if (status === "Completed") return "resolved";
@@ -55,16 +62,19 @@ function databaseStatus(status) {
   return "open";
 }
 
+// Handles display priority behavior for this page.
 function displayPriority(priority) {
   const value = String(priority || "").toLowerCase();
   if (value === "normal" || value === "medium") return "Medium";
   return PRIORITIES.find((item) => item.toLowerCase() === value) || "Medium";
 }
 
+// Handles database priority behavior for this page.
 function databasePriority(priority) {
   return priority === "Medium" ? "normal" : priority.toLowerCase();
 }
 
+// Handles map request behavior for this page.
 function mapRequest(record) {
   const roomNumber = record.rooms?.room_number || "";
   const details = parseRequestDescription(record.description, roomNumber);
@@ -95,6 +105,7 @@ function mapRequest(record) {
   };
 }
 
+// Initializes selects for the workspace.
 function initializeSelects() {
   populateSelect($("requestCategory"), CATEGORIES, "Choose a category");
   populateSelect($("requestPriority"), PRIORITIES, "");
@@ -107,16 +118,19 @@ function initializeSelects() {
   populateSelect($("reportStatus"), STATUSES, "All statuses");
 }
 
+// Checks whether open request is valid or available.
 function isOpenRequest(request) {
   return request.status !== "Completed" && request.status !== "Cancelled";
 }
 
+// Checks whether active maintenance shift is valid or available.
 function hasActiveMaintenanceShift() {
   return data.shifts.some((shift) =>
     String(shift.staff_id) === String(currentUser.id) && !shift.ended_at
   );
 }
 
+// Gets or finds request matches.
 function getRequestMatches() {
   const term = $("requestSearch").value.trim().toLowerCase();
   const status = $("requestStatusFilter").value;
@@ -131,6 +145,7 @@ function getRequestMatches() {
   }).sort((a, b) => String(b.dateReported).localeCompare(String(a.dateReported)));
 }
 
+// Renders the requests view or data.
 function renderRequests() {
   const body = $("requestsBody");
   body.replaceChildren();
@@ -186,6 +201,7 @@ function renderRequests() {
   });
 }
 
+// Renders the work orders view or data.
 function renderWorkOrders() {
   const body = $("workOrdersBody");
   body.replaceChildren();
@@ -230,6 +246,7 @@ function renderWorkOrders() {
   });
 }
 
+// Opens or closes the request dialog interface element.
 function openRequestDialog(request) {
   if (request) {
     notify("Submitted maintenance requests cannot be edited. Accept the request and update its work status instead.", "error");
@@ -269,6 +286,7 @@ function openRequestDialog(request) {
   $("requestTitle").focus();
 }
 
+// Opens or closes the view dialog interface element.
 function openViewDialog(request) {
   viewedRequestId = request.id;
   $("viewDialogTitle").textContent = request.title;
@@ -298,10 +316,12 @@ function openViewDialog(request) {
   $("viewDialog").showModal();
 }
 
+// Opens or closes the dialog interface element.
 function closeDialog(dialog) {
   if (dialog.open) dialog.close();
 }
 
+// Handles request submit submission or user actions.
 async function handleRequestSubmit(event) {
   event.preventDefault();
   try {
@@ -375,6 +395,7 @@ async function handleRequestSubmit(event) {
   }
 }
 
+// Prompts the user for maintenance text.
 function askMaintenanceText(titleText, messageText, fieldLabel, submitLabel) {
   return new Promise((resolve) => {
     const previousFocus = document.activeElement;
@@ -451,6 +472,7 @@ function askMaintenanceText(titleText, messageText, fieldLabel, submitLabel) {
   });
 }
 
+// Removes or cancels request.
 async function cancelRequest(id) {
   const request = data.requests.find((item) => String(item.id) === String(id));
   if (!request) return;
@@ -481,6 +503,7 @@ async function cancelRequest(id) {
   }
 }
 
+// Handles accept request behavior for this page.
 async function acceptRequest(id) {
   const request = data.requests.find((item) => String(item.id) === String(id));
   if (!request || request.assignedTo || !["Pending", "Assigned"].includes(request.status)) return;
@@ -501,6 +524,7 @@ async function acceptRequest(id) {
   notify(`Accepted ${request.title}.`);
 }
 
+// Updates status state or display.
 async function updateStatus(id, status) {
   const request = data.requests.find((item) => String(item.id) === String(id));
   if (!request || !STATUSES.includes(status) || request.status === status) return;

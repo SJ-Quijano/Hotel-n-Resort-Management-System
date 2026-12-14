@@ -1,17 +1,21 @@
+// Provides housekeeping housekeeping supplies behavior and data handling.
 // Housekeeping: Linen & Supplies (inventory items, stock movements, low-stock list).
 "use strict";
 
+// Checks whether valid inventory unit is valid or available.
 function isValidInventoryUnit(value) {
   const unit = String(value || "").trim();
   return Boolean(unit) && !/^\d/.test(unit);
 }
 
+// Formats inventory quantity for display.
 function formatInventoryQuantity(quantity, unit) {
   return isValidInventoryUnit(unit) ? `${quantity} ${String(unit).trim()}` : String(quantity);
 }
 
 const BASE_CATEGORIES = ["Bedsheets", "Pillowcases", "Towels", "Blankets", "Toiletries", "Cleaning Supplies"];
 
+// Handles ensure category option behavior for this page.
 function ensureCategoryOption(name) {
   const select = document.getElementById("inventoryCategory");
   if (!name || [...select.options].some((option) => option.value === name)) return;
@@ -20,11 +24,13 @@ function ensureCategoryOption(name) {
   select.insertBefore(option, select.querySelector("option[value='__other__']"));
 }
 
+// Handles refresh category options behavior for this page.
 function refreshCategoryOptions() {
   BASE_CATEGORIES.forEach(ensureCategoryOption);
   data.inventory.forEach((item) => ensureCategoryOption(item.category));
 }
 
+// Renders the inventory view or data.
 function renderInventory() {
   refreshCategoryOptions();
   const body = document.getElementById("inventoryBody");
@@ -85,6 +91,7 @@ function renderInventory() {
   });
 }
 
+// Renders the inventory history view or data.
 function renderInventoryHistory() {
   const body = document.getElementById("inventoryHistoryBody");
   body.replaceChildren();
@@ -105,6 +112,7 @@ function renderInventoryHistory() {
   });
 }
 
+// Renders the low stock view or data.
 function renderLowStock() {
   const list = document.getElementById("lowStockList");
   list.replaceChildren();
@@ -130,6 +138,7 @@ function renderLowStock() {
   });
 }
 
+// Handles edit inventory item behavior for this page.
 function editInventoryItem(itemId) {
   const item = data.inventory.find((entry) => String(entry.id) === String(itemId));
   if (!item) return;
@@ -149,6 +158,7 @@ function editInventoryItem(itemId) {
   form.elements.namedItem("item_name").focus({ preventScroll: true });
 }
 
+// Resets inventory form to its default state.
 function resetInventoryForm() {
   const form = document.getElementById("inventoryForm");
   form.reset();
@@ -159,6 +169,7 @@ function resetInventoryForm() {
   document.getElementById("inventoryCancel").hidden = true;
 }
 
+// Handles inventory submit submission or user actions.
 async function handleInventorySubmit(event) {
   event.preventDefault();
   const form = event.currentTarget;
@@ -206,6 +217,7 @@ async function handleInventorySubmit(event) {
   }
 }
 
+// Removes or cancels inventory item.
 async function deleteInventoryItem(itemId) {
   const item = data.inventory.find((entry) => String(entry.id) === String(itemId));
   if (!item || !window.confirm(`Delete ${item.item_name}? Items with stock history cannot be deleted.`)) return;
@@ -233,6 +245,7 @@ async function deleteInventoryItem(itemId) {
   }
 }
 
+// Gets user confirmation for inventory movement.
 function confirmInventoryMovement(movementType, itemName, quantityLabel) {
   const dialog = document.getElementById("inventoryMovementDialog");
   const title = document.getElementById("inventoryMovementTitle");
@@ -250,6 +263,7 @@ function confirmInventoryMovement(movementType, itemName, quantityLabel) {
   });
 }
 
+// Handles record inventory movement behavior for this page.
 async function recordInventoryMovement(button) {
   const row = button.closest("tr");
   const quantity = Number(row.querySelector(".hk-stock-quantity").value);

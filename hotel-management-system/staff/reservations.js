@@ -1,3 +1,5 @@
+// Provides staff portal reservations behavior and data handling.
+// Renders the availability view or data.
 async function renderAvailability(content, staffBooking) {
   const panel = addPanel(content, staffBooking ? "Find a room for a guest" : "Find your stay", "Choose dates to see rooms that are available for the full stay.");
   const start = makeInput("Check-in", "checkIn", "date");
@@ -190,6 +192,7 @@ async function renderAvailability(content, staffBooking) {
   search.addEventListener("click", searchRooms);
 }
 
+// Formats reservation date time for display.
 function formatReservationDateTime(date, time) {
   const datePart = String(date || "").slice(0, 10);
   if (!datePart) return "—";
@@ -206,6 +209,7 @@ function formatReservationDateTime(date, time) {
   }).format(value);
 }
 
+// Formats recorded date time for display.
 function formatRecordedDateTime(value) {
   if (!value) return "—";
   const date = new Date(value);
@@ -220,6 +224,7 @@ function formatRecordedDateTime(value) {
   }).format(date);
 }
 
+// Creates a table cell for with lines.
 function cellWithLines(row, lines) {
   const td = document.createElement("td");
   td.classList.add("reservation-date-time-cell");
@@ -232,6 +237,7 @@ function cellWithLines(row, lines) {
   return td;
 }
 
+// Renders the reservations view or data.
 async function renderReservations(content, mode) {
   const isGuest = activeRole === "guest";
   const isAdmin = activeRole === "admin" && mode === "all";
@@ -634,6 +640,7 @@ async function renderReservations(content, mode) {
   }
 }
 
+// Renders the guest registration view or data.
 async function renderGuestRegistration(content) {
   const isGuest = activeRole === "guest";
   const limited = activeRole === "accountant";
@@ -816,6 +823,7 @@ async function renderGuestRegistration(content) {
 }
 
 /* Manager: bookings that guests made themselves on the website */
+// Renders the online reservations view or data.
 async function renderOnlineReservations(content) {
   const { content: page } = setContentTitle("Online reservations", "Bookings made by guests themselves through the website. The reservation officer confirms or rejects them.");
   const all = await loadRowsByRole(

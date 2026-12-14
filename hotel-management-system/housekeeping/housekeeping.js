@@ -1,6 +1,8 @@
+// Provides housekeeping housekeeping behavior and data handling.
 // Housekeeping: loads data from Supabase, wires the page events and starts the page. Loaded last.
 "use strict";
 
+// Loads data data and updates the page.
 async function loadData() {
   const [roomsResult, tasksResult, reportsResult, serviceRequestsResult, arrivalsResult] = await Promise.all([
     sb.from("rooms")
@@ -119,6 +121,7 @@ async function loadData() {
   await loadFeatureData();
 }
 
+// Loads feature data data and updates the page.
 async function loadFeatureData(options = {}) {
   if (!options.silent) {
     setFeatureState("lostFoundState", "Loading Lost & Found records...");
@@ -201,6 +204,7 @@ async function loadFeatureData(options = {}) {
   renderInspections();
 }
 
+// Binds event handlers for events.
 function bindEvents() {
   document.getElementById("tasksBody").addEventListener("click", (event) => {
     const button = event.target.closest("[data-action='update-task']");
@@ -245,6 +249,7 @@ function bindEvents() {
   });
 }
 
+// Handles initialize behavior for this page.
 async function initialize() {
   activateView(requestedView());
   if (!(await RoleGuard.require("staff", ["housekeeping", "manager", "admin"]))) return;

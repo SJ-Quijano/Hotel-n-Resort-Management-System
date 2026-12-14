@@ -1,6 +1,8 @@
+// Provides maintenance maintenance behavior and data handling.
 // Maintenance: loads data from Supabase, wires the page events and starts the page. Loaded last.
 "use strict";
 
+// Loads data data and updates the page.
 async function loadData() {
   const [requestsResult, roomsResult, scheduleResult, shiftsResult] = await Promise.all([
     sb.from("maintenance_requests")
@@ -56,6 +58,7 @@ async function loadData() {
   await loadInventoryData();
 }
 
+// Handles import legacy schedule behavior for this page.
 async function importLegacySchedule() {
   const key = "lunara.maintenance.records.v1";
   const saved = localStorage.getItem(key);
@@ -92,6 +95,7 @@ async function importLegacySchedule() {
   }
 }
 
+// Renders the all view or data.
 function renderAll() {
   renderStats();
   renderDashboardDetails();
@@ -111,6 +115,7 @@ function renderAll() {
   updateStorageNotice();
 }
 
+// Binds event handlers for events.
 function bindEvents() {
   $("newRequestButton").addEventListener("click", () => openRequestDialog(null));
   $("newRequestFromListButton").addEventListener("click", () => openRequestDialog(null));
@@ -182,10 +187,12 @@ function bindEvents() {
     $(id).addEventListener(id === "partSearch" ? "input" : "change", renderSpareParts));
 }
 
+// Handles initialize behavior for this page.
 function initialize() {
   return initializeWorkspace();
 }
 
+// Initializes workspace for the workspace.
 async function initializeWorkspace() {
   activateView(requestedView(), false);
   try {

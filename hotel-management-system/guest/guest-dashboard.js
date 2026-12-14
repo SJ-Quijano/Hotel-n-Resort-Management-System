@@ -1,8 +1,10 @@
 /* Guest dashboard */
 
+// Shared hotel and payment configuration for the guest dashboard.
 const HOTEL_INFO = "Front desk is open 24/7. Please bring a valid ID at check-in."; // edit freely
 const PAID_PAYMENT_STATUSES = ["completed", "paid", "succeeded"];
 
+// Short DOM, text, date, and currency helpers used across the dashboard.
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -24,6 +26,7 @@ const localToday = () => {
 const nightsBetween = (a, b) => Math.max(1, Math.round((parseDate(b) - parseDate(a)) / 864e5));
 const cls = (s) => String(s || "").toLowerCase().replace(/[^a-z_]/g, "");
 
+// Store the signed-in guest and all dashboard data.
 const state = {
   uid: null, email: "", profile: {}, guest: null,
   defaultCheckInTime: null, defaultCheckOutTime: null,
@@ -33,6 +36,7 @@ const state = {
 };
 
 /* ---------- data ---------- */
+// Record a data-loading error and add it to the dashboard warning list.
 function note(label, error) {
   if (error) {
     console.error(label, error);
@@ -40,6 +44,7 @@ function note(label, error) {
   }
 }
 
+// Load the guest profile and all account information needed by the dashboard.
 async function load() {
   const { data: { session } } = await sb.auth.getSession();
   state.uid = session.user.id;
@@ -96,6 +101,7 @@ async function load() {
   await loadServiceRequests();
 }
 
+// Load service requests for the signed-in guest.
 async function loadServiceRequests(silent = false) {
   const { data, error } = await sb.from("guest_service_requests")
     .select("id,reservation_id,room_number,request_type,description,status,created_at,completed_at")
@@ -106,6 +112,7 @@ async function loadServiceRequests(silent = false) {
 }
 
 /* ---------- derived helpers ---------- */
+// Find reservations, invoices, and payment totals for dashboard records.
 const resById = (id) => state.reservations.find((r) => r.id === id);
 const invoiceFor = (res) => state.invoices.find((i) => i.reservation_id === res.id);
 const paidOn = (inv) => state.payments
@@ -159,6 +166,7 @@ const roomLabel = (r) => {
 };
 
 /* ---------- ui helpers ---------- */
+// Show a short temporary dashboard notice.
 function toast(msg) {
   const t = $("#toast");
   t.textContent = msg;
@@ -169,7 +177,9 @@ function toast(msg) {
 const openModal = (html) => { $("#modalBody").innerHTML = html; $("#modal").hidden = false; };
 const closeModal = () => { $("#modal").hidden = true; };
 
+// Names shown in the dashboard page title.
 const titles = { overview: "Overview", bookings: "My Reservations", billing: "Billing & Receipts", reviews: "Feedback & Reviews", services: "Service Requests", profile: "My Profile" };
+// Switch between dashboard views and update the active navigation item.
 function show(view) {
   $$(".view").forEach((v) => v.classList.toggle("active", v.id === `view-${view}`));
   $$(".nav-btn[data-view]").forEach((b) => b.classList.toggle("active", b.dataset.view === view));
@@ -178,6 +188,7 @@ function show(view) {
 }
 
 /* ---------- renderers ---------- */
+// Render a warning banner at the top of the dashboard.
 function renderBanner() {
   const b = $("#banner");
   const msgs = [];
@@ -187,6 +198,7 @@ function renderBanner() {
   b.innerHTML = msgs.join("<br>");
 }
 
+// Render the overview cards and next stay summary.
 function renderOverview() {
   $("#guestName").textContent = state.guest?.full_name || state.profile.full_name || state.email;
   const up = state.reservations.filter(isUpcoming);
@@ -209,6 +221,7 @@ function renderOverview() {
   $("#hotelInfo").innerHTML = `<h2>Hotel information</h2><p>Check-in from <b>${fmtTime(state.defaultCheckInTime)}</b> · Check-out until <b>${fmtTime(state.defaultCheckOutTime)}</b></p><p class="muted">${esc(HOTEL_INFO)}</p>`;
 }
 
+// Render the reservation list with the selected status filter.
 function renderBookings() {
   const f = state.filter;
   const list = state.reservations.filter((r) =>
@@ -227,6 +240,7 @@ function renderBookings() {
     </div>`).join("") : '<p class="muted">No reservations here yet.</p>';
 }
 
+// Render invoice and payment rows.
 function renderBilling() {
   const rows = state.invoices.map((inv) => {
     const res = resById(inv.reservation_id);
@@ -245,6 +259,7 @@ function renderBilling() {
   $("#billingRows").innerHTML = rows.join("") || '<tr><td colspan="6" class="muted">No invoices yet. They appear once your reservation is confirmed.</td></tr>';
 }
 
+// Render completed-stay review options and submitted feedback.
 function renderReviews() {
   const reviewed = new Set(state.feedback.map((f) => f.reservation_id));
   const eligible = state.reservations.filter((r) => isPast(r) && !reviewed.has(r.id));
@@ -260,6 +275,7 @@ function renderReviews() {
   }).join("");
 }
 
+// Render complaints and staff updates.
 function renderComplaints() {
   const stay = $("#complaintStay");
   const stays = state.reservations;
@@ -285,6 +301,7 @@ function renderComplaints() {
   }).join("") : '<p class="muted">You have not submitted any complaints.</p>';
 }
 
+// Ask for a reason before reopening a complaint.
 function askComplaintReopenReason() {
   return new Promise((resolve) => {
     let settled = false;
@@ -322,6 +339,7 @@ function askComplaintReopenReason() {
   });
 }
 
+// Refresh complaint and alert records, then redraw the complaints section.
 async function refreshComplaintUpdates() {
   const [complaints, alerts] = await Promise.all([
     sb.from("guest_complaints").select("*").eq("guest_profile_id", state.uid).order("created_at", { ascending: false }),
@@ -339,6 +357,7 @@ async function refreshComplaintUpdates() {
   renderComplaints();
 }
 
+// Render active service requests and the request form.
 function renderServiceRequests() {
   const activeStays = state.reservations.filter((reservation) => status(reservation) === "checked_in" && reservation.check_out >= localToday());
   const select = $("#serviceReservation");
@@ -358,6 +377,7 @@ function renderServiceRequests() {
   }).join("") : '<p class="muted">No service requests yet.</p>';
 }
 
+// Fill the guest profile fields.
 function renderProfile() {
   $("#pName").value = state.guest?.full_name || state.profile.full_name || "";
   $("#pEmail").value = state.guest?.email || state.profile.email || state.email;
@@ -365,11 +385,13 @@ function renderProfile() {
   $("#pAddress").value = state.guest?.address || "";
 }
 
+// Refresh every dashboard section.
 function renderAll() {
   renderBanner(); renderOverview(); renderBookings(); renderBilling(); renderReviews(); renderComplaints(); renderServiceRequests(); renderProfile();
 }
 
 /* ---------- actions ---------- */
+// Open a stay details dialog.
 function showDetails(id) {
   const r = resById(id);
   if (!r) return;
@@ -385,6 +407,7 @@ function showDetails(id) {
 
 let pendingCancelId = null;
 
+// Open or confirm the reservation cancellation flow.
 function cancelReservation(id) {
   const r = resById(id);
   pendingCancelId = id;
@@ -394,6 +417,7 @@ function cancelReservation(id) {
   $("#cancelKeep").focus();
 }
 
+// Cancel the selected reservation through the database function.
 async function confirmCancel() {
   const id = pendingCancelId;
   if (!id) return;
@@ -410,6 +434,7 @@ async function confirmCancel() {
   toast("Reservation cancelled");
 }
 
+// Open the reservation change request form.
 function changeForm(id) {
   openModal(`<h2>Request a change</h2>
     <p class="muted">Tell us what you'd like to change (dates, room, guests). The front desk will confirm with you.</p>
@@ -426,6 +451,7 @@ function changeForm(id) {
   };
 }
 
+// Open an invoice or paid receipt dialog.
 function showReceipt(invoiceId) {
   const inv = state.invoices.find((i) => String(i.id) === String(invoiceId));
   if (!inv) return;
@@ -454,6 +480,7 @@ function showReceipt(invoiceId) {
 }
 
 /* ---------- wiring ---------- */
+// Connect dashboard buttons and form submissions to their actions.
 function wire() {
   document.addEventListener("click", (e) => {
     const t = e.target.closest("button");
@@ -646,6 +673,7 @@ function wire() {
   });
 }
 
+// Initialize guest access, dashboard data, live updates, and periodic refreshes.
 (async function init() {
   const allowed = await RoleGuard.require("guest");
   if (!allowed) return;

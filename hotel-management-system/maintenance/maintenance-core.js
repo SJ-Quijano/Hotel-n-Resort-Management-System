@@ -1,3 +1,4 @@
+// Provides maintenance maintenance core behavior and data handling.
 // Maintenance: shared state, small helpers and navigation. Loaded first.
 "use strict";
 
@@ -48,6 +49,7 @@ const LEGACY_SAMPLE_SCHEDULE_IDS = new Set(["MS-2601", "MS-2602", "MS-2603"]);
 
 const today = localDate(new Date());
 
+// Defines the data configuration or shared data.
 let data = {
   requests: [],
   schedule: [],
@@ -70,13 +72,16 @@ let toastTimer;
 
 let viewedRequestId = "";
 
+// Provides $ as a reusable helper.
 const $ = (id) => document.getElementById(id);
 
+// Handles requested view behavior for this page.
 function requestedView() {
   const view = window.location.hash.slice(1);
   return VIEWS.has(view) ? view : "dashboard";
 }
 
+// Handles activate view behavior for this page.
 function activateView(view, addHistory) {
   const page = VIEWS.has(view) ? view : "dashboard";
   if (addHistory && window.location.hash !== `#${page}`) {
@@ -107,16 +112,19 @@ function activateView(view, addHistory) {
   if (addHistory) window.scrollTo(0, 0);
 }
 
+// Handles local date behavior for this page.
 function localDate(date) {
   return manilaDateString(date);
 }
 
+// Updates storage notice state or display.
 function updateStorageNotice() {
   const notice = $("storageNotice");
   notice.textContent = storageWarning;
   notice.hidden = !storageWarning;
 }
 
+// Handles notify behavior for this page.
 function notify(message, type) {
   const toast = $("toast");
   toast.textContent = message;
@@ -125,6 +133,7 @@ function notify(message, type) {
   toastTimer = window.setTimeout(() => { toast.className = "mt-toast"; }, 4000);
 }
 
+// Binds event handlers for navigation.
 function bindNavigation() {
   document.querySelector(".mt-nav").addEventListener("click", (event) => {
     const link = event.target.closest("a[data-page-link]");
@@ -154,6 +163,7 @@ function bindNavigation() {
   });
 }
 
+// Handles node behavior for this page.
 function node(tag, className, text) {
   const element = document.createElement(tag);
   if (className) element.className = className;
@@ -161,12 +171,14 @@ function node(tag, className, text) {
   return element;
 }
 
+// Handles append cell behavior for this page.
 function appendCell(row, value, className) {
   const cell = node("td", className || "", value || "—");
   row.appendChild(cell);
   return cell;
 }
 
+// Handles empty row behavior for this page.
 function emptyRow(body, columns, message) {
   const row = document.createElement("tr");
   const cell = node("td", "empty-row", message);
@@ -175,14 +187,17 @@ function emptyRow(body, columns, message) {
   body.appendChild(row);
 }
 
+// Handles normalized behavior for this page.
 function normalized(value) {
   return String(value || "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
 }
 
+// Handles badge behavior for this page.
 function badge(text, kind) {
   return node("span", `mt-pill ${kind}-${normalized(text)}`, text);
 }
 
+// Formats date for display.
 function formatDate(value) {
   if (!value) return "—";
   const parts = String(value).slice(0, 10).split("-").map(Number);
@@ -190,6 +205,7 @@ function formatDate(value) {
   return formatManilaDate(String(value).slice(0, 10), { month: "short", day: "numeric", year: "numeric" });
 }
 
+// Formats date time for display.
 function formatDateTime(value) {
   const date = new Date(value);
   return Number.isNaN(date.getTime())
@@ -197,6 +213,7 @@ function formatDateTime(value) {
     : formatManilaDateTime(date, { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
 }
 
+// Populates select controls or table content.
 function populateSelect(select, options, placeholder) {
   select.replaceChildren();
   if (placeholder) {

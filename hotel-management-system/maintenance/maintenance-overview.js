@@ -1,6 +1,8 @@
+// Provides maintenance maintenance overview behavior and data handling.
 // Maintenance: dashboard numbers, staff, equipment, history, reports and the preventive schedule.
 "use strict";
 
+// Adds activity to the interface.
 function addActivity(action, title, detail) {
   data.activities.unshift({
     id: `A-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
@@ -12,6 +14,7 @@ function addActivity(action, title, detail) {
   data.activities = data.activities.slice(0, 12);
 }
 
+// Renders the stats view or data.
 function renderStats() {
   const requests = data.requests;
   $("statTotal").textContent = String(requests.length);
@@ -22,6 +25,7 @@ function renderStats() {
     request.priority === "Urgent" && request.status !== "Completed" && request.status !== "Cancelled").length);
 }
 
+// Handles append dashboard item behavior for this page.
 function appendDashboardItem(list, title, detail, time) {
   const item = document.createElement("li");
   const copy = node("div", "mt-dashboard-list-copy");
@@ -30,6 +34,7 @@ function appendDashboardItem(list, title, detail, time) {
   list.appendChild(item);
 }
 
+// Renders the dashboard details view or data.
 function renderDashboardDetails() {
   const today = localDate(new Date());
   const upcoming = data.schedule.filter((task) => String(task.date || "") >= today)
@@ -72,6 +77,7 @@ function renderDashboardDetails() {
   }
 }
 
+// Renders the maintenance staff view or data.
 function renderMaintenanceStaff() {
   const body = $("maintenanceStaffBody");
   body.replaceChildren();
@@ -99,6 +105,7 @@ function renderMaintenanceStaff() {
   });
 }
 
+// Renders the equipment requests view or data.
 function renderEquipmentRequests() {
   const body = $("equipmentRequestsBody");
   body.replaceChildren();
@@ -123,6 +130,7 @@ function renderEquipmentRequests() {
   });
 }
 
+// Renders the history view or data.
 function renderHistory() {
   const body = $("historyBody");
   body.replaceChildren();
@@ -148,6 +156,7 @@ function renderHistory() {
   });
 }
 
+// Renders the maintenance room blocks view or data.
 function renderMaintenanceRoomBlocks() {
   const body = $("maintenanceRoomBlocksBody");
   body.replaceChildren();
@@ -173,6 +182,7 @@ function renderMaintenanceRoomBlocks() {
   });
 }
 
+// Updates maintenance room block state or configuration.
 async function setMaintenanceRoomBlock(roomId, release) {
   const payload = release
     ? { status: "available", cleaning_status: "dirty", maintenance_released_at: new Date().toISOString() }
@@ -186,6 +196,7 @@ async function setMaintenanceRoomBlock(roomId, release) {
   await loadData();
 }
 
+// Renders the repeat problems view or data.
 function renderRepeatProblems() {
   const body = $("repeatProblemsBody");
   body.replaceChildren();
@@ -216,6 +227,7 @@ function renderRepeatProblems() {
   });
 }
 
+// Handles start maintenance shift behavior for this page.
 async function startMaintenanceShift() {
   const active = data.shifts.find((shift) => String(shift.staff_id) === String(currentUser.id) && !shift.ended_at);
   if (active) {
@@ -231,6 +243,7 @@ async function startMaintenanceShift() {
   await loadData();
 }
 
+// Handles end maintenance shift behavior for this page.
 async function endMaintenanceShift() {
   const active = data.shifts.find((shift) => String(shift.staff_id) === String(currentUser.id) && !shift.ended_at);
   if (!active) {
@@ -248,6 +261,7 @@ async function endMaintenanceShift() {
   await loadData();
 }
 
+// Handles matches report behavior for this page.
 function matchesReport(request) {
   const from = $("reportFrom").value;
   const to = $("reportTo").value;
@@ -261,6 +275,7 @@ function matchesReport(request) {
     (!status || request.status === status);
 }
 
+// Renders the report view or data.
 function renderReport() {
   const results = data.requests.filter(matchesReport);
   $("reportCompleted").textContent = String(results.filter((request) => request.status === "Completed").length);
@@ -294,6 +309,7 @@ function renderReport() {
   });
 }
 
+// Downloads report csv data for the user.
 function downloadReportCsv() {
   const results = data.requests.filter(matchesReport);
   const columns = ["Repair", "Location", "Room", "Category", "Priority", "Status", "Reported by", "Assigned technician", "Date reported", "Date completed", "Description", "Completion note"];
@@ -324,6 +340,7 @@ function downloadReportCsv() {
   URL.revokeObjectURL(url);
 }
 
+// Renders the activities view or data.
 function renderActivities() {
   const list = $("activityList");
   list.replaceChildren();
@@ -354,6 +371,7 @@ function renderActivities() {
   });
 }
 
+// Renders the schedule view or data.
 function renderSchedule() {
   const list = $("scheduleList");
   list.replaceChildren();
@@ -378,6 +396,7 @@ function renderSchedule() {
   });
 }
 
+// Opens or closes the schedule form interface element.
 function openScheduleForm(show) {
   const form = $("scheduleForm");
   form.hidden = !show;
@@ -389,6 +408,7 @@ function openScheduleForm(show) {
   }
 }
 
+// Handles schedule submit submission or user actions.
 async function handleScheduleSubmit(event) {
   event.preventDefault();
   const formData = new FormData(event.currentTarget);
@@ -414,6 +434,7 @@ async function handleScheduleSubmit(event) {
   notify("Maintenance added to the shared schedule.");
 }
 
+// Removes or cancels schedule.
 async function removeSchedule(id) {
   const task = data.schedule.find((item) => item.id === id);
   if (!task || !window.confirm(`Remove "${task.title}" from the maintenance schedule?`)) return;

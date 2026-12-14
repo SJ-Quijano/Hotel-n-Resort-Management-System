@@ -1,6 +1,8 @@
+// Provides housekeeping housekeeping cleaning behavior and data handling.
 // Housekeeping: rooms, cleaning tasks, inspection, guest requests, room reports, history and dashboard numbers.
 "use strict";
 
+// Renders the stats view or data.
 function renderStats() {
   const tasks = data.tasks.filter((task) => !task.isRequest);
   const today = localDate();
@@ -22,6 +24,7 @@ function renderStats() {
   renderCleaningActivities(tasks);
 }
 
+// Handles append activity behavior for this page.
 function appendActivity(list, title, detail, time) {
   const item = document.createElement("li");
   const copy = element("div", "hk-activity-copy");
@@ -31,6 +34,7 @@ function appendActivity(list, title, detail, time) {
   list.appendChild(item);
 }
 
+// Renders the today schedule view or data.
 function renderTodaySchedule(tasks) {
   const list = document.getElementById("todayScheduleList");
   list.replaceChildren();
@@ -47,6 +51,7 @@ function renderTodaySchedule(tasks) {
     ));
 }
 
+// Renders the cleaning activities view or data.
 function renderCleaningActivities(tasks) {
   const list = document.getElementById("cleaningActivityList");
   list.replaceChildren();
@@ -63,6 +68,7 @@ function renderCleaningActivities(tasks) {
   ));
 }
 
+// Renders the inspections view or data.
 function renderInspections() {
   const body = document.getElementById("inspectionBody");
   body.replaceChildren();
@@ -88,6 +94,7 @@ function renderInspections() {
   });
 }
 
+// Renders the tasks view or data.
 function renderTasks() {
   const body = document.getElementById("tasksBody");
   body.replaceChildren();
@@ -140,12 +147,14 @@ function renderTasks() {
   });
 }
 
+// Handles room label behavior for this page.
 function roomLabel(room) {
   if (["maintenance", "out_of_service", "inactive"].includes(room.status)) return "Under Maintenance";
   if (room.status === "occupied") return "Occupied";
   return cleaningLabel(room.cleaningStatus);
 }
 
+// Renders the rooms view or data.
 function renderRooms() {
   const grid = document.getElementById("roomGrid");
   grid.replaceChildren();
@@ -163,6 +172,7 @@ function renderRooms() {
   });
 }
 
+// Renders the schedule view or data.
 function renderSchedule() {
   const body = document.getElementById("scheduleBody");
   body.replaceChildren();
@@ -185,6 +195,7 @@ function renderSchedule() {
   });
 }
 
+// Renders the requests view or data.
 function renderRequests() {
   const body = document.getElementById("requestsBody");
   body.replaceChildren();
@@ -222,6 +233,7 @@ function renderRequests() {
   });
 }
 
+// Renders the reports view or data.
 function renderReports() {
   const body = document.getElementById("reportsBody");
   body.replaceChildren();
@@ -240,6 +252,7 @@ function renderReports() {
   });
 }
 
+// Renders the history view or data.
 function renderHistory() {
   const body = document.getElementById("historyBody");
   const search = document.getElementById("historySearch").value.trim().toLowerCase();
@@ -269,6 +282,7 @@ function renderHistory() {
   });
 }
 
+// Renders the all view or data.
 function renderAll() {
   renderStats();
   renderTasks();
@@ -280,6 +294,7 @@ function renderAll() {
   renderHistory();
 }
 
+// Updates task state or display.
 async function updateTask(button) {
   const task = data.tasks.find((entry) => String(entry.id) === button.dataset.taskId);
   const nextStatus = task?.status === "dirty" ? "cleaning"
@@ -319,6 +334,7 @@ async function updateTask(button) {
   }
 }
 
+// Handles inspect task behavior for this page.
 async function inspectTask(button) {
   const task = data.tasks.find((entry) => String(entry.id) === button.dataset.taskId);
   if (!task || task.taskType !== "cleaning" || task.status !== "clean") {
@@ -342,6 +358,7 @@ async function inspectTask(button) {
   }
 }
 
+// Updates request state or display.
 async function updateRequest(button) {
   const request = data.requests.find((entry) => String(entry.id) === button.dataset.requestId);
   const nextStatus = request?.status === "sent" ? "accepted"
@@ -379,6 +396,7 @@ async function updateRequest(button) {
   }
 }
 
+// Handles report submit submission or user actions.
 async function handleReportSubmit(event) {
   event.preventDefault();
   const form = event.currentTarget;

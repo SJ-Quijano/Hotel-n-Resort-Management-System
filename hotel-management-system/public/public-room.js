@@ -1,3 +1,4 @@
+// Presentation details and fallback photos for public room types.
 const roomPresentations = {
   "standard room": {
     image: "https://images.unsplash.com/photo-1631049307264-da0ec9d70304?auto=format&fit=crop&w=1200&q=85",
@@ -46,10 +47,12 @@ const roomPresentations = {
 let allRooms = [];
 let activeFilter = "all";
 
+// Normalize room names for matching and filter values.
 function normalizeRoomName(name) {
   return String(name || "").trim().toLowerCase().replace(/\s+/g, " ");
 }
 
+// Select a presentation for a room, including a fallback for unknown types.
 function getRoomPresentation(room, index = 0) {
   const key = normalizeRoomName(room.name);
   const alias = key === "standard" ? "standard room"
@@ -70,6 +73,7 @@ function getRoomPresentation(room, index = 0) {
   };
 }
 
+// Create the room image element from a template or new DOM nodes.
 function createRoomArt(room, index, detail = false) {
   const template = document.getElementById("roomCardTemplate");
   if (template) {
@@ -98,6 +102,7 @@ function createRoomArt(room, index, detail = false) {
   return art;
 }
 
+// Format a room nightly rate using the configured currency.
 function roomCurrency(value) {
   return new Intl.NumberFormat(undefined, {
     style: "currency",
@@ -105,6 +110,7 @@ function roomCurrency(value) {
   }).format(Number(value));
 }
 
+// Replace the room grid with a loading or error status.
 function showRoomListStatus(message, isError = false) {
   const template = document.getElementById("roomStatusTemplate");
   if (template) {
@@ -121,6 +127,7 @@ function showRoomListStatus(message, isError = false) {
   document.getElementById("publicRoomGrid").replaceChildren(status);
 }
 
+// Fill and open the room details dialog.
 function openRoomDetails(room, index) {
   const presentation = getRoomPresentation(room, index);
   document.getElementById("roomDetailTitle").textContent = room.name;
@@ -141,6 +148,7 @@ function openRoomDetails(room, index) {
   dialog.showModal();
 }
 
+// Build one room card for the public room grid.
 function buildRoomCard(room, index) {
   const template = document.getElementById("roomCardTemplate");
   if (template) {
@@ -187,6 +195,7 @@ function buildRoomCard(room, index) {
   return card;
 }
 
+// Render room cards for the selected category.
 function renderRoomCards() {
   const visible = allRooms
     .map((room, index) => ({ room, index }))
@@ -199,6 +208,7 @@ function renderRoomCards() {
     .replaceChildren(...visible.map(({ room, index }) => buildRoomCard(room, index)));
 }
 
+// Build the room category filter buttons.
 function renderRoomFilters() {
   const container = document.querySelector(".room-kind-tabs");
   const filters = [
@@ -226,6 +236,7 @@ function renderRoomFilters() {
   }));
 }
 
+// Load public room types and initialize the room grid.
 async function loadPublicRoomTypes() {
   const { data: rooms, error } = await sb.rpc("get_public_room_types");
   if (error) {
@@ -249,6 +260,7 @@ document.getElementById("roomDetailDialog").addEventListener("click", (event) =>
   if (event.target === event.currentTarget) event.currentTarget.close();
 });
 
+// Load room types and show a fallback status if the page setup fails.
 loadPublicRoomTypes().catch((error) => {
   console.error("Room type page failed to load:", error);
   showRoomListStatus(`Room types could not be loaded: ${error.message}`, true);

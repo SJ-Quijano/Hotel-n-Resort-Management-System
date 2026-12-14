@@ -1,9 +1,11 @@
+// Show status text in the employee password reset page.
 function showResetMessage(text, type) {
   const box = document.getElementById("msg");
   box.textContent = text;
   box.className = `msg ${type}`;
 }
 
+// Extract a readable error from an employee password reset function.
 async function resetFunctionError(error, data, fallback) {
   let detail = data?.error || error?.message || fallback;
   if (error?.context && typeof error.context.json === "function") {
@@ -16,6 +18,7 @@ async function resetFunctionError(error, data, fallback) {
   return detail;
 }
 
+// Update the password requirements checklist as the user types.
 function bindResetPasswordRules() {
   const password = document.getElementById("password");
   const confirmation = document.getElementById("confirmPassword");
@@ -38,6 +41,7 @@ function bindResetPasswordRules() {
   refresh();
 }
 
+// Validate the reset session and complete the employee password reset.
 async function initEmployeePasswordReset() {
   setupPasswordEyes();
   bindResetPasswordRules();
@@ -139,4 +143,5 @@ async function initEmployeePasswordReset() {
   });
 }
 
+// Start the employee password reset page.
 initEmployeePasswordReset();

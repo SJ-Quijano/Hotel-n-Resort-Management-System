@@ -1,5 +1,6 @@
 <!DOCTYPE html>
 <html lang="en">
+<!-- Page head and resources. -->
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
@@ -10,19 +11,24 @@
   <link rel="stylesheet" href="admin.css" />
   <link rel="stylesheet" href="../shared/role-dialog.css" />
 </head>
+<!-- Page content. -->
 <body class="adm">
   <div class="adm-shell">
+    <!-- Sidebar. -->
     <aside class="adm-side" id="sideBar">
       <a class="adm-brand" href="admin.html">
         <span class="adm-mark">L</span>
         <span>LUNARA <small>ADMINISTRATION</small></span>
       </a>
       <p class="adm-label">SYSTEM</p>
+      <!-- Navigation. -->
       <nav id="nav" aria-label="Administration"></nav>
       <div class="adm-foot"><button type="button" id="logoutBtn" class="role-logout-button">Log out</button></div>
     </aside>
 
+    <!-- Main content. -->
     <main class="adm-main">
+      <!-- Page header or top bar. -->
       <header class="adm-top">
         <button type="button" id="menuBtn" class="adm-menu" aria-label="Open menu">☰</button>
         <div class="adm-who">
@@ -32,6 +38,7 @@
         <span class="adm-badge">Administrator</span>
       </header>
 
+      <!-- Main page section. -->
       <section class="panel">
         <div class="section-heading"><div><p class="eyebrow">OVERVIEW</p><h1>Team members</h1></div></div>
         <div class="stat-grid" id="summary"></div>
@@ -67,6 +74,7 @@
     </main>
   </div>
 
+  <!-- Page scripts. -->
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script src="../shared/config.js"></script>
   <script src="../shared/role-guard.js"></script>

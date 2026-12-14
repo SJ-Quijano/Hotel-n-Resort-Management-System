@@ -1,3 +1,4 @@
+// Role and system table settings used throughout the admin console.
 const ROLES = ["guest", "receptionist", "reservation_officer", "housekeeping", "maintenance", "manager", "accountant", "admin"];
 const STAFF_ROLES = ROLES.filter((r) => r !== "guest");
 const ROLE_NAMES = { admin: "Administrator", reservation_officer: "Reservation officer" };
@@ -19,6 +20,7 @@ const SETTING_HELP = {
 };
 
 /* ------------------------------------------------------------------ helpers */
+// Locate DOM elements and format the common role and value helpers.
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const roleLabel = (r) => ROLE_NAMES[r] || r.charAt(0).toUpperCase() + r.slice(1).replace(/_/g, " ");
@@ -45,6 +47,7 @@ function h(tag, props = {}, ...kids) {
 }
 
 let noticeTimer;
+// Show a short success or error notice at the top of the page.
 function notify(message, type = "success") {
   const box = $("#notice");
   box.textContent = message;
@@ -61,6 +64,7 @@ const panel = (title, subtitle, ...kids) => h("section", { class: "adm-panel" },
 const stats = (items) => h("div", { class: "adm-stats" }, items.map(([label, value, hint]) =>
   h("div", { class: "adm-stat" }, h("span", { text: label }), h("strong", { text: String(value) }), hint ? h("small", { text: hint }) : null)));
 
+// Build a table or an empty-state row for the admin interface.
 function table(headers, rows, empty = "Nothing to show yet.", extraClass = "") {
   const body = rows.length
     ? rows.map((row) => h("tr", {}, row.map((cell) => h("td", {}, cell ?? "—"))))
@@ -72,22 +76,26 @@ function table(headers, rows, empty = "Nothing to show yet.", extraClass = "") {
 const tag = (text, kind = "") => h("span", { class: `adm-tag ${kind}`, text });
 const button = (text, onclick, extra = "") => h("button", { type: "button", class: `adm-btn small ${extra}`, onclick, text });
 
+// Load rows or throw a clear database error.
 async function load(label, query) {
   const { data, error } = await query;
   if (error) throw new Error(`${label}: ${error.message}`);
   return data || [];
 }
+// Count rows or throw a clear database error.
 async function countOf(label, query) {
   const { count, error } = await query;
   if (error) throw new Error(`${label}: ${error.message}`);
   return count || 0;
 }
+// Call a database function and throw a clear error.
 async function rpc(name, args) {
   const { error } = await sb.rpc(name, args);
   if (error) throw new Error(error.message);
 }
 
 let people = null; // id -> display name, loaded on demand
+// Load and cache display names for people in activity records.
 async function loadPeople() {
   if (!people) {
     const rows = await load("people", sb.from("profiles").select("id,full_name,email"));
@@ -116,6 +124,7 @@ const csvCell = (v) => {
   return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
 };
 const toCsv = (headers, rows) => [headers, ...rows].map((r) => r.map(csvCell).join(",")).join("\n");
+// Download text as a temporary browser file.
 function downloadFile(name, text, type) {
   const url = URL.createObjectURL(new Blob([text], { type }));
   const a = h("a", { href: url, download: name });
@@ -125,6 +134,7 @@ function downloadFile(name, text, type) {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
+// Draw a simple horizontal bar chart from label and value pairs.
 function bars(rows) {
   const max = Math.max(1, ...rows.map(([, v]) => v));
   return h("div", { class: "adm-bars" }, rows.map(([label, value]) => {
@@ -135,6 +145,7 @@ function bars(rows) {
 }
 
 /* ----------------------------------------------------------------- overview */
+// Display account and database summary information.
 async function renderOverview(root) {
   const warnings = [];
   const safe = async (work, fallback) => {
@@ -178,6 +189,7 @@ async function renderUsers() {
 }
 
 /* ---------------------------------------------------------- room categories */
+// Create, edit, and activate or deactivate room categories.
 async function renderRoomCategories(root) {
   const types = await load("room categories", sb.from("room_types").select("*").order("name"));
   let editing = null;
@@ -249,6 +261,7 @@ async function renderRoomCategories(root) {
 }
 
 /* ----------------------------------------------------------------- settings */
+// Display and save the supported system settings.
 async function renderSettings(root) {
   const rows = await load("system settings", sb.from("system_settings").select("key,value,description,updated_at").order("key"));
   const inputs = new Map();
@@ -288,6 +301,7 @@ async function renderSettings(root) {
 }
 
 /* --------------------------------------------------------------------- logs */
+// Display a searchable, paginated activity log.
 async function renderLog(root, { title, subtitle, apply }) {
   const names = await loadPeople();
   const PAGE = 50;
@@ -320,11 +334,13 @@ async function renderLog(root, { title, subtitle, apply }) {
   root.append(panel(title, subtitle, h("div", { class: "adm-toolbar" }, search), host, more));
 }
 
+// Configure the activity log renderer.
 const renderActivity = (root) => renderLog(root, {
   title: "User activity", subtitle: "Recorded changes made by employees and the system.",
   apply: (q) => q.not("table_name", "in", "(auth,auth_events)")
 });
 
+// Display login and security event tabs.
 async function renderSecurity(root) {
   const views = [
     ["Login history", { title: "Login history", subtitle: "Every sign-in and sign-out.", apply: (q) => q.in("table_name", LOGIN_TABLES) }],
@@ -343,6 +359,7 @@ async function renderSecurity(root) {
 }
 
 /* ------------------------------------------------------- database & backup */
+// Export system data and record the export.
 async function exportSystemData(btn) {
   btn.disabled = true;
   try {
@@ -364,6 +381,7 @@ async function exportSystemData(btn) {
   }
 }
 
+// Show database status and the system data export control.
 async function renderDatabase(root) {
   const { data, error } = await sb.rpc("admin_database_status");
   if (error) throw new Error(`database status: ${error.message}`);
@@ -379,6 +397,7 @@ async function renderDatabase(root) {
 }
 
 /* ------------------------------------------------------------------ reports */
+// Build account, sign-in, and system-change reports.
 async function renderReports(root) {
   const today = localDate();
   const since14 = calendarDateOffset(today, -13);
@@ -408,6 +427,7 @@ async function renderReports(root) {
 }
 
 /* --------------------------------------------------------------- navigation */
+// Map navigation names to their section renderers.
 const RENDERERS = {
   "User Management": renderUsers,
   "Room Categories": renderRoomCategories,
@@ -422,6 +442,7 @@ let me = null;
 let current = "Overview";
 let renderToken = 0;
 
+// Show one admin section and replace the current page content.
 async function show(name) {
   const token = ++renderToken;
   current = name;
@@ -440,6 +461,7 @@ async function show(name) {
   if (token === renderToken) $("#content").replaceChildren(holder);
 }
 
+// Initialize access, account details, navigation, and the first admin section.
 (async function init() {
   if (!(await RoleGuard.require("staff", ["admin"]))) return;
   const { data: { session } } = await sb.auth.getSession();

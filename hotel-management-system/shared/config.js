@@ -1,9 +1,11 @@
+// Provides shared staff utilities config behavior and data handling.
 // Set these values from Supabase Project Settings > API before starting the app.
 const SUPABASE_URL = "https://srkdhwvkorvjfejleflg.supabase.co";
 const SUPABASE_ANON_KEY = "sb_publishable_HK_E1EGgEkxHTPQjEuDgNw_saSLaZfn";
 const CURRENCY_CODE = "PHP";
 const HOTEL_TIME_ZONE = "Asia/Manila";
 
+// Handles manila date string behavior for this page.
 function manilaDateString(value = new Date()) {
   const parts = new Intl.DateTimeFormat("en", {
     timeZone: HOTEL_TIME_ZONE,
@@ -15,17 +17,20 @@ function manilaDateString(value = new Date()) {
   return `${part("year")}-${part("month")}-${part("day")}`;
 }
 
+// Handles calendar date offset behavior for this page.
 function calendarDateOffset(value, days) {
   const [year, month, day] = value.slice(0, 10).split("-").map(Number);
   const date = new Date(Date.UTC(year, month - 1, day + days));
   return date.toISOString().slice(0, 10);
 }
 
+// Handles manila midnight iso behavior for this page.
 function manilaMidnightIso(value) {
   const [year, month, day] = value.slice(0, 10).split("-").map(Number);
   return new Date(Date.UTC(year, month - 1, day, -8)).toISOString();
 }
 
+// Formats manila date for display.
 function formatManilaDate(value, options = { dateStyle: "medium" }) {
   const text = String(value);
   const date = /^\d{4}-\d{2}-\d{2}$/.test(text)
@@ -34,6 +39,7 @@ function formatManilaDate(value, options = { dateStyle: "medium" }) {
   return new Intl.DateTimeFormat(undefined, { ...options, timeZone: HOTEL_TIME_ZONE }).format(date);
 }
 
+// Formats manila date time for display.
 function formatManilaDateTime(value, options = { dateStyle: "medium", timeStyle: "short" }) {
   return new Intl.DateTimeFormat(undefined, {
     ...options,
@@ -41,6 +47,7 @@ function formatManilaDateTime(value, options = { dateStyle: "medium", timeStyle:
   }).format(new Date(value));
 }
 
+// Formats manila time for display.
 function formatManilaTime(value, options = { hour: "numeric", minute: "2-digit" }) {
   return new Intl.DateTimeFormat(undefined, {
     ...options,
@@ -57,6 +64,7 @@ const PASSWORD_RULES = {
 };
 const PASSWORD_REQUIREMENTS_TEXT = "Use 8–128 characters with an uppercase letter, a number and a special character.";
 
+// Checks whether valid password is valid or available.
 function isValidPassword(password) {
   return typeof password === "string" && Object.values(PASSWORD_RULES).every((test) => test(password));
 }
@@ -69,6 +77,7 @@ const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
   auth: { autoRefreshToken: true, persistSession: true, detectSessionInUrl: true }
 });
 
+// Handles record auth event behavior for this page.
 async function recordAuthEvent(action) {
   let error;
   try {

@@ -1,3 +1,4 @@
+// Provides reservation desk reservation desk schedule behavior and data handling.
 /* Reservation officer calendar and availability pages. */
 (function () {
   "use strict";

@@ -1,3 +1,4 @@
+// Attach show and hide controls to password fields.
 function setupPasswordEyes() {
   document.querySelectorAll(".password-field").forEach((field) => {
     const input = field.querySelector("input");

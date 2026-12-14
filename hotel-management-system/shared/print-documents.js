@@ -1,3 +1,4 @@
+// Provides shared staff utilities print documents behavior and data handling.
   function ensurePrintArea() {
     if (!document.getElementById("fdPrintStyles")) {
       const style = document.createElement("style");

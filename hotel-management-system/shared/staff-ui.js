@@ -1,3 +1,5 @@
+// Provides shared staff utilities staff ui behavior and data handling.
+// Defines the role titles configuration or shared data.
 const ROLE_TITLES = {
   guest: "Guest", receptionist: "Receptionist", reservation_officer: "Reservation Officer",
   housekeeping: "Housekeeping", maintenance: "Maintenance", manager: "Manager",
@@ -8,6 +10,7 @@ let activeRole;
 let currentUser;
 let toastTimer;
 
+// Handles notify behavior for this page.
 function notify(message, type = "success") {
   const toast = document.getElementById("toast");
   toast.textContent = message;
@@ -16,6 +19,7 @@ function notify(message, type = "success") {
   toastTimer = window.setTimeout(() => { toast.className = "toast"; }, 4200);
 }
 
+// Updates content title state or configuration.
 function setContentTitle(title, description) {
   const content = document.getElementById("content");
   content.replaceChildren();
@@ -38,6 +42,7 @@ function setContentTitle(title, description) {
   return { content, panel };
 }
 
+// Adds panel to the interface.
 function addPanel(content, title, description) {
   const panel = document.createElement("section");
   panel.className = "panel";
@@ -60,6 +65,7 @@ function addPanel(content, title, description) {
   return panel;
 }
 
+// Creates a reusable input interface element.
 function makeInput(labelText, name, type = "text", required = true) {
   const wrapper = document.createElement("div");
   const label = document.createElement("label");
@@ -74,6 +80,7 @@ function makeInput(labelText, name, type = "text", required = true) {
   return { wrapper, input };
 }
 
+// Creates a reusable select interface element.
 function makeSelect(labelText, name, options, required = true) {
   const wrapper = document.createElement("div");
   const label = document.createElement("label");
@@ -93,6 +100,7 @@ function makeSelect(labelText, name, options, required = true) {
   return { wrapper, input: select };
 }
 
+// Creates a reusable form interface element.
 function makeForm(panel, fields, buttonText, onSubmit) {
   const form = document.createElement("form");
   form.className = "form-grid";
@@ -118,6 +126,7 @@ function makeForm(panel, fields, buttonText, onSubmit) {
   return form;
 }
 
+// Creates a reusable table interface element.
 function makeTable(panel, headers, rows, rowBuilder) {
   const wrap = document.createElement("div");
   wrap.className = "table-wrap";
@@ -152,6 +161,7 @@ function makeTable(panel, headers, rows, rowBuilder) {
   return tbody;
 }
 
+// Creates a table cell for guest contact.
 function cellGuestContact(row, name, phone, email) {
   const td = document.createElement("td");
   td.className = "reservation-guest-cell";
@@ -166,6 +176,7 @@ function cellGuestContact(row, name, phone, email) {
   return td;
 }
 
+// Creates a table cell for room details.
 function cellRoomDetails(row, roomNumber, roomType) {
   const td = document.createElement("td");
   td.className = "reservation-room-cell";
@@ -178,6 +189,7 @@ function cellRoomDetails(row, roomNumber, roomType) {
   return td;
 }
 
+// Creates a table cell for guest count.
 function cellGuestCount(row, adults, children) {
   const td = document.createElement("td");
   td.className = "reservation-guests-cell";
@@ -188,6 +200,7 @@ function cellGuestCount(row, adults, children) {
   return td;
 }
 
+// Creates a table cell for status badge.
 function cellStatusBadge(row, status) {
   const td = document.createElement("td");
   td.className = "reservation-status-cell";
@@ -199,6 +212,7 @@ function cellStatusBadge(row, status) {
   return td;
 }
 
+// Adds action menu to the interface.
 function addActionMenu(container, actions) {
   const wrapper = document.createElement("div");
   wrapper.className = "reservation-action-menu";
@@ -260,6 +274,7 @@ function addActionMenu(container, actions) {
   return wrapper;
 }
 
+// Creates a table cell for stay schedule.
 function cellStaySchedule(row, checkInDate, checkInTime, checkOutDate, checkOutTime) {
   const td = document.createElement("td");
   td.className = "reservation-stay-cell";
@@ -287,6 +302,7 @@ function cellStaySchedule(row, checkInDate, checkInTime, checkOutDate, checkOutT
   return td;
 }
 
+// Creates a table cell for with lines.
 function cellWithLines(row, lines) {
   const td = document.createElement("td");
   td.className = "reservation-stay-cell";
@@ -299,6 +315,7 @@ function cellWithLines(row, lines) {
   return td;
 }
 
+// Handles cell behavior for this page.
 function cell(row, value) {
   const td = document.createElement("td");
   td.textContent = value === null || value === undefined || value === "" ? "—" : String(value);
@@ -306,14 +323,17 @@ function cell(row, value) {
   return td;
 }
 
+// Handles currency behavior for this page.
 function currency(value) {
   return new Intl.NumberFormat(undefined, { style: "currency", currency: CURRENCY_CODE }).format(Number(value || 0));
 }
 
+// Handles humanize behavior for this page.
 function humanize(value) {
   return String(value || "").replaceAll("_", " ").replace(/\b\w/g, (letter) => letter.toUpperCase());
 }
 
+// Formats date for display.
 function formatDate(value) {
   if (!value) return "—";
   // Accept "2026-11-20" and also longer values such as "2026-11-20T00:00:00+00:00".
@@ -323,20 +343,24 @@ function formatDate(value) {
   return formatManilaDate(date);
 }
 
+// Handles today local behavior for this page.
 function todayLocal() {
   return manilaDateString();
 }
 
+// Handles date offset behavior for this page.
 function dateOffset(days) {
   return calendarDateOffset(manilaDateString(), days);
 }
 
+// Loads table data and updates the page.
 async function loadTable(name, selection, orderColumn = "created_at") {
   const { data, error } = await sb.from(name).select(selection).order(orderColumn, { ascending: false });
   if (error) throw new Error(error.message);
   return data || [];
 }
 
+// Loads rows by role data and updates the page.
 async function loadRowsByRole(name, selection, orderColumn = "created_at") {
   try {
     return await loadTable(name, selection, orderColumn);
@@ -346,6 +370,7 @@ async function loadRowsByRole(name, selection, orderColumn = "created_at") {
   }
 }
 
+// Handles filter rooms ready for arrival behavior for this page.
 async function filterRoomsReadyForArrival(rooms, checkIn) {
   const candidates = Array.isArray(rooms) ? rooms : [];
   if (!candidates.length) return candidates;
@@ -361,22 +386,26 @@ async function filterRoomsReadyForArrival(rooms, checkIn) {
   });
 }
 
+// Checks whether room ready for check in is valid or available.
 function isRoomReadyForCheckIn(room) {
   return Boolean(room) &&
     ["clean", "inspected"].includes(room.cleaning_status) &&
     !["cleaning", "occupied", "maintenance", "out_of_service", "inactive"].includes(room.status);
 }
 
+// Checks whether missing profile active column is valid or available.
 function isMissingProfileActiveColumn(error) {
   return error?.code === "42703"
     && /column.*(?:profiles|profile)\.active.*does not exist/i.test(error.message || "");
 }
 
+// Handles default role menus behavior for this page.
 function defaultRoleMenus() {
   if (!window.__defaultRoleMenus) window.__defaultRoleMenus = JSON.parse(JSON.stringify(ROLE_MENUS));
   return window.__defaultRoleMenus;
 }
 
+// Handles apply role module overrides behavior for this page.
 async function applyRoleModuleOverrides(role) {
   const defaults = defaultRoleMenus();
   ROLE_MENUS[role] = [...(defaults[role] || [])];
@@ -409,6 +438,7 @@ function navGroupsFor(role) {
     .filter((group) => group.modules.length);
 }
 
+// Opens or closes the module interface element.
 function openModule(name) {
   if (name === "User Management") {
     window.location.href = "../admin/admin-users.html";
@@ -425,6 +455,7 @@ function openModule(name) {
   renderModule(name);
 }
 
+// Handles highlight nav behavior for this page.
 function highlightNav(name) {
   const groups = navGroupsFor(activeRole);
   if (!groups) return;
@@ -462,6 +493,7 @@ function updateSubnav(name) {
   highlightNav(name);
 }
 
+// Adds navigation to the interface.
 function addNavigation(role) {
   const nav = document.getElementById("nav");
   nav.replaceChildren();
@@ -476,7 +508,7 @@ function addNavigation(role) {
         ...(["housekeeping", "maintenance"].includes(role) ? [] : ["Dashboard"]),
         ...(ROLE_MENUS[role] || []),
         "Logout"
-      ].map((name) => ({ label: name === "Dashboard" ? "Homepage" : name, go: name }));
+      ].map((name) => ({ label: name === "Dashboard" ? "Homepage" : name === "Guest Requests" ? "Hotel Operations" : name, go: name }));
   entries.forEach((entry, index) => {
     if (entry.label.startsWith("## ")) {
       const heading = document.createElement("div");
@@ -520,6 +552,7 @@ function addNavigation(role) {
   });
 }
 
+// Adds overview stat to the interface.
 function addOverviewStat(grid, label, value, detail = "") {
   const card = document.createElement("div");
   card.className = "stat-card";
@@ -536,6 +569,7 @@ function addOverviewStat(grid, label, value, detail = "") {
   grid.appendChild(card);
 }
 
+// Adds overview bar chart to the interface.
 function addOverviewBarChart(panel, items, formatValue = (value) => String(value)) {
   const chart = document.createElement("div");
   chart.className = "overview-chart";

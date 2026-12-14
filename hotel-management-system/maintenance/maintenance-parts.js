@@ -1,6 +1,8 @@
+// Provides maintenance maintenance parts behavior and data handling.
 // Maintenance: Spare Parts & Inventory (parts, stock movements, low-stock list).
 "use strict";
 
+// Updates inventory state state or configuration.
 function setInventoryState(message, isError = false) {
   const state = $("inventoryState");
   state.hidden = !message;
@@ -8,6 +10,7 @@ function setInventoryState(message, isError = false) {
   state.classList.toggle("error", isError);
 }
 
+// Loads inventory data data and updates the page.
 async function loadInventoryData() {
   setInventoryState("Loading spare-parts inventory...");
   const [partsResult, transactionsResult] = await Promise.all([
@@ -41,6 +44,7 @@ async function loadInventoryData() {
   return !failed;
 }
 
+// Populates inventory controls controls or table content.
 function populateInventoryControls() {
   const categoryFilter = $("partCategoryFilter");
   const selectedCategory = categoryFilter.value;
@@ -78,12 +82,14 @@ function populateInventoryControls() {
   updateMovementRequestVisibility();
 }
 
+// Updates movement request visibility state or display.
 function updateMovementRequestVisibility() {
   const needsRequest = $("movementType").value === "out";
   $("movementRequestField").hidden = !needsRequest;
   $("movementRequest").required = needsRequest;
 }
 
+// Renders the low stock parts view or data.
 function renderLowStockParts() {
   const list = $("lowStockPartsList");
   const state = $("inventoryDashboardState");
@@ -108,6 +114,7 @@ function renderLowStockParts() {
   ));
 }
 
+// Gets or finds spare part matches.
 function getSparePartMatches() {
   const term = $("partSearch").value.trim().toLowerCase();
   const category = $("partCategoryFilter").value;
@@ -124,6 +131,7 @@ function getSparePartMatches() {
   }).sort((a, b) => String(a.part_name).localeCompare(String(b.part_name)));
 }
 
+// Formats cost for display.
 function formatCost(value) {
   return new Intl.NumberFormat(undefined, {
     style: "currency",
@@ -131,6 +139,7 @@ function formatCost(value) {
   }).format(Number(value || 0));
 }
 
+// Renders the spare parts view or data.
 function renderSpareParts() {
   const body = $("sparePartsBody");
   body.replaceChildren();
@@ -178,6 +187,7 @@ function renderSpareParts() {
   });
 }
 
+// Renders the inventory history view or data.
 function renderInventoryHistory() {
   const body = $("inventoryHistoryBody");
   body.replaceChildren();
@@ -200,6 +210,7 @@ function renderInventoryHistory() {
   });
 }
 
+// Resets spare part form to its default state.
 function resetSparePartForm() {
   const form = $("sparePartForm");
   form.reset();
@@ -210,6 +221,7 @@ function resetSparePartForm() {
   $("cancelPartEdit").hidden = true;
 }
 
+// Handles edit spare part behavior for this page.
 function editSparePart(partId) {
   const part = data.spareParts.find((item) => String(item.id) === String(partId));
   if (!part) return;
@@ -238,6 +250,7 @@ function editSparePart(partId) {
   form.elements.namedItem("part_name").focus({ preventScroll: true });
 }
 
+// Handles spare part submit submission or user actions.
 async function handleSparePartSubmit(event) {
   event.preventDefault();
   const form = event.currentTarget;
@@ -305,6 +318,7 @@ async function handleSparePartSubmit(event) {
   }
 }
 
+// Removes or cancels spare part.
 async function deleteSparePart(partId) {
   const part = data.spareParts.find((item) => String(item.id) === String(partId));
   if (!part || !window.confirm(`Delete "${part.part_name}"? Parts with transaction history cannot be deleted.`)) return;
@@ -324,6 +338,7 @@ async function deleteSparePart(partId) {
   }
 }
 
+// Handles stock movement submit submission or user actions.
 async function handleStockMovementSubmit(event) {
   event.preventDefault();
   const form = event.currentTarget;

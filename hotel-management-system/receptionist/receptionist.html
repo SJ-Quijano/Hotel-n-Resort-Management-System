@@ -1,5 +1,6 @@
 <!DOCTYPE html>
 <html lang="en">
+<!-- ============ PAGE HEAD: metadata and stylesheets ============ -->
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
@@ -9,33 +10,48 @@
   <link rel="stylesheet" href="../shared/app.css" />
   <link rel="stylesheet" href="receptionist.css" />
 </head>
+<!-- ============ PAGE BODY ============ -->
 <body>
+  <!-- Page layout: sidebar on the left, content on the right -->
   <div class="app-shell receptionist-shell">
+    <!-- ===== Sidebar: logo, navigation and status ===== -->
     <aside class="sidebar">
-      <!--Brand sa gedli-->
+      <!-- Logo and hotel name -->
       <a class="brand" href="receptionist.html">
         <span class="brand-mark">L</span>
         <span>LUNARA<small>FRONT DESK</small></span>
       </a>
       <p class="nav-label">RECEPTION</p>
+      <!-- Navigation menu (buttons are created by JavaScript) -->
       <nav id="nav" aria-label="Reception navigation"></nav>
       <div class="sidebar-foot"><span class="status-dot"></span> Front desk operations</div>
     </aside>
+    <!-- ===== Main content area ===== -->
     <main class="main">
+      <!-- Page heading row: current section, greeting and role badge (filled by receptionist.js) -->
       <header class="topbar">
         <div>
           <p class="eyebrow" id="sectionEyebrow">FRONT DESK</p>
-          <!--greetings-->
+          <!-- Greeting with the signed-in user's name -->
           <div class="who">Good day, <strong id="userName">...</strong></div>
         </div>
         <div class="top-actions"><span class="badge" id="roleBadge">Receptionist</span></div>
       </header>
+      <!-- Tab buttons on top of the page (rounded pills). Hidden until a section has more than one page. -->
+      <nav class="subnav" id="pageTabs" aria-label="Section pages" hidden></nav>
+
+      <!-- Page content (the selected module is drawn here by JavaScript) -->
       <section id="content" class="content" aria-live="polite">
         <div class="panel"><p>Loading your reception workspace…</p></div>
       </section>
+      <!-- Success / error message that slides in at the bottom right -->
       <div id="toast" class="toast" role="status" aria-live="polite"></div>
+      <!-- Page footer -->
+      <footer class="rc-footer">LUNARA Hotel &amp; Resort <span>&bull;</span> Front desk workspace</footer>
     </main>
   </div>
+
+  <!-- Reusable template: "Invoice extras" panel, copied into the page by front-desk.js -->
   <template id="invoice-extras-template">
     <section class="panel invoice-extras-panel">
       <div class="section-heading">
@@ -52,6 +68,7 @@
       </form>
     </section>
   </template>
+  <!-- ============ SCRIPTS (order matters: library, config, guard, shared UI, then page logic) ============ -->
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script src="../shared/config.js"></script>
   <script src="../shared/role-guard.js"></script>
