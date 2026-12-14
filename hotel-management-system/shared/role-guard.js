@@ -206,9 +206,13 @@ const RoleGuard = (() => {
     return new Promise((resolve) => {
       const overlay = document.createElement("div");
       overlay.className = "role-dialog-overlay";
+      overlay.setAttribute("role", "dialog");
+      overlay.setAttribute("aria-modal", "true");
+      overlay.setAttribute("aria-labelledby", "roleLogoutTitle");
       const card = document.createElement("div");
       card.className = "role-dialog-card";
       const title = document.createElement("h3");
+      title.id = "roleLogoutTitle";
       title.textContent = "Log out?";
       const text = document.createElement("p");
       text.textContent = "Are you sure you want to log out?";
@@ -234,6 +238,23 @@ const RoleGuard = (() => {
     });
   }
 
+  function bindLogoutButton(button, redirectTo) {
+    if (!button || button.dataset.roleLogoutBound === "true") return;
+    button.dataset.roleLogoutBound = "true";
+    button.classList.add("role-logout-button");
+    button.setAttribute("aria-haspopup", "dialog");
+    button.addEventListener("click", async () => {
+      button.disabled = true;
+      try {
+        await signOutWithConfirmation(redirectTo);
+      } catch (error) {
+        console.error("Unable to log out:", error);
+      } finally {
+        if (document.body.contains(button)) button.disabled = false;
+      }
+    });
+  }
+
   async function signOutWithConfirmation(redirectTo) {
     if (!(await askLogout())) return false;
     const auditError = typeof recordAuthEvent === "function" ? await recordAuthEvent("logout") : null;
@@ -246,7 +267,7 @@ const RoleGuard = (() => {
   }
 
   return {
-    getRole, inactiveAccountNotice, mustChangePassword, redirectByRole, redirectIfLoggedIn, require, signOutWithConfirmation,
+    getRole, inactiveAccountNotice, mustChangePassword, redirectByRole, redirectIfLoggedIn, require, signOutWithConfirmation, bindLogoutButton,
     otpCall, mfaSatisfied, mfaVerifiedFor, markMfaVerified, clearMfa
   };
 })();

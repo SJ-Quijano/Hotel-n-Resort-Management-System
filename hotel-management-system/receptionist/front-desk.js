@@ -179,27 +179,28 @@
   function confirmAction({ title, message = "", confirmText = "Confirm" }) {
     return new Promise((resolve) => {
       const overlay = document.createElement("div");
-      overlay.style.cssText = "position:fixed;inset:0;z-index:2000;display:flex;align-items:center;justify-content:center;background:rgba(8,26,34,.5);padding:16px";
+      overlay.className = "reception-confirm-overlay";
+      overlay.setAttribute("role", "dialog");
+      overlay.setAttribute("aria-modal", "true");
       const card = document.createElement("div");
-      card.style.cssText = "width:min(440px,100%);padding:24px;border-radius:10px;background:#fff;box-shadow:0 20px 50px rgba(0,0,0,.3)";
+      card.className = "reception-confirm-card";
       const heading = document.createElement("h3");
       heading.textContent = title;
-      heading.style.cssText = "margin:0 0 10px;color:#18313c;font-size:1.2rem";
       const text = document.createElement("p");
+      text.className = "reception-confirm-message";
       text.textContent = message;
-      text.style.cssText = "margin:0 0 18px;font-size:.92rem;color:#35484e;line-height:1.6;white-space:pre-line";
       const row = document.createElement("div");
-      row.style.cssText = "display:flex;justify-content:flex-end;gap:8px";
+      row.className = "reception-confirm-actions";
       const finish = (value) => { overlay.remove(); resolve(value); };
       const cancel = document.createElement("button");
       cancel.type = "button";
       cancel.textContent = "Cancel";
-      cancel.style.cssText = "padding:9px 16px;border:1px solid #cfd6d2;border-radius:6px;background:#fff;color:#18313c;font:inherit;cursor:pointer";
+      cancel.className = "reception-confirm-button reception-confirm-cancel";
       cancel.addEventListener("click", () => finish(false));
       const ok = document.createElement("button");
       ok.type = "button";
       ok.textContent = confirmText;
-      ok.style.cssText = "padding:9px 16px;border:0;border-radius:6px;background:#122b3a;color:#fff;font:inherit;cursor:pointer";
+      ok.className = "reception-confirm-button reception-confirm-primary";
       ok.addEventListener("click", () => finish(true));
       row.append(cancel, ok);
       card.append(heading, text, row);
@@ -238,7 +239,6 @@
           rows: [
             ["Amount received", currency(payment.amount)],
             ["Method", humanize(payment.method)],
-            ["Reference", payment.reference],
             ["Received", payment.paid_at ? formatManilaDateTime(payment.paid_at) : "—"]
           ]
         },
@@ -263,11 +263,10 @@
         {
           title: "All payments on this invoice",
           table: {
-            headers: ["Date", "Method", "Reference", "Amount"],
+            headers: ["Date", "Method", "Amount"],
             rows: completed.map((item) => [
               item.paid_at ? formatManilaDate(item.paid_at) : "—",
               humanize(item.method),
-              item.reference,
               currency(item.amount)
             ])
           }
@@ -463,6 +462,7 @@
     toolbar.appendChild(search.wrapper);
     panel.appendChild(toolbar);
     const box = document.createElement("div");
+    box.className = "reservation-layout-table";
     panel.appendChild(box);
 
     const rows = isCheckIn
@@ -504,8 +504,11 @@
         stayAction.textContent = "Room not ready";
         stayAction.title = "Housekeeping must mark the room clean before check-in.";
       }
-      td.appendChild(stayAction);
-      td.appendChild(smallButton("Print confirmation", false, () => printConfirmation(r)));
+      const actions = document.createElement("div");
+      actions.className = "reservation-stay-actions";
+      actions.appendChild(stayAction);
+      addActionMenu(actions, [{ label: "Print confirmation", onClick: () => printConfirmation(r) }]);
+      td.appendChild(actions);
       return td;
     };
 
@@ -515,24 +518,18 @@
       const shown = rows.filter((r) => matches(query, [guestName(r), r.guests?.phone, r.guests?.email, r.rooms?.room_number]));
       makeTable(
         box,
-        isCheckIn
-          ? ["Guest", "Contact", "Room", "Stay schedule", "Guests", "Special requests", "Payment", "Actions"]
-          : ["Guest", "Contact", "Room", "Checked in", "Departure", "Special requests", "Payment", "Actions"],
+        ["Reference", "Guest", "Room", "Stay schedule", "Guests", "Status", "Payment", "Actions"],
         shown,
         (r, row) => {
-          cell(row, guestName(r));
-          cell(row, contactOf(r));
-          cell(row, roomLabel(r));
-          if (isCheckIn) {
-            cell(row, scheduleOf(r));
-            cell(row, guestCountOf(r));
-          } else {
-            cell(row, r.checked_in_at ? formatManilaDateTime(r.checked_in_at) : formatDate(r.check_in));
-            const overdue = r.check_out < today ? " · overdue" : r.check_out === today ? " · today" : "";
-            cell(row, `${formatDate(r.check_out)} ${hm(r.check_out_time)}${overdue}`);
-          }
-          cell(row, visibleSpecialRequests(r.special_requests));
-          cell(row, lookup.of(r).text);
+          cell(row, String(r.id).slice(0, 8).toUpperCase());
+          cellGuestContact(row, guestName(r), r.guests?.phone, r.guests?.email);
+          cellRoomDetails(row, r.rooms?.room_number, r.rooms?.room_types?.name);
+          cellStaySchedule(row, r.check_in, r.check_in_time, r.check_out, r.check_out_time);
+          cellGuestCount(row, r.adults, r.children);
+          cellStatusBadge(row, r.status);
+          const paymentCell = cell(row, lookup.of(r).text);
+          paymentCell.style.textAlign = "left";
+          paymentCell.style.whiteSpace = "nowrap";
           row.appendChild(actionCell(r));
         }
       );
@@ -585,6 +582,7 @@
     toolbar.append(status.wrapper, from.wrapper, to.wrapper, search.wrapper);
     panel.appendChild(toolbar);
     const box = document.createElement("div");
+    box.className = "reservation-layout-table";
     panel.appendChild(box);
 
     const draw = () => {
@@ -599,23 +597,24 @@
       );
       makeTable(
         box,
-        ["Reference", "Guest", "Contact", "Room", "Stay schedule", "Guests", "Status", "Payment", "Actions"],
+        ["Reference", "Guest", "Room", "Stay schedule", "Guests", "Status", "Payment", "Actions"],
         shown,
         (r, row) => {
           cell(row, String(r.id).slice(0, 8).toUpperCase());
-          cell(row, guestName(r));
-          cell(row, contactOf(r));
-          cell(row, roomLabel(r));
-          cell(row, scheduleOf(r));
-          cell(row, guestCountOf(r));
-          cell(row, humanize(r.status));
-          cell(row, lookup.of(r).text);
+          cellGuestContact(row, guestName(r), r.guests?.phone, r.guests?.email);
+          cellRoomDetails(row, r.rooms?.room_number, r.rooms?.room_types?.name);
+          cellStaySchedule(row, r.check_in, r.check_in_time, r.check_out, r.check_out_time);
+          cellGuestCount(row, r.adults, r.children);
+          cellStatusBadge(row, r.status);
+          const paymentCell = cell(row, lookup.of(r).text);
+          paymentCell.style.textAlign = "left";
+          paymentCell.style.whiteSpace = "nowrap";
           const td = document.createElement("td");
-          td.className = "reservation-register-actions";
-          td.style.flexDirection = "row";
-          td.style.flexWrap = "nowrap";
-          td.appendChild(smallButton("View", false, () => openReservationRequests(r)));
-          td.appendChild(smallButton("Print confirmation", false, () => printConfirmation(r)));
+          const actions = document.createElement("div");
+          actions.className = "reservation-layout-actions";
+          actions.appendChild(smallButton("View", false, () => openReservationRequests(r)));
+          addActionMenu(actions, [{ label: "Print confirmation", onClick: () => printConfirmation(r) }]);
+          td.appendChild(actions);
           row.appendChild(td);
         }
       );
@@ -629,7 +628,7 @@
   async function renderPayments(content) {
     const [invoices, payments, reservations] = await Promise.all([
       loadRowsByRole("invoices", "id,invoice_number,reservation_id,total,status,issued_at", "issued_at"),
-      loadRowsByRole("payments", "id,invoice_id,amount,method,reference,status,paid_at", "paid_at"),
+      loadRowsByRole("payments", "id,invoice_id,amount,method,status,paid_at", "paid_at"),
       loadRowsByRole("reservations", "id,check_in,check_out,status,nightly_rate,guests(full_name),rooms(room_number)", "check_in")
     ]);
     const reservationById = new Map(reservations.map((r) => [r.id, r]));
@@ -667,14 +666,11 @@
       const amountField = makeInput("Amount received", "fdPayAmount", "number");
       amountField.input.min = "0.01";
       amountField.input.step = "0.01";
-      amountField.input.readOnly = true; // always the invoice balance, never typed by hand
       const methodField = makeSelect("Method", "fdPayMethod", [
         ["cash", "Cash"],
         ["card", "Card"],
-        ["bank_transfer", "Bank transfer"],
         ["online", "Online"]
       ]);
-      const referenceField = makeInput("Reference (optional)", "fdPayReference", "text", false);
       const syncAmount = () => {
         const invoice = invoiceById.get(Number(invoiceField.input.value));
         if (!invoice) return;
@@ -684,26 +680,48 @@
       };
       invoiceField.input.addEventListener("change", syncAmount);
       syncAmount();
-      makeForm(recordPanel, [invoiceField, amountField, methodField, referenceField], "Record payment", async () => {
+      let submittingPayment = false;
+      makeForm(recordPanel, [invoiceField, amountField, methodField], "Record payment", async () => {
+        if (submittingPayment) return;
         const chosen = invoiceById.get(Number(invoiceField.input.value));
+        if (!chosen) {
+          notify("Select an invoice before recording payment.", "error");
+          return;
+        }
+
+        const amount = Number(amountField.input.value);
+        const balance = balanceOf(chosen);
+        if (!Number.isFinite(amount) || amount <= 0) {
+          notify("Enter a valid payment amount.", "error");
+          return;
+        }
+        if (amount > balance) {
+          notify(`Payment cannot exceed the remaining balance of ${currency(balance)}.`, "error");
+          return;
+        }
+
+        const reservation = reservationById.get(chosen.reservation_id);
+        const remainingBalance = Math.max(0, balance - amount);
         const proceed = await confirmAction({
-          title: "Record this payment?",
-          message: `${chosen ? describe(chosen) : "Invoice"}\nAmount: ${currency(Number(amountField.input.value))} · ${humanize(methodField.input.value)}`,
-          confirmText: "Record payment"
+          title: "Confirm payment",
+          message: `Guest: ${reservation ? guestName(reservation) : "Guest"}\nInvoice: ${chosen.invoice_number || `#${chosen.id}`}\nInvoice total: ${currency(chosen.total)}\nAmount: ${currency(amount)}\nMethod: ${humanize(methodField.input.value)}\nRemaining balance: ${currency(remainingBalance)}`,
+          confirmText: "Confirm payment"
         });
 
         if (!proceed) return;
-        const { error } = await sb.rpc("record_payment", {
-          p_invoice_id: Number(invoiceField.input.value),
-          p_amount: Number(amountField.input.value),
-          p_method: methodField.input.value,
-          p_reference: referenceField.input.value.trim() || null
+        submittingPayment = true;
+        const { data: paymentId, error } = await sb.rpc("record_payment", {
+          p_invoice_id: chosen.id,
+          p_amount: amount,
+          p_method: methodField.input.value
         });
+        submittingPayment = false;
         if (error) {
           notify(error.message, "error");
           return;
         }
-        notify("Payment recorded. You can print the receipt below.");
+
+        notify("Payment recorded successfully. Print the receipt from Recent payments.");
         await refreshKeepingPlace("Payment");
       });
     }
@@ -902,7 +920,7 @@
     const listPanel = addPanel(content, "Recent payments");
     makeTable(
       listPanel,
-      ["Invoice", "Guest", "Amount", "Method", "Reference", "Status", "Received", "Receipt"],
+      ["Invoice", "Guest", "Amount", "Method", "Status", "Received", "Receipt"],
       payments.slice(0, 50),
       (payment, row) => {
         const invoice = invoiceById.get(payment.invoice_id);
@@ -911,7 +929,6 @@
         cell(row, reservation ? guestName(reservation) : "—");
         cell(row, currency(payment.amount));
         cell(row, humanize(payment.method));
-        cell(row, payment.reference);
         cell(row, humanize(payment.status));
         cell(row, payment.paid_at ? formatManilaDateTime(payment.paid_at) : "—");
         const td = document.createElement("td");

@@ -40,7 +40,7 @@ async function printReceipt(inv, button) {
   try {
     const [stayRes, payRes, usageRes, svcRes] = await Promise.all([
       sb.from("reservations").select("check_in,check_out,nightly_rate,guests(full_name),rooms(room_number,room_types(name))").eq("id", inv.reservation_id).maybeSingle(),
-      sb.from("payments").select("amount,method,reference,paid_at").eq("invoice_id", inv.id).eq("status", "completed").order("paid_at", { ascending: true }),
+      sb.from("payments").select("amount,method,paid_at").eq("invoice_id", inv.id).eq("status", "completed").order("paid_at", { ascending: true }),
       sb.from("service_usage").select("service_id,quantity,unit_price").eq("invoice_id", inv.id),
       sb.from("services").select("id,name")
     ]);
@@ -283,47 +283,10 @@ async function renderBilling(content, paymentOnly = false) {
       });
     }
   }
-  if (paymentOnly && ["accountant", "receptionist"].includes(activeRole)) {
-    const [paidRows, stayRows] = await Promise.all([
-      loadRowsByRole("payments", "invoice_id,amount,status", "paid_at"),
-      loadRowsByRole("reservations", "id,guests(full_name),rooms(room_number)", "check_in")
-    ]);
-    const paidBy = new Map();
-    paidRows.filter((p) => p.status === "completed").forEach((p) => paidBy.set(p.invoice_id, (paidBy.get(p.invoice_id) || 0) + Number(p.amount)));
-    const balanceOf = (inv) => Math.max(0, Number(inv.total) - (paidBy.get(inv.id) || 0));
-    const stayOf = (inv) => stayRows.find((r) => r.id === inv.reservation_id);
-    const outstanding = invoices.filter((inv) => ["unpaid", "partial", "partially_paid"].includes(inv.status) && balanceOf(inv) > 0);
-    const invoice = makeSelect("Invoice", "paymentInvoice", outstanding.map((item) => [item.id, `${item.invoice_number} · ${stayOf(item)?.guests?.full_name || "Guest"} · balance ${currency(balanceOf(item))}`]));
-    const amount = makeInput("Payment amount", "paymentAmount", "number");
-    amount.input.min = "0.01";
-    amount.input.step = "0.01";
-    const syncAmount = () => {
-      const inv = outstanding.find((item) => String(item.id) === String(invoice.input.value));
-      if (!inv) return;
-      amount.input.value = balanceOf(inv).toFixed(2);
-      amount.input.max = balanceOf(inv).toFixed(2);
-      amount.input.readOnly = true;
-    };
-    invoice.input.addEventListener("change", syncAmount);
-    syncAmount();
-    const method = makeSelect("Method", "paymentMethod", [["cash", "Cash"], ["card", "Card"], ["bank_transfer", "Bank transfer"], ["online", "Online"]]);
-    const reference = makeInput("Reference", "paymentReference", "text", false);
-    const paymentForm = addPanel(content, "Record payment");
-    makeForm(paymentForm, [invoice, amount, method, reference], "Record payment", async (form) => {
-      const { error } = await sb.rpc("record_payment", {
-        p_invoice_id: Number(invoice.input.value),
-        p_amount: Number(amount.input.value),
-        p_method: method.input.value,
-        p_reference: reference.input.value.trim() || null
-      });
-      if (error) notify(error.message, "error");
-      else { notify("Payment recorded."); form.reset(); renderModule("Payment"); }
-    });
-  }
 
   // Date filter, CSV export and receipts for Billing & invoices / Payments
   const allRows = paymentOnly
-    ? await loadRowsByRole("payments", "id,invoice_id,amount,method,reference,status,paid_at,received_by,invoices(invoice_number)", "paid_at")
+    ? await loadRowsByRole("payments", "id,invoice_id,amount,method,status,paid_at,received_by,invoices(invoice_number)", "paid_at")
     : invoices;
   const pendingVoidPaymentIds = new Set();
   const dateOf = (record) => (paymentOnly ? record.paid_at : record.issued_at);
@@ -399,72 +362,6 @@ async function renderBilling(content, paymentOnly = false) {
       cell(row, currency(entry.balance));
     });
 
-    const { data: cashShifts, error: shiftsError } = await sb.from("accountant_cash_shifts")
-      .select("id,staff_id,started_at,ended_at,system_cash,counted_cash,variance,notes")
-      .eq("staff_id", currentUser.id)
-      .order("started_at", { ascending: false })
-      .limit(100);
-    if (shiftsError) throw new Error(`Unable to load cash shifts: ${shiftsError.message}`);
-    const shifts = cashShifts || [];
-    const activeShift = shifts.find((shift) => !shift.ended_at);
-    const shiftPanel = addPanel(content, "Cash shift reconciliation", "Count cash at the end of each shift and record any difference.");
-    if (activeShift) {
-      const currentSystemCash = allRows
-        .filter((payment) => payment.status === "completed" && payment.method === "cash"
-          && payment.received_by === currentUser.id && payment.paid_at >= activeShift.started_at)
-        .reduce((sum, payment) => sum + Number(payment.amount || 0), 0);
-      const shiftNote = document.createElement("p");
-      shiftNote.className = "muted-note";
-      shiftNote.textContent = `Shift started ${formatManilaDateTime(activeShift.started_at)}. Recorded cash so far: ${currency(currentSystemCash)}.`;
-      shiftPanel.appendChild(shiftNote);
-      const cashCount = makeInput("Cash counted", "cashShiftCount", "number");
-      cashCount.input.min = "0";
-      cashCount.input.step = "0.01";
-      cashCount.input.value = "0";
-      const reconciliationNotes = makeInput("Reconciliation notes", "cashShiftNotes", "textarea", false);
-      reconciliationNotes.input.maxLength = 500;
-      makeForm(shiftPanel, [cashCount, reconciliationNotes], "Reconcile and end shift", async () => {
-        const { data, error } = await sb.rpc("end_accountant_cash_shift", {
-          p_counted_cash: Number(cashCount.input.value),
-          p_notes: reconciliationNotes.input.value.trim() || null
-        });
-        if (error) {
-          notify(error.message, "error");
-          return;
-        }
-        const difference = Number(data?.variance || 0);
-        const varianceText = difference === 0 ? "No cash difference." : difference > 0
-          ? `Excess: ${currency(difference)}.`
-          : `Shortage: ${currency(Math.abs(difference))}.`;
-        notify(`Shift reconciled. System: ${currency(data.system_cash)}. Counted: ${currency(data.counted_cash)}. ${varianceText}`);
-        await renderModule("Payment");
-      });
-    } else {
-      const startShift = document.createElement("button");
-      startShift.type = "button";
-      startShift.className = "button button-primary";
-      startShift.textContent = "Start cash shift";
-      startShift.addEventListener("click", async () => {
-        startShift.disabled = true;
-        const { error } = await sb.rpc("start_accountant_cash_shift");
-        if (error) {
-          startShift.disabled = false;
-          notify(error.message, "error");
-          return;
-        }
-        notify("Cash shift started.");
-        await renderModule("Payment");
-      });
-      shiftPanel.appendChild(startShift);
-    }
-    makeTable(shiftPanel, ["Started", "Ended", "System cash", "Counted", "Difference", "Notes"], shifts, (shift, row) => {
-      cell(row, formatManilaDateTime(shift.started_at));
-      cell(row, shift.ended_at ? formatManilaDateTime(shift.ended_at) : "Open");
-      cell(row, shift.system_cash == null ? "—" : currency(shift.system_cash));
-      cell(row, shift.counted_cash == null ? "—" : currency(shift.counted_cash));
-      cell(row, shift.variance == null ? "—" : currency(shift.variance));
-      cell(row, shift.notes || "—");
-    });
   }
 
   if (paymentOnly && activeRole === "manager") await renderPaymentVoidApprovals(content, allRows);
@@ -489,8 +386,8 @@ async function renderBilling(content, paymentOnly = false) {
     if (!currentRows.length) { notify("Nothing to export for this filter.", "error"); return; }
     const stamp = manilaDateString();
     if (paymentOnly) {
-      downloadCsv(`payments-${stamp}.csv`, ["Invoice", "Amount", "Method", "Reference", "Status", "Received"],
-        currentRows.map((r) => [r.invoices?.invoice_number, Number(r.amount), humanize(r.method), r.reference, humanize(r.status), formatManilaDateTime(r.paid_at)]));
+      downloadCsv(`payments-${stamp}.csv`, ["Invoice", "Amount", "Method", "Status", "Received"],
+        currentRows.map((r) => [r.invoices?.invoice_number, Number(r.amount), humanize(r.method), humanize(r.status), formatManilaDateTime(r.paid_at)]));
     } else {
       downloadCsv(`invoices-${stamp}.csv`, ["Invoice", "Reservation", "Subtotal", "Total", "Status", "Issued"],
         currentRows.map((r) => [r.invoice_number, String(r.reservation_id).slice(0, 8).toUpperCase(), Number(r.subtotal), Number(r.total), humanize(r.status), formatManilaDate(r.issued_at)]));
@@ -514,14 +411,13 @@ async function renderBilling(content, paymentOnly = false) {
     count.textContent = `${shown.length} record(s)`;
     tableHost.appendChild(count);
     const tableHeaders = paymentOnly
-      ? ["Invoice", "Amount", "Method", "Reference", "Status", "Received", ...(activeRole === "accountant" ? ["Action"] : [])]
+      ? ["Invoice", "Amount", "Method", "Status", "Received", ...(activeRole === "accountant" ? ["Action"] : [])]
       : ["Invoice", "Reservation", "Subtotal", "Total", "Status", "Issued", "Receipt"];
     makeTable(tableHost, tableHeaders, shown, (record, row) => {
       if (paymentOnly) {
         cell(row, record.invoices?.invoice_number);
         cell(row, currency(record.amount));
         cell(row, humanize(record.method));
-        cell(row, record.reference);
         cell(row, humanize(record.status));
         cell(row, formatManilaDateTime(record.paid_at));
         if (activeRole === "accountant") {
@@ -965,15 +861,312 @@ async function renderReports(content, title = "Reports") {
   }
 }
 
+async function renderAccountantAuditReport(panel) {
+  panel.classList.add("accountant-audit-report");
+  const actionText = { INSERT: "Added", UPDATE: "Changed", DELETE: "Removed" };
+  const tableText = { payments: "Payment", invoices: "Invoice", service_usage: "Service charge", services: "Service" };
+
+  const describe = (record) => {
+    const details = record.details || {};
+    const money = (value) => (value === undefined || value === null ? "" : currency(value));
+    if (record.table_name === "payments") return [money(details.amount), details.method ? humanize(details.method) : "", details.invoice_id ? `invoice #${details.invoice_id}` : ""].filter(Boolean).join(" · ");
+    if (record.table_name === "invoices") return [details.invoice_number, money(details.total), details.status ? humanize(details.status) : ""].filter(Boolean).join(" · ");
+    if (record.table_name === "service_usage") return [details.quantity ? `Qty ${details.quantity}` : "", details.unit_price !== undefined ? `at ${money(details.unit_price)}` : "", details.invoice_id ? `invoice #${details.invoice_id}` : "not invoiced"].filter(Boolean).join(" · ");
+    if (record.table_name === "services") return [details.name, money(details.unit_price), details.active === false ? "Inactive" : ""].filter(Boolean).join(" · ");
+    return "";
+  };
+
+  const filter = makeSelect("Date range", "auditLogDateFilter", [
+    ["today", "Today"], ["week", "This week"], ["month", "This month"], ["custom", "Custom"]
+  ], false);
+  filter.input.value = "month";
+  const from = makeInput("From", "auditLogFrom", "date", false);
+  const to = makeInput("To", "auditLogTo", "date", false);
+  const customRange = document.createElement("div");
+  customRange.className = "accountant-custom-range";
+  customRange.append(from.wrapper, to.wrapper);
+  customRange.hidden = false;
+
+  const apply = document.createElement("button");
+  apply.type = "button";
+  apply.className = "button button-outline button-small";
+  apply.textContent = "Apply";
+  const exportButton = document.createElement("button");
+  exportButton.type = "button";
+  exportButton.className = "button button-outline button-small";
+  exportButton.textContent = "Export CSV";
+  const printButton = document.createElement("button");
+  printButton.type = "button";
+  printButton.className = "button button-outline button-small";
+  printButton.textContent = "Print report";
+
+  const toolbar = document.createElement("div");
+  toolbar.className = "toolbar accountant-audit-toolbar";
+  toolbar.append(filter.wrapper, customRange, apply, exportButton, printButton);
+  panel.appendChild(toolbar);
+
+  const stats = document.createElement("div");
+  stats.className = "stat-grid";
+  panel.appendChild(stats);
+  const recordPanel = document.createElement("section");
+  recordPanel.className = "accountant-audit-breakdown";
+  const recordHeading = document.createElement("h2");
+  recordHeading.textContent = "Activities by record type and action";
+  const recordBody = document.createElement("div");
+  recordPanel.append(recordHeading, recordBody);
+
+  const userPanel = document.createElement("section");
+  userPanel.className = "accountant-audit-breakdown";
+  const userHeading = document.createElement("h2");
+  userHeading.textContent = "Activities by user";
+  const userBody = document.createElement("div");
+  userPanel.append(userHeading, userBody);
+
+  const logPanel = document.createElement("section");
+  logPanel.className = "accountant-audit-breakdown";
+  const logHeading = document.createElement("h2");
+  logHeading.textContent = "Activity log";
+  const logBody = document.createElement("div");
+  logPanel.append(logHeading, logBody);
+  panel.append(recordPanel, userPanel, logPanel);
+
+  let selectedRange = null;
+  let auditRows = [];
+  let csvRows = [];
+  let recordBreakdown = [];
+  let userBreakdown = [];
+  let summaryCards = [];
+
+  const noActivity = document.createElement("p");
+  noActivity.className = "accountant-audit-empty";
+  noActivity.textContent = "No activity in this date range.";
+  noActivity.hidden = true;
+  panel.insertBefore(noActivity, stats);
+
+  const monthBounds = (today) => {
+    const start = `${today.slice(0, 7)}-01`;
+    const year = Number(start.slice(0, 4));
+    const month = Number(start.slice(5, 7));
+    const next = month === 12 ? `${year + 1}-01-01` : `${year}-${String(month + 1).padStart(2, "0")}-01`;
+    return [start, next];
+  };
+
+  const presetLabel = () => {
+    if (filter.input.value === "today") return "Today";
+    if (filter.input.value === "week") return "This week";
+    if (filter.input.value === "month") return "This month";
+    return "Custom";
+  };
+
+  const getRange = () => {
+    if (!from.input.value || !to.input.value) return { error: "Choose both a From and To date." };
+    if (from.input.value > to.input.value) return { error: "From date must be on or before To date." };
+    const label = presetLabel();
+    return {
+      start: from.input.value,
+      endExclusive: calendarDateOffset(to.input.value, 1),
+      label: `${label} · ${formatDate(from.input.value)} to ${formatDate(to.input.value)}`
+    };
+  };
+
+  const syncPresetDates = () => {
+    const today = manilaDateString();
+    if (filter.input.value === "today") {
+      from.input.value = today;
+      to.input.value = today;
+    } else if (filter.input.value === "week") {
+      const weekday = new Date(`${today}T12:00:00Z`).getUTCDay();
+      from.input.value = calendarDateOffset(today, -((weekday + 6) % 7));
+      to.input.value = today;
+    } else if (filter.input.value === "month") {
+      const [start, next] = monthBounds(today);
+      from.input.value = start;
+      to.input.value = calendarDateOffset(next, -1);
+    }
+  };
+
+  const nameOf = (record, names) => {
+    const id = record.actor_id || record.user_id;
+    if (!id) return "System";
+    return names.get(id) || "Deleted user";
+  };
+
+  const draw = async () => {
+    const range = getRange();
+    if (range.error) {
+      notify(range.error, "error");
+      return;
+    }
+    selectedRange = range;
+    stats.replaceChildren();
+    recordBody.replaceChildren();
+    userBody.replaceChildren();
+    logBody.replaceChildren();
+
+    try {
+      const startIso = manilaMidnightIso(range.start);
+      const endIso = manilaMidnightIso(range.endExclusive);
+      const [logs, payments, invoices, serviceUsage] = await Promise.all([
+        loadAllRows("audit_logs", "id,actor_id,user_id,action,table_name,record_id,details,created_at", (q) => q
+          .in("table_name", ["invoices", "payments", "service_usage", "services"])
+          .gte("created_at", startIso)
+          .lt("created_at", endIso), "created_at"),
+        loadAllRows("payments", "id,amount,status,paid_at", (q) => q
+          .gte("paid_at", startIso)
+          .lt("paid_at", endIso), "paid_at"),
+        loadAllRows("invoices", "id,status,issued_at", (q) => q
+          .gte("issued_at", startIso)
+          .lt("issued_at", endIso), "issued_at"),
+        loadAllRows("service_usage", "id,used_at", (q) => q
+          .gte("used_at", startIso)
+          .lt("used_at", endIso), "used_at")
+      ]);
+
+      auditRows = logs;
+      const names = new Map();
+      const { data: people, error: peopleError } = await sb.rpc("get_financial_audit_users");
+      if (peopleError) throw new Error(`Unable to load audit user names: ${peopleError.message}`);
+      (people || []).forEach((person) => {
+        const name = String(person.full_name || "").trim();
+        const role = String(person.role_name || "").trim();
+        names.set(person.user_id, name
+          ? `${name}${role ? ` (${humanize(role)})` : ""}`
+          : "Deleted user");
+      });
+
+      const completedPayments = payments.filter((payment) => payment.status === "completed");
+      const voidedPayments = payments.filter((payment) => payment.status === "void");
+      const totalCollected = completedPayments.reduce((sum, payment) => sum + Number(payment.amount || 0), 0);
+      summaryCards = [
+        ["Total activities", String(auditRows.length)],
+        ["Payments recorded", String(payments.length)],
+        ["Total collected", currency(totalCollected)],
+        ["Voided payments", String(voidedPayments.length)],
+        ["Invoices issued (record count)", String(invoices.length)],
+        ["Service charges added (record count)", String(serviceUsage.length)]
+      ];
+      summaryCards.forEach(([label, value]) => {
+        const card = document.createElement("div");
+        card.className = "stat-card";
+        const text = document.createElement("span");
+        text.textContent = label;
+        const strong = document.createElement("strong");
+        strong.textContent = value;
+        card.append(text, strong);
+        stats.appendChild(card);
+      });
+
+      recordBreakdown = ["invoices", "payments", "service_usage", "services"].map((tableName) => {
+        const counts = { Added: 0, Changed: 0, Removed: 0 };
+        auditRows.filter((record) => record.table_name === tableName).forEach((record) => {
+          const action = actionText[String(record.action).toUpperCase()] || "Changed";
+          counts[action] += 1;
+        });
+        return { label: tableText[tableName], ...counts, total: counts.Added + counts.Changed + counts.Removed };
+      });
+      makeTable(recordBody, ["Record type", "Added", "Changed", "Removed", "Total"], recordBreakdown, (item, row) => {
+        cell(row, item.label);
+        cell(row, String(item.Added));
+        cell(row, String(item.Changed));
+        cell(row, String(item.Removed));
+        cell(row, String(item.total));
+      });
+
+      const userCounts = new Map();
+      auditRows.forEach((record) => {
+        const name = nameOf(record, names);
+        userCounts.set(name, (userCounts.get(name) || 0) + 1);
+      });
+      userBreakdown = [...userCounts.entries()].map(([name, count]) => ({ name, count })).sort((a, b) => b.count - a.count || a.name.localeCompare(b.name));
+      makeTable(userBody, ["User", "Activities"], userBreakdown, (item, row) => {
+        cell(row, item.name);
+        cell(row, String(item.count));
+      });
+
+      csvRows = auditRows.map((record) => {
+        const name = nameOf(record, names);
+        return [
+          formatManilaDateTime(record.created_at),
+          name,
+          actionText[String(record.action).toUpperCase()] || humanize(record.action),
+          `${tableText[record.table_name] || humanize(record.table_name)} ${record.record_id ? "#" + record.record_id : ""}`.trim(),
+          describe(record)
+        ];
+      });
+      const activityCount = auditRows.length + payments.length + invoices.length + serviceUsage.length;
+      noActivity.hidden = activityCount !== 0;
+      makeTable(logBody, ["Time", "Who", "Action", "What", "Details"], auditRows.map((record) => ({ record, name: nameOf(record, names) })), (item, row) => {
+        cell(row, formatManilaDateTime(item.record.created_at));
+        cell(row, item.name);
+        cell(row, actionText[String(item.record.action).toUpperCase()] || humanize(item.record.action));
+        cell(row, `${tableText[item.record.table_name] || humanize(item.record.table_name)} ${item.record.record_id ? "#" + item.record.record_id : ""}`.trim());
+        cell(row, describe(item.record));
+      });
+    } catch (error) {
+      notify(`Unable to load the audit report: ${error.message}`, "error");
+    }
+  };
+
+  filter.input.addEventListener("change", () => {
+    if (filter.input.value === "custom") {
+      customRange.hidden = false;
+      return;
+    }
+    syncPresetDates();
+    draw();
+  });
+
+  from.input.addEventListener("change", () => {
+    filter.input.value = "custom";
+  });
+  to.input.addEventListener("change", () => {
+    filter.input.value = "custom";
+  });
+  apply.addEventListener("click", draw);
+
+  syncPresetDates();
+
+  exportButton.addEventListener("click", async () => {
+    const range = getRange();
+    if (range.error) return notify(range.error, "error");
+    await draw();
+    downloadCsv(`accountant-audit-log-${range.start}-to-${to.input.value}.csv`, ["Time", "Who", "Action", "What", "Details"], csvRows);
+  });
+
+  printButton.addEventListener("click", async () => {
+    const range = getRange();
+    if (range.error) return notify(range.error, "error");
+    if (typeof printDocument !== "function") return notify("Printing is unavailable: the shared print module is not loaded.", "error");
+    await draw();
+    const generator = document.getElementById("userName")?.textContent || currentUser?.email || "Accountant";
+    printDocument({
+      heading: "Accountant audit report",
+      reference: selectedRange.label,
+      sections: [
+        { title: "Report details", rows: [["Date range", selectedRange.label], ["Generated by", generator], ["Generated at", formatManilaDateTime(new Date())]] },
+        { title: "Summary", rows: summaryCards.map(([label, value]) => [label, value]) },
+        { title: "Activities by record type and action", table: { headers: ["Record type", "Added", "Changed", "Removed", "Total"], rows: recordBreakdown.map((item) => [item.label, item.Added, item.Changed, item.Removed, item.total]) } },
+        { title: "Activities by user", table: { headers: ["User", "Activities"], rows: userBreakdown.map((item) => [item.name, item.count]) } }
+      ],
+      footer: "LUNARA · Hotel & Resort · Financial Audit Log"
+    });
+  });
+
+  await draw();
+}
+
 async function renderAuditLogs(content, title = "Audit logs") {
   const managerView = activeRole === "manager";
   const accountantView = activeRole === "accountant";
   const panel = addPanel(content, title, managerView
     ? "Recent operational activity, excluding authentication events."
-    : accountantView ? "Audit history for financial records." : "Append-only event history for important operational record changes.");
+    : accountantView ? "Audit history and financial summary for the selected date range." : "Append-only event history for important operational record changes.");
+  if (accountantView) {
+    await renderAccountantAuditReport(panel);
+    return;
+  }
   let query = sb.from("audit_logs").select("id,actor_id,user_id,action,table_name,record_id,details,created_at").order("created_at", { ascending: false });
   if (managerView) query = query.neq("table_name", "auth_events").limit(100);
-  if (accountantView) query = query.in("table_name", ["invoices", "payments", "service_usage", "services", "discounts"]).limit(200);
   const { data, error } = await query;
   if (error) throw new Error(error.message);
   const rows = data || [];

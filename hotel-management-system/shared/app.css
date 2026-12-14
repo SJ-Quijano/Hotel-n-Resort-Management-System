@@ -57,6 +57,23 @@
    font-size: .84rem; 
 }
 /* Menu button highlight on hover and for the current page */
+.nav-item.role-logout-button {
+  display: flex;
+  width: 100%;
+  min-height: 40px;
+  height: 40px;
+  align-items: center;
+  justify-content: center;
+  gap: 0;
+  margin: 0;
+  border: 1px solid #cfd6d2;
+  border-radius: 6px;
+  background: #fff;
+  color: #18313c;
+  font-size: .84rem;
+}
+.nav-item.role-logout-button:hover:not(:disabled) { border-color: #c49a5a; background: #f7f4ed; color: #18313c; }
+
 .nav-item:hover, .nav-item.active {
    color: #fff;
    background: rgba(255,255,255,.12); 
@@ -342,6 +359,70 @@ tbody tr:last-child td {
   margin-top: 0;
   font-size: .84rem;
 }
+/* Accountant Audit Logs summary layout */
+.accountant-audit-report .accountant-audit-toolbar {
+  display: flex;
+  align-items: flex-end;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin: 20px 0;
+}
+.accountant-audit-report .accountant-audit-toolbar > div,
+.accountant-audit-report .accountant-custom-range {
+  min-width: 160px;
+}
+.accountant-audit-report .accountant-custom-range {
+  display: flex;
+  align-items: flex-end;
+  gap: 12px;
+}
+.accountant-audit-report .accountant-custom-range > div {
+  min-width: 160px;
+}
+.accountant-audit-report .accountant-audit-toolbar .button {
+  height: 42px;
+  min-height: 42px;
+  margin: 0;
+}
+.accountant-audit-report > .stat-grid {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 20px;
+  margin: 20px 0;
+}
+.accountant-audit-breakdown {
+  margin-top: 20px;
+}
+.accountant-audit-empty {
+  margin: 20px 0 0;
+  color: var(--muted);
+  font-size: .82rem;
+}
+.accountant-audit-breakdown h2 {
+  margin: 0 0 12px;
+}
+@media (max-width: 900px) {
+  .accountant-audit-report > .stat-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (max-width: 600px) {
+  .accountant-audit-report > .stat-grid {
+    grid-template-columns: 1fr;
+  }
+  .accountant-audit-report .accountant-audit-toolbar > div,
+  .accountant-audit-report .accountant-custom-range,
+  .accountant-audit-report .accountant-custom-range > div {
+    width: 100%;
+    min-width: 0;
+  }
+  .accountant-audit-report .accountant-custom-range {
+    flex-wrap: wrap;
+  }
+  .accountant-audit-report .accountant-audit-toolbar .button {
+    flex: 1 1 auto;
+  }
+}
+
 /* Row of filters/search boxes or buttons */
 .toolbar { 
   display: flex; 
@@ -702,26 +783,44 @@ tbody tr:last-child td {
   font-weight: 700;
   text-align: right;
 }
-.reservation-register-table {
-  border: 1px solid #eceee8;
-  border-radius: 8px;
-  overflow: hidden;
+.reservation-layout-table,
+.reservation-register-table,
+.reservation-stay-table {
+  width: 100%;
+  min-width: 0;
 }
-.reservation-register-table .table-wrap {
-  max-height: 68vh;
-  border-radius: 8px;
+.reservation-layout-table .table-wrap,
+.reservation-register-table .table-wrap,
+.reservation-stay-table .table-wrap {
+  width: 100%;
+  max-height: none;
+  overflow-x: auto;
+  overflow-y: visible;
 }
-.reservation-register-table table {
-  min-width: 1180px;
+.reservation-layout-table table,
+.reservation-register-table table,
+.reservation-stay-table table {
+  width: 100%;
+  min-width: 900px;
   table-layout: fixed;
 }
+.reservation-layout-table th,
+.reservation-layout-table td,
 .reservation-register-table th,
-.reservation-register-table td {
+.reservation-register-table td,
+.reservation-stay-table th,
+.reservation-stay-table td {
   min-width: 0;
-  padding: 13px 10px;
-  overflow-wrap: anywhere;
+  padding: 12px 10px;
+  overflow-wrap: normal;
+  white-space: normal;
 }
-.reservation-register-table th {
+.reservation-layout-table th,
+.reservation-register-table th,
+.reservation-stay-table th {
+  position: sticky;
+  top: 0;
+  z-index: 3;
   height: 44px;
   border-bottom: 1px solid #dde2dc;
   background: #f7f8f5;
@@ -729,43 +828,137 @@ tbody tr:last-child td {
   font-size: .64rem;
   letter-spacing: .09em;
 }
-.reservation-register-table tbody tr {
-  transition: background-color .16s ease;
-}
-.reservation-register-table tbody tr:hover {
-  background: #fbfaf6;
-}
-.reservation-register-table tbody td {
+.reservation-layout-table tbody td,
+.reservation-register-table tbody td,
+.reservation-stay-table tbody td {
   border-bottom: 1px solid #dde2dc;
   color: #35484e;
   line-height: 1.45;
 }
-.reservation-register-table tbody tr:last-child td {
-  border-bottom: 1px solid #dde2dc;
+.reservation-layout-table tbody tr:hover,
+.reservation-register-table tbody tr:hover,
+.reservation-stay-table tbody tr:hover { background: #fbfaf6; }
+.reservation-guest-cell strong,
+.reservation-room-cell strong { display: block; font-size: .82rem; }
+.reservation-contact-detail,
+.reservation-room-cell span { display: block; margin-top: 2px; color: #718087; font-size: .72rem; }
+.reservation-guests-cell { white-space: nowrap; }
+.reservation-layout-table table th:nth-child(1),
+.reservation-layout-table table td:nth-child(1) { width: 8%; }
+.reservation-layout-table table th:nth-child(2),
+.reservation-layout-table table td:nth-child(2) { width: 16%; }
+.reservation-layout-table table th:nth-child(3),
+.reservation-layout-table table td:nth-child(3) { width: 10%; }
+.reservation-layout-table table th:nth-child(4),
+.reservation-layout-table table td:nth-child(4) { width: 21%; }
+.reservation-layout-table table th:nth-child(5),
+.reservation-layout-table table td:nth-child(5) { width: 8%; }
+.reservation-layout-table table th:nth-child(6),
+.reservation-layout-table table td:nth-child(6) { width: 11%; }
+.reservation-layout-table table th:nth-child(7),
+.reservation-layout-table table td:nth-child(7) { width: 14%; }
+.reservation-layout-table table th:nth-child(2),
+.reservation-layout-table table td:nth-child(2),
+.reservation-layout-table table th:nth-child(6),
+.reservation-layout-table table td:nth-child(6),
+.reservation-layout-table table th:nth-child(7),
+.reservation-layout-table table td:nth-child(7) {
+  padding-left: 6px;
 }
-.reservation-register-table th:nth-child(1) { width: 7.5%; }
-.reservation-register-table th:nth-child(2) { width: 9%; }
-.reservation-register-table th:nth-child(3) { width: 12%; }
-.reservation-register-table th:nth-child(4) { width: 8%; }
-.reservation-register-table th:nth-child(5) { width: 12%; }
-.reservation-register-table th:nth-child(6) { width: 9%; }
-.reservation-register-table th:nth-child(7) { width: 9%; }
-.reservation-register-table th:nth-child(8) { width: 10%; }
-.reservation-register-table th:nth-child(9) { width: 8%; }
-.reservation-register-table th:nth-child(10) { width: 15.5%; }
-.reservation-stay-table .table-wrap {
+.reservation-layout-table table td:nth-child(7),
+.reservation-layout-table table td:nth-child(7) * {
+  text-align: left;
+}
+.reservation-layout-table table th:nth-child(8),
+.reservation-layout-table table td:nth-child(8) { width: 12%; }
+.reservation-stay-cell { white-space: nowrap; }
+.reservation-stay-line {
+  display: grid;
+  grid-template-columns: 30px minmax(170px, 1fr);
+  align-items: baseline;
+  column-gap: 6px;
   width: 100%;
-  max-width: 100%;
-  overflow-x: auto;
+  min-width: 200px;
+  line-height: 1.25;
 }
-.reservation-stay-table table {
+.reservation-stay-line + .reservation-stay-line { margin-top: 5px; }
+.reservation-stay-line span { color: #718087; font-size: .68rem; font-weight: 700; }
+.reservation-stay-line b { color: #35484e; font-size: .78rem; }
+.reservation-stay-line small { color: #35484e; font-size: .72rem; text-align: right; }
+.reservation-status-cell { white-space: nowrap; }
+.reservation-status-badge {
+  display: inline-flex;
+  align-items: center;
+  min-height: 24px;
+  padding: 4px 8px;
+  border-radius: 999px;
+  font-size: .68rem;
+  font-weight: 700;
+  white-space: nowrap;
+}
+.reservation-status-pending { color: #755b20; background: #f7edcf; }
+.reservation-status-reserved { color: #1f5f72; background: #dcecf1; }
+.reservation-status-checked_in { color: #246b50; background: #dcefe5; }
+.reservation-status-checked_out { color: #536068; background: #e5e8ea; }
+.reservation-status-cancelled { color: #8a403a; background: #f4dfdc; }
+.reservation-status-no_show { color: #725b68; background: #eee5e9; }
+.reservation-status-unknown { color: #536068; background: #edf0ef; }
+.reservation-action-menu { position: relative; display: inline-flex; }
+.reservation-more-button {
+  width: 34px;
+  height: 34px;
+  border: 1px solid #cfd6d2;
+  border-radius: 6px;
+  background: #fff;
+  color: #18313c;
+  font-size: 1rem;
+  line-height: 1;
+  cursor: pointer;
+}
+.reservation-more-button:hover { border-color: #c49a5a; background: #f7f4ed; }
+.reservation-action-popover {
+  position: fixed;
+  z-index: 3000;
+  width: 180px;
+  padding: 6px;
+  border: 1px solid #dde2dc;
+  border-radius: 8px;
+  background: #fff;
+  box-shadow: 0 12px 32px rgba(18,43,58,.16);
+}
+.reservation-action-item {
   width: 100%;
-  min-width: 1450px;
+  min-height: 36px;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  color: #18313c;
+  padding: 8px 10px;
+  text-align: left;
+  font: 600 .78rem/1.2 "DM Sans", "Segoe UI", Arial, sans-serif;
+  cursor: pointer;
 }
-.reservation-stay-table th,
-.reservation-stay-table td {
-  min-width: 0;
-  padding: 8px 6px;
+.reservation-action-item:hover { background: #f2f3f3; }
+.reservation-layout-actions,
+.reservation-stay-actions { display: flex; align-items: center; gap: 6px; }
+@media (max-width: 900px) {
+  .reservation-layout-table table,
+  .reservation-register-table table,
+  .reservation-stay-table table { min-width: 900px; }
+  .reservation-layout-table th:last-child,
+  .reservation-layout-table td:last-child,
+  .reservation-register-table th:last-child,
+  .reservation-register-table td:last-child,
+  .reservation-stay-table th:last-child,
+  .reservation-stay-table td:last-child {
+    position: sticky;
+    right: 0;
+    z-index: 2;
+    background: #fff;
+  }
+  .reservation-layout-table th:last-child,
+  .reservation-register-table th:last-child,
+  .reservation-stay-table th:last-child { z-index: 4; background: #f7f8f5; }
 }
 .reservation-stay-table th:nth-child(5),
 .reservation-stay-table td:nth-child(5),

@@ -32,7 +32,7 @@
         </div>
         <div class="mt-nav-group">
           <p class="mt-nav-label">SYSTEM</p>
-          <button class="mt-nav-logout" type="button" id="logoutButton"><span aria-hidden="true">↪</span> Log Out</button>
+          <button class="mt-nav-logout role-logout-button" type="button" id="logoutButton">Log out</button>
         </div>
       </nav>
       <div class="mt-sidebar-foot"><span class="mt-status-dot"></span> Property operations</div>
@@ -205,7 +205,7 @@
           <div class="mt-form-intro"><strong id="sparePartFormTitle">Add a spare part</strong></div>
           <div class="mt-field"><label for="partName">Part name</label><input id="partName" name="part_name" required maxlength="120" /></div>
           <div class="mt-field"><label for="partCategory">Part category</label><select id="partCategory" name="category" required>
-            <option>Electrical Parts</option><option>Plumbing Parts</option><option>Air Conditioning Parts</option><option>Hardware and Fasteners</option><option>Lighting Components</option><option>Appliance Parts</option><option>General Repair Materials</option>
+            <option>Electrical Parts</option><option>Plumbing Parts</option><option>Air Conditioning Parts</option><option>Hardware and Fasteners</option><option>Lighting Components</option><option>Appliance Parts</option><option>General Repair Materials</option><option>Others</option>
           </select></div>
           <div class="mt-field"><label for="partUnit">Unit of measurement</label><input id="partUnit" name="unit_of_measure" required maxlength="32" placeholder="e.g. pieces, meters" /></div>
           <div class="mt-field"><label for="partOpeningQuantity">Opening quantity</label><input id="partOpeningQuantity" name="opening_quantity" type="number" min="0" step="1" value="0" required /></div>

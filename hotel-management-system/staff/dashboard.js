@@ -237,15 +237,7 @@ async function signOut() {
     }
     return;
   }
-  if (!window.confirm("Are you sure you want to log out?")) return;
-  const auditError = await recordAuthEvent("logout");
-  const { error: signOutError } = await sb.auth.signOut();
-  if (signOutError) {
-    notify(`Unable to sign out: ${signOutError.message}`, "error");
-    return;
-  }
-  if (auditError) window.alert(`You were signed out, but the activity event could not be recorded: ${auditError.message}`);
-  window.location.href = "../public/home.html";
+  notify("Logout confirmation is unavailable.", "error");
 }
 
 async function initDashboard() {

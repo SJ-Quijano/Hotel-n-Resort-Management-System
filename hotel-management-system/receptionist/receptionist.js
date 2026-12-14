@@ -84,7 +84,14 @@ async function initReceptionist() {
 
   activeRole = profile.roles.name;
   await applyRoleModuleOverrides(activeRole);
-  document.getElementById("userName").textContent = profile.full_name || profile.email;
+  const nameSource = profile.full_name || (profile.email || "").split("@")[0].replace(/[._-]+/g, " ") || "Receptionist";
+  const receptionistName = nameSource
+    .trim()
+    .split(/\s+/)
+    .filter(Boolean)
+    .map((word) => word.charAt(0).toUpperCase() + word.slice(1).toLowerCase())
+    .join(" ") || "Receptionist";
+  document.getElementById("userName").textContent = receptionistName;
   document.getElementById("roleBadge").textContent = ROLE_TITLES[activeRole] || humanize(activeRole);
   addNavigation(activeRole);
   await refreshComplaintBadge();

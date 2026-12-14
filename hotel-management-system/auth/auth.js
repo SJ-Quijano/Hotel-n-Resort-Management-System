@@ -110,8 +110,10 @@ async function initLogin() {
   try {
     const notice = sessionStorage.getItem("hotel_auth_notice");
     if (notice) {
+      const noticeType = sessionStorage.getItem("hotel_auth_notice_type") || "error";
       sessionStorage.removeItem("hotel_auth_notice");
-      showAuthMessage(notice, "error");
+      sessionStorage.removeItem("hotel_auth_notice_type");
+      showAuthMessage(notice, noticeType);
     }
   } catch (storageError) {
     console.error("Unable to read the sign-in notice:", storageError);

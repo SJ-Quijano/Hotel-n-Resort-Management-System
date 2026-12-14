@@ -152,6 +152,153 @@ function makeTable(panel, headers, rows, rowBuilder) {
   return tbody;
 }
 
+function cellGuestContact(row, name, phone, email) {
+  const td = document.createElement("td");
+  td.className = "reservation-guest-cell";
+  const strong = document.createElement("strong");
+  strong.textContent = name || "Guest";
+  td.appendChild(strong);
+  const detail = document.createElement("span");
+  detail.className = "reservation-contact-detail";
+  detail.textContent = [phone || "", email || ""].filter(Boolean).join(" · ") || "—";
+  td.appendChild(detail);
+  row.appendChild(td);
+  return td;
+}
+
+function cellRoomDetails(row, roomNumber, roomType) {
+  const td = document.createElement("td");
+  td.className = "reservation-room-cell";
+  const number = document.createElement("strong");
+  number.textContent = roomNumber || "—";
+  const type = document.createElement("span");
+  type.textContent = roomType || "Room";
+  td.append(number, type);
+  row.appendChild(td);
+  return td;
+}
+
+function cellGuestCount(row, adults, children) {
+  const td = document.createElement("td");
+  td.className = "reservation-guests-cell";
+  const adultCount = Number(adults || 0);
+  const childCount = Number(children || 0);
+  td.textContent = `${adultCount} adult${adultCount === 1 ? "" : "s"}${childCount > 0 ? `, ${childCount} child${childCount === 1 ? "" : "ren"}` : ""}`;
+  row.appendChild(td);
+  return td;
+}
+
+function cellStatusBadge(row, status) {
+  const td = document.createElement("td");
+  td.className = "reservation-status-cell";
+  const badge = document.createElement("span");
+  badge.className = `reservation-status-badge reservation-status-${String(status || "unknown").toLowerCase().replace(/[^a-z0-9]+/g, "-")}`;
+  badge.textContent = humanize(status);
+  td.appendChild(badge);
+  row.appendChild(td);
+  return td;
+}
+
+function addActionMenu(container, actions) {
+  const wrapper = document.createElement("div");
+  wrapper.className = "reservation-action-menu";
+  const button = document.createElement("button");
+  button.type = "button";
+  button.className = "reservation-more-button";
+  button.textContent = "⋯";
+  button.setAttribute("aria-label", "More actions");
+  button.setAttribute("aria-haspopup", "menu");
+  const menu = document.createElement("div");
+  menu.className = "reservation-action-popover";
+  menu.setAttribute("role", "menu");
+  menu.hidden = true;
+
+  actions.forEach((action) => {
+    const item = document.createElement("button");
+    item.type = "button";
+    item.className = "reservation-action-item";
+    item.textContent = action.label;
+    item.setAttribute("role", "menuitem");
+    item.addEventListener("click", () => {
+      menu.hidden = true;
+      button.setAttribute("aria-expanded", "false");
+      action.onClick(item);
+    });
+    menu.appendChild(item);
+  });
+
+  const close = () => {
+    menu.hidden = true;
+    menu.remove();
+    button.setAttribute("aria-expanded", "false");
+  };
+  button.addEventListener("click", (event) => {
+    event.stopPropagation();
+    if (!menu.hidden) { close(); return; }
+    document.body.appendChild(menu);
+    menu.hidden = false;
+    const rect = button.getBoundingClientRect();
+    const menuWidth = 180;
+    const left = Math.max(8, Math.min(window.innerWidth - menuWidth - 8, rect.right - menuWidth));
+    menu.style.left = `${left}px`;
+    const below = rect.bottom + 6;
+    menu.style.top = `${below + menu.offsetHeight <= window.innerHeight - 8 ? below : Math.max(8, rect.top - menu.offsetHeight - 6)}px`;
+    button.setAttribute("aria-expanded", "true");
+
+    window.setTimeout(() => {
+      document.addEventListener("pointerdown", (outsideEvent) => {
+        if (!wrapper.contains(outsideEvent.target) && !menu.contains(outsideEvent.target)) close();
+      }, { once: true });
+      document.addEventListener("keydown", (keyEvent) => {
+        if (keyEvent.key === "Escape") close();
+      }, { once: true });
+    }, 0);
+  });
+
+  wrapper.append(button);
+  container.appendChild(wrapper);
+  return wrapper;
+}
+
+function cellStaySchedule(row, checkInDate, checkInTime, checkOutDate, checkOutTime) {
+  const td = document.createElement("td");
+  td.className = "reservation-stay-cell";
+
+  const formatTime = (value) => {
+    if (!value) return "";
+    const time = String(value).slice(0, 5);
+    const [hour, minute] = time.split(":").map(Number);
+    if (!Number.isFinite(hour) || !Number.isFinite(minute)) return "";
+    const suffix = hour >= 12 ? "PM" : "AM";
+    const displayHour = hour % 12 || 12;
+    return `${displayHour}:${String(minute).padStart(2, "0")} ${suffix}`;
+  };
+
+  const inLine = document.createElement("strong");
+  inLine.className = "reservation-stay-line";
+  inLine.innerHTML = `<span>In</span><b>${formatDate(checkInDate)} · ${formatTime(checkInTime) || "—"}</b>`;
+
+  const outLine = document.createElement("span");
+  outLine.className = "reservation-stay-line";
+  outLine.innerHTML = `<span>Out</span><b>${formatDate(checkOutDate)} · ${formatTime(checkOutTime) || "—"}</b>`;
+
+  td.append(inLine, outLine);
+  row.appendChild(td);
+  return td;
+}
+
+function cellWithLines(row, lines) {
+  const td = document.createElement("td");
+  td.className = "reservation-stay-cell";
+  lines.forEach((line, index) => {
+    const span = document.createElement(index === 0 ? "strong" : "span");
+    span.textContent = line;
+    td.appendChild(span);
+  });
+  row.appendChild(td);
+  return td;
+}
+
 function cell(row, value) {
   const td = document.createElement("td");
   td.textContent = value === null || value === undefined || value === "" ? "—" : String(value);
@@ -323,7 +470,7 @@ function addNavigation(role) {
     ? [
         { label: "Dashboard", icon: "⌂", go: "Dashboard" },
         ...groups.map((group) => ({ label: group.label, icon: group.icon, go: group.modules[0] })),
-        { label: "Logout", icon: "↩", go: "Logout" }
+        { label: "Logout", go: "Logout" }
       ]
     : [
         ...(["housekeeping", "maintenance"].includes(role) ? [] : ["Dashboard"]),
@@ -340,7 +487,7 @@ function addNavigation(role) {
     }
     const button = document.createElement("button");
     button.type = "button";
-    button.className = `nav-item${index === 0 ? " active" : ""}`;
+    button.className = `nav-item${index === 0 ? " active" : ""}${entry.go === "Logout" ? " role-logout-button" : ""}`;
     button.dataset.group = entry.label;
     if (entry.icon) {
       const icon = document.createElement("span");

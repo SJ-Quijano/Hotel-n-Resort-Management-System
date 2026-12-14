@@ -3,15 +3,86 @@
   outline-offset: 2px;
 }
 
-.reservation-register-actions.receptionist-action-row,
-.reservation-register-actions[style] {
-  min-width: 250px;
-  align-items: center;
+.reception-confirm-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 2000;
+  display: grid;
+  place-items: center;
+  padding: 16px;
+  background: rgba(8, 26, 34, .58);
+  backdrop-filter: blur(3px);
+  animation: reception-confirm-fade .16s ease-out;
 }
-.reservation-register-actions[style] .button-small {
-  flex: 1 1 0;
-  white-space: nowrap;
+.reception-confirm-card {
+  width: min(440px, 100%);
+  padding: 26px;
+  border: 1px solid #e2e5df;
+  border-top: 4px solid #c49a5a;
+  border-radius: 12px;
+  background: #fff;
+  box-shadow: 0 24px 70px rgba(8, 26, 34, .28);
+  animation: reception-confirm-rise .18s ease-out;
 }
+.reception-confirm-card h3 {
+  margin: 0 0 14px;
+  color: #18313c;
+  font-family: Georgia, "Times New Roman", serif;
+  font-size: 1.35rem;
+  line-height: 1.25;
+}
+.reception-confirm-message {
+  margin: 0 0 22px;
+  padding: 14px 16px;
+  border: 1px solid #edf0ed;
+  border-radius: 8px;
+  background: #f8f9f7;
+  color: #35484e;
+  font-size: .92rem;
+  line-height: 1.7;
+  white-space: pre-line;
+}
+.reception-confirm-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+}
+.reception-confirm-button {
+  min-height: 40px;
+  padding: 9px 16px;
+  border-radius: 6px;
+  font: 600 .84rem/1 "DM Sans", "Segoe UI", Arial, sans-serif;
+  cursor: pointer;
+  transition: background-color .16s ease, border-color .16s ease, color .16s ease, transform .16s ease;
+}
+.reception-confirm-button:focus-visible {
+  outline: 2px solid #c49a5a;
+  outline-offset: 2px;
+}
+.reception-confirm-cancel {
+  border: 1px solid #cfd6d2;
+  background: #fff;
+  color: #18313c;
+}
+.reception-confirm-cancel:hover { background: #f2f3f3; }
+.reception-confirm-primary {
+  border: 1px solid #122b3a;
+  background: #122b3a;
+  color: #fff;
+}
+.reception-confirm-primary:hover { background: #1e4051; border-color: #1e4051; }
+.reception-confirm-button:active { transform: translateY(1px); }
+@keyframes reception-confirm-fade { from { opacity: 0; } to { opacity: 1; } }
+@keyframes reception-confirm-rise { from { opacity: 0; transform: translateY(8px) scale(.98); } to { opacity: 1; transform: translateY(0) scale(1); } }
+@media (max-width: 480px) {
+  .reception-confirm-card { padding: 20px; }
+  .reception-confirm-actions { flex-direction: column-reverse; }
+  .reception-confirm-button { width: 100%; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .reception-confirm-overlay, .reception-confirm-card { animation: none; }
+}
+
 .receptionist-shell td:nth-child(5),
 .receptionist-shell th:nth-child(5) {
   min-width: 205px;

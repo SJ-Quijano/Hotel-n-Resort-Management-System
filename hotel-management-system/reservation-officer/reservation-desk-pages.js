@@ -141,12 +141,11 @@
       registerSummary.textContent = `${shown.length} ${shown.length === 1 ? "booking" : "bookings"}`;
       makeTable(
         box,
-        ["Reference", "Guest", "Contact", "Room", "Stay", "Guests", "Status", "Requests", "Email Status", "Actions"],
+        ["Reference", "Guest", "Room", "Stay", "Guests", "Status", "Requests", "Email Status", "Actions"],
         shown,
         (r, row) => {
           cell(row, String(r.id).slice(0, 8).toUpperCase());
-          cell(row, guestName(r));
-          cell(row, contactOf(r));
+          cellGuestContact(row, guestName(r), r.guests?.phone, r.guests?.email);
           cell(row, roomLabel(r));
           const stay = cell(row, stayOf(r));
           stay.className = "reservation-register-stay";

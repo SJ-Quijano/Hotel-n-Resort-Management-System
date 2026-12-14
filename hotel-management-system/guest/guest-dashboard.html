@@ -8,6 +8,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@500;600;700&family=Jost:wght@400;500&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="guest.css" />
+  <link rel="stylesheet" href="../shared/role-dialog.css" />
 </head>
 <body class="guest">
   <aside class="sidebar" id="sidebar">
@@ -36,8 +37,7 @@
       </button>
 
     </nav>
-    <button class="nav-btn logout" id="logoutBtn">
-      <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><path d="M16 17l5-5-5-5M21 12H9"/></svg>Log out
+    <button class="nav-btn logout role-logout-button" id="logoutBtn" type="button">Log out
     </button>
   </aside>
 
@@ -176,17 +176,6 @@
     <div class="modal-box">
       <button class="close" id="modalClose" aria-label="Close">✕</button>
       <div id="modalBody"></div>
-    </div>
-  </div>
-
-  <div class="modal" id="logoutModal" hidden>
-    <div class="modal-box logout-box">
-      <h3>Log out?</h3>
-      <p>Are you sure you want to log out?</p>
-      <div class="logout-actions">
-        <button class="btn" type="button" id="logoutCancel">Cancel</button>
-        <button class="btn primary" type="button" id="logoutConfirm">Log out</button>
-      </div>
     </div>
   </div>
 

@@ -1,7 +1,6 @@
 /* Guest dashboard */
 
 const HOTEL_INFO = "Front desk is open 24/7. Please bring a valid ID at check-in."; // edit freely
-const MAX_PROOF_MB = 5;
 const PAID_PAYMENT_STATUSES = ["completed", "paid", "succeeded"];
 
 const $ = (s, r = document) => r.querySelector(s);
@@ -28,7 +27,7 @@ const cls = (s) => String(s || "").toLowerCase().replace(/[^a-z_]/g, "");
 const state = {
   uid: null, email: "", profile: {}, guest: null,
   defaultCheckInTime: null, defaultCheckOutTime: null,
-  reservations: [], invoices: [], payments: [], proofs: [], feedback: [], complaints: [], complaintAlerts: [], serviceRequests: [],
+  reservations: [], invoices: [], payments: [], feedback: [], complaints: [], complaintAlerts: [], serviceRequests: [],
   notifiedComplaintAlertIds: new Set(),
   filter: "all", warnings: []
 };
@@ -82,10 +81,6 @@ async function load() {
       state.payments = pay.data || [];
     }
   }
-  const proofs = await sb.from("payment_proofs").select("*").eq("guest_id", gid);
-  if (proofs.error && proofs.error.code !== "42P01" && proofs.error.code !== "PGRST205") note("Payment proofs", proofs.error);
-  state.proofs = proofs.data || [];
-
   const fb = await sb.from("feedback").select("*").eq("guest_id", gid).order("created_at", { ascending: false });
   note("Feedback", fb.error);
   state.feedback = fb.data || [];
@@ -116,12 +111,10 @@ const invoiceFor = (res) => state.invoices.find((i) => i.reservation_id === res.
 const paidOn = (inv) => state.payments
   .filter((p) => p.invoice_id === inv.id && PAID_PAYMENT_STATUSES.includes(String(p.status || "").toLowerCase())) 
   .reduce((s, p) => s + Number(p.amount || 0), 0);
-const proofsFor = (inv) => state.proofs.filter((p) => p.invoice_id === inv.id);
 function payState(inv) {
   const total = Number(inv.total || 0);
   const paid = paidOn(inv);
   if (String(inv.status || "").toLowerCase() === "paid" || (total > 0 && paid >= total)) return "paid";
-  if (proofsFor(inv).some((p) => p.status === "pending")) return "proof_submitted";
   return paid > 0 ? "partial" : "unpaid";
 }
 const labelOf = (s) => s.replace("_", " ");
@@ -246,7 +239,6 @@ function renderBilling() {
       <td>${money(paidOn(inv))}</td>
       <td><span class="badge ${ps}">${labelOf(ps)}</span></td>
       <td class="actions">
-        ${ps !== "paid" && !cancelled ? `<button class="btn sm" data-proof="${esc(inv.id)}">Upload proof</button>` : ""}
         <button class="btn sm" data-receipt="${esc(inv.id)}">${ps === "paid" ? "Receipt" : "Invoice"}</button>
       </td></tr>`;
   });
@@ -434,33 +426,6 @@ function changeForm(id) {
   };
 }
 
-function proofForm(invoiceId) {
-  openModal(`<h2>Upload payment proof</h2>
-    <form id="proofForm">
-      <label>Screenshot or receipt (image or PDF, max ${MAX_PROOF_MB} MB) <input type="file" id="proofFile" accept="image/*,.pdf" required></label>
-      <label>Note (optional) <input id="proofNote" maxlength="200" placeholder="Reference number, bank, etc."></label>
-      <button class="btn primary" type="submit">Upload</button>
-    </form>`);
-  $("#proofForm").onsubmit = async (e) => {
-    e.preventDefault();
-    const file = $("#proofFile").files[0];
-    if (!file) return;
-    if (file.size > MAX_PROOF_MB * 1024 * 1024) return toast(`File is larger than ${MAX_PROOF_MB} MB`);
-    const btn = e.submitter; btn.disabled = true;
-    const safeName = file.name.replace(/[^\w.\-]/g, "_");
-    const path = `${state.uid}/${invoiceId}-${Date.now()}-${safeName}`;
-    const up = await sb.storage.from("payment-proofs").upload(path, file);
-    if (up.error) { btn.disabled = false; console.error(up.error); return toast(`Upload failed: ${up.error.message}`); }
-    const ins = await sb.from("payment_proofs")
-      .insert({ invoice_id: Number(invoiceId), guest_id: state.guest.id, file_path: path, note: $("#proofNote").value.trim() || null })
-      .select().single();
-    if (ins.error) { btn.disabled = false; console.error(ins.error); return toast(`Couldn't save proof: ${ins.error.message}`); }
-    state.proofs.push(ins.data);
-    closeModal(); renderAll();
-    toast("Proof uploaded. We'll verify your payment shortly.");
-  };
-}
-
 function showReceipt(invoiceId) {
   const inv = state.invoices.find((i) => String(i.id) === String(invoiceId));
   if (!inv) return;
@@ -498,7 +463,6 @@ function wire() {
     else if (d.details) showDetails(d.details);
     else if (d.cancel) cancelReservation(d.cancel);
     else if (d.change) changeForm(d.change);
-    else if (d.proof) proofForm(d.proof);
     else if (d.receipt) showReceipt(d.receipt);
     else if (t.classList.contains("tab")) {
       state.filter = d.filter;
@@ -510,24 +474,7 @@ function wire() {
   $("#modalClose").onclick = closeModal;
   $("#modal").onclick = (e) => { if (e.target.id === "modal") closeModal(); };
 
-  $("#logoutBtn").onclick = () => {
-  $("#logoutModal").hidden = false;
-  $("#logoutConfirm").focus();
-};
-  $("#logoutCancel").onclick = () => { $("#logoutModal").hidden = true; };
-  $("#logoutModal").addEventListener("click", (e) => {
-  if (e.target.id === "logoutModal") $("#logoutModal").hidden = true;
-});
-  $("#logoutConfirm").onclick = async () => {
-  try {
-    if (typeof recordAuthEvent === "function") await recordAuthEvent("logout");
-    const { error } = await sb.auth.signOut();
-    if (error) throw error;
-    window.location.replace("../public/home.html");
-  } catch (error) {
-    toast(`Couldn't log out: ${error.message}`);
-  }
-};
+  RoleGuard.bindLogoutButton($("#logoutBtn"), "../public/home.html");
 
   if ($("#cancelModal")) {
     $("#cancelKeep").onclick = () => { $("#cancelModal").hidden = true; pendingCancelId = null; };
@@ -583,7 +530,8 @@ function wire() {
       if (error || data?.error) throw new Error(data?.error || error?.message || "Unable to delete the account.");
       closeModal();
       await sb.auth.signOut();
-      sessionStorage.setItem("hotel_auth_notice", "Your account has been deleted.");
+      sessionStorage.setItem("hotel_auth_notice", "Your account was deleted successfully.");
+      sessionStorage.setItem("hotel_auth_notice_type", "success");
       window.location.replace("../auth/index.html");
     } catch (error) {
       console.error(error);

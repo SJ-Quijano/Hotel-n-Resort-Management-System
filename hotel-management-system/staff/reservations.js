@@ -397,7 +397,7 @@ async function renderReservations(content, mode) {
   const historyPanel = addPanel(content, isAdmin ? "Booking history" : "Reservation register");
   historyPanel.appendChild(filters);
   const tableContainer = document.createElement("div");
-  if (isStayOperation) tableContainer.className = "reservation-stay-table";
+  tableContainer.className = isStayOperation ? "reservation-layout-table reservation-stay-table" : "reservation-layout-table";
   historyPanel.appendChild(tableContainer);
 
   const tableRows = mode === "checkin" ? rows.filter((item) => ["reserved", "checked_in"].includes(item.status) && item.check_in <= todayLocal())
@@ -414,8 +414,8 @@ async function renderReservations(content, mode) {
     );
     tableContainer.replaceChildren();
     const headers = isStayOperation
-      ? ["Reservation ID", "Guest", "Contact", "Room", "Stay schedule", "Guests", "Stay status", "Recorded arrival/departure", "Total charges", ...(mode === "checkin" ? ["Service charges"] : []), "Paid", ...(mode === "checkin" ? ["Balance"] : []), "Actions"]
-      : ["Reservation ID", "Guest", "Room assigned", "Check-in", "Check-out", "Guests", "Reservation date", "Total amount", "Status", ...(mode === "cancel" ? [] : ["Actions"])];
+      ? ["Reference", "Guest", "Room", "Stay schedule", "Guests", "Status", "Payment", "Actions"]
+      : ["Reference", "Guest", "Room", "Stay schedule", "Guests", "Status", "Payment", "Actions"];
     makeTable(tableContainer, headers, filteredRows, (reservation, row) => {
       const reservationInvoices = invoicesByReservation.get(reservation.id) || [];
       const activeInvoices = reservationInvoices.filter((item) => item.status !== "void");
@@ -431,31 +431,18 @@ async function renderReservations(content, mode) {
       const balance = hasActiveInvoice
         ? activeInvoices.reduce((sum, item) => sum + Math.max(0, Number(item.total) - (paidByInvoice.get(item.id) || 0)), 0) + unbilledServiceCharge
         : invoiceTotal;
-      cell(row, String(reservation.id).slice(0, 8));
-      cell(row, `${reservation.guests?.full_name || "Guest"}${reservation.guests?.email ? ` · ${reservation.guests.email}` : ""}`);
+      cell(row, String(reservation.id).slice(0, 8).toUpperCase());
       if (isStayOperation) {
-        cell(row, [
-          reservation.guests?.phone,
-          reservation.guests?.address,
-          reservation.guests?.identification_type || reservation.guests?.identification_number
-            ? `ID: ${[reservation.guests?.identification_type, reservation.guests?.identification_number].filter(Boolean).join(" ")}`
-            : null
-        ].filter(Boolean).join(" · ") || "—");
-        cell(row, `${reservation.rooms?.room_number || "—"} · ${reservation.rooms?.room_types?.name || "Room"}`);
-        cellWithLines(row, [
-          `In: ${formatReservationDateTime(reservation.check_in, reservation.check_in_time)}`,
-          `Out: ${formatReservationDateTime(reservation.check_out, reservation.check_out_time)}`
+        cellGuestContact(row, reservation.guests?.full_name || "Guest", reservation.guests?.phone, reservation.guests?.email);
+        cellRoomDetails(row, reservation.rooms?.room_number, reservation.rooms?.room_types?.name);
+        cellStaySchedule(row, reservation.check_in, reservation.check_in_time, reservation.check_out, reservation.check_out_time);
+        cellGuestCount(row, reservation.adults, reservation.children);
+        cellStatusBadge(row, reservation.status);
+        const paymentCell = cellWithLines(row, [
+          `Total: ${currency(invoiceTotal + (hasActiveInvoice ? unbilledServiceCharge : 0))}`,
+          `Paid: ${currency(paid)}`
         ]);
-        cell(row, `${reservation.adults ?? 0} adult(s) · ${reservation.children ?? 0} child(ren)`);
-        cell(row, humanize(reservation.status));
-        cellWithLines(row, [
-          `In: ${formatRecordedDateTime(reservation.checked_in_at)}`,
-          `Out: ${formatRecordedDateTime(reservation.checked_out_at)}`
-        ]);
-        cell(row, currency(invoiceTotal + (hasActiveInvoice ? unbilledServiceCharge : 0)));
-        if (mode === "checkin") cell(row, currency(serviceCharge));
-        cell(row, currency(paid));
-        if (mode === "checkin") cell(row, `${currency(balance)}${reservationInvoices.length > 0 && !hasActiveInvoice ? " (void invoice)" : ""}`);
+        paymentCell.style.textAlign = "left";
         const actionCell = document.createElement("td");
         const transitionStatus = mode === "checkin" ? "reserved" : "checked_in";
         if (reservation.status === transitionStatus && ["admin", "manager", "receptionist"].includes(activeRole)) {
@@ -495,19 +482,21 @@ async function renderReservations(content, mode) {
         } else {
           actionCell.textContent = mode === "checkin" ? "Arrival recorded" : "Departure recorded";
         }
+        actionCell.className = "reservation-stay-actions";
         row.appendChild(actionCell);
         return;
       }
-      cell(row, `${reservation.rooms?.room_number || "—"} · ${reservation.rooms?.room_types?.name || "Room"}`);
-      cell(row, formatDate(reservation.check_in));
-      cell(row, formatDate(reservation.check_out));
-      cell(row, `${reservation.adults ?? 0} adult(s) · ${reservation.children ?? 0} child(ren)`);
-      cell(row, reservation.created_at ? formatManilaDateTime(reservation.created_at) : "—");
+      cellGuestContact(row, reservation.guests?.full_name || "Guest", reservation.guests?.phone, reservation.guests?.email);
+      cellRoomDetails(row, reservation.rooms?.room_number, reservation.rooms?.room_types?.name);
+      cellStaySchedule(row, reservation.check_in, reservation.check_in_time, reservation.check_out, reservation.check_out_time);
+      cellGuestCount(row, reservation.adults, reservation.children);
+      cellStatusBadge(row, reservation.status);
       const total = invoiceTotals.has(reservation.id)
         ? currency(invoiceTotals.get(reservation.id))
         : currency(estimatedRoomCharge + serviceCharge);
-      cell(row, total);
-      cell(row, humanize(reservation.status));
+      const paidRow = activeInvoices.reduce((sum, item) => sum + (paidByInvoice.get(item.id) || 0), 0);
+      const paymentCell = cellWithLines(row, [`Total: ${total}`, `Paid: ${currency(paidRow)}`]);
+      paymentCell.style.textAlign = "left";
       if (mode === "cancel") return;
       const actions = document.createElement("td");
       if (isAdmin) {
