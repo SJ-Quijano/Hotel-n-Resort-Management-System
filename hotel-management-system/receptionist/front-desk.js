@@ -226,55 +226,123 @@
     printBookingConfirmation(reservation);
   }
 
-  function printReceipt(payment, invoice, reservation, invoicePayments) {
-    const completed = invoicePayments.filter((item) => item.status === "completed");
-    const paidTotal = completed.reduce((sum, item) => sum + Number(item.amount), 0);
-    const balance = Math.max(0, Number(invoice.total) - paidTotal);
-    printDocument({
-      heading: "Payment receipt",
-      layout: "receipt",
-      reference: `Invoice ${invoice.invoice_number || `#${invoice.id}`}`,
-      sections: [
-        {
-          title: "This payment",
-          rows: [
-            ["Amount received", currency(payment.amount)],
-            ["Method", humanize(payment.method)],
-            ["Received", payment.paid_at ? formatManilaDateTime(payment.paid_at) : "—"]
-          ]
-        },
-        {
-          title: "Stay",
-          rows: reservation
-            ? [
-                ["Guest", guestName(reservation)],
-                ["Room", reservation.rooms?.room_number],
-                ["Dates", `${formatDate(reservation.check_in)} – ${formatDate(reservation.check_out)}`]
-              ]
-            : [["Reservation", invoice.reservation_id]]
-        },
-        {
-          title: "Invoice summary",
-          rows: [
-            ["Invoice total", currency(invoice.total)],
-            ["Total paid", currency(paidTotal)],
-            ["Balance due", currency(balance), true]
-          ]
-        },
-        {
-          title: "All payments on this invoice",
-          table: {
-            headers: ["Date", "Method", "Amount"],
-            rows: completed.map((item) => [
-              item.paid_at ? formatManilaDate(item.paid_at) : "—",
-              humanize(item.method),
-              currency(item.amount)
-            ])
+  async function printReceipt(payment, invoice, reservation) {
+    try {
+      const [invoiceRes, paymentRes, stayRes, paymentsRes, usageRes, servicesRes, settingsRes] = await Promise.all([
+        sb.from("invoices").select("*").eq("id", invoice.id).maybeSingle(),
+        sb.from("payments").select("*").eq("id", payment.id).maybeSingle(),
+        sb.from("reservations").select(RES_SELECT).eq("id", invoice.reservation_id).maybeSingle(),
+        sb.from("payments").select("*").eq("invoice_id", invoice.id).order("paid_at", { ascending: true }),
+        sb.from("service_usage").select("service_id,quantity,unit_price").eq("invoice_id", invoice.id),
+        sb.from("services").select("id,name"),
+        sb.from("system_settings").select("key,value").in("key", ["hotel_name", "support_email"])
+      ]);
+      const failure = invoiceRes.error || paymentRes.error || stayRes.error || paymentsRes.error || usageRes.error || servicesRes.error;
+      if (failure) { notify(`Unable to load the latest receipt details: ${failure.message}`, "error"); return; }
+      if (!invoiceRes.data || !paymentRes.data) { notify("This payment receipt is no longer available.", "error"); return; }
+
+      const currentInvoice = invoiceRes.data;
+      const currentPayment = paymentRes.data;
+      if (settingsRes.error) console.warn("Unable to load optional hotel contact details for the receipt:", settingsRes.error);
+      const settings = new Map((settingsRes.data || []).map((setting) => [setting.key, String(setting.value || "").trim()]));
+      const propertyInfo = [
+        settings.get("hotel_name") && settings.get("hotel_name").toLowerCase() !== "lunara hotel & resort"
+          ? settings.get("hotel_name")
+          : "",
+        settings.get("support_email") ? `Contact: ${settings.get("support_email")}` : ""
+      ].filter(Boolean).join(" · ");
+      if (currentPayment.status !== "completed") {
+        notify("This payment is no longer completed. Refresh the payments list before printing.", "error");
+        return;
+      }
+      const stay = stayRes.data || reservation;
+      const transactions = paymentsRes.data || [];
+      const completed = transactions.filter((item) => item.status === "completed");
+      const paidTotal = completed.reduce((sum, item) => sum + Number(item.amount || 0), 0);
+      const balance = Math.max(0, Number(currentInvoice.total) - paidTotal);
+      const serviceNames = new Map((servicesRes.data || []).map((service) => [service.id, service.name]));
+      const charges = (usageRes.data || []).map((usage) => ({
+        label: `${serviceNames.get(usage.service_id) || "Service"} × ${usage.quantity}`,
+        amount: Number(usage.unit_price) * Number(usage.quantity)
+      }));
+      const additionalCharges = charges.reduce((sum, charge) => sum + charge.amount, 0);
+      const roomSubtotal = Math.max(0, Number(currentInvoice.subtotal || 0) - additionalCharges);
+      const chargeRows = stay && nightsOf(stay) > 0
+        ? [[`Room · ${nightsOf(stay)} night(s) @ ${currency(stay.nightly_rate || 0)}`, currency(roomSubtotal)], ...charges.map((charge) => [charge.label, currency(charge.amount)])]
+        : charges.map((charge) => [charge.label, currency(charge.amount)]);
+      const methods = [...new Set(completed.map((item) => humanize(item.method)).filter(Boolean))];
+      const invoiceStatus = humanize(currentInvoice.status);
+
+      printDocument({
+        heading: "Payment receipt",
+        layout: "receipt",
+        reference: `Invoice ${currentInvoice.invoice_number || `#${currentInvoice.id}`}`,
+        propertyInfo,
+        sections: [
+          {
+            title: "Guest information",
+            rows: [
+              ["Guest", stay ? guestName(stay) : "Guest"],
+              ["Contact", stay ? contactOf(stay) : "—"],
+              ["Room", stay ? roomLabel(stay) : "—"],
+              ["Stay", stay ? `${scheduleOf(stay)} · ${nightsOf(stay)} night(s)` : `Reservation ${currentInvoice.reservation_id}`],
+              ...(stay ? [["Guests", guestCountOf(stay)]] : [])
+            ]
+          },
+          {
+            title: "Transaction details",
+            rows: [
+              ["Payment received", currency(currentPayment.amount)],
+              ["Received", currentPayment.paid_at ? formatManilaDateTime(currentPayment.paid_at) : "—"],
+              ["Transaction reference", currentPayment.transaction_reference || currentPayment.reference_number || currentPayment.reference || "—"],
+              ["Invoice status", invoiceStatus],
+              ...(currentInvoice.issued_at ? [["Invoice date", formatManilaDate(currentInvoice.issued_at)]] : [])
+            ]
+          },
+          {
+            title: "Payment summary",
+            rows: [
+              ["Room subtotal", currency(roomSubtotal)],
+              ["Additional charges", currency(additionalCharges)],
+              ["Subtotal", currency(currentInvoice.subtotal ?? currentInvoice.total)],
+              ...(currentInvoice.discount_amount != null ? [["Discount", currency(currentInvoice.discount_amount)]] : []),
+              ...(Number(currentInvoice.tax_amount) > 0 ? [["Tax", currency(currentInvoice.tax_amount)]] : []),
+              ["Total amount", currency(currentInvoice.total), true],
+              ["Payment method", methods.join(", ") || "No payment recorded"],
+              ["Payment status", String(currentInvoice.status || "").toLowerCase() === "void"
+                ? "Void"
+                : balance <= 0.005
+                  ? "Paid"
+                  : paidTotal > 0
+                    ? "Partially paid"
+                    : invoiceStatus],
+              ["Total paid", currency(paidTotal)],
+              ["Balance due", currency(balance), true]
+            ]
+          },
+          {
+            title: "Charges",
+            rows: chargeRows.length ? chargeRows : [["Charge details", "Not available"]]
+          },
+          {
+            title: "Payment transactions",
+            table: {
+              headers: ["Date", "Reference", "Method", "Amount", "Status"],
+              rows: transactions.length ? transactions.map((item) => [
+                item.paid_at ? formatManilaDate(item.paid_at) : "—",
+                item.transaction_reference || item.reference_number || item.reference || "—",
+                humanize(item.method),
+                currency(item.amount),
+                humanize(item.status)
+              ]) : [["No payment yet", "—", "—", "—", "—"]]
+            }
           }
-        }
-      ],
-      footer: "Thank you for staying with LUNARA."
-    });
+        ],
+        footer: balance <= 0.005 ? "PAID IN FULL. Thank you for staying with LUNARA." : "Thank you for staying with LUNARA."
+      });
+    } catch (error) {
+      notify(`Unable to print the receipt: ${error.message}`, "error");
+    }
   }
 
   /* ---------- dashboard overview ---------- */
@@ -936,7 +1004,7 @@
         if (invoice && payment.status === "completed") {
           td.appendChild(
             smallButton("Print receipt", false, () =>
-              printReceipt(payment, invoice, reservation, payments.filter((item) => item.invoice_id === payment.invoice_id))
+              printReceipt(payment, invoice, reservation)
             )
           );
         } else {

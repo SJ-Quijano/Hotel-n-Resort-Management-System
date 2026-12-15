@@ -402,7 +402,150 @@
 }
 
 /* Final 'stay is reserved' card, centered */
-.booking-complete { text-align: center; }
+.booking-complete {
+  max-width: 760px;
+  margin: 0 auto;
+  padding: clamp(18px,4vw,34px);
+  text-align: left;
+}
+
+.lunara-confirmation-document {
+  width: 100%;
+  color: #1c3038;
+  background: #fff;
+  border-top: 5px solid #122b3a;
+  text-align: left;
+}
+
+.confirmation-brand {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding-bottom: 14px;
+  border-bottom: 1.5px solid #c49a5a;
+}
+.confirmation-brand-lockup {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  color: #122b3a;
+}
+.confirmation-brand-lockup strong {
+  display: block;
+  font-size: .78rem;
+  letter-spacing: .14em;
+}
+.confirmation-brand-lockup small {
+  display: block;
+  margin-top: 2px;
+  color: #718087;
+  font-size: .48rem;
+  letter-spacing: .18em;
+}
+.confirmation-mark {
+  display: grid;
+  width: 38px;
+  height: 38px;
+  place-items: center;
+  border: 1px solid #c49a5a;
+  color: #a17d49;
+  font: 600 1.35rem var(--serif);
+}
+.confirmation-status {
+  color: #a17d49;
+  font-size: .58rem;
+  font-weight: 700;
+  letter-spacing: .12em;
+  text-transform: uppercase;
+  text-align: right;
+}
+.confirmation-property-note {
+  margin: 7px 0 14px !important;
+  color: #718087 !important;
+  font-size: .58rem !important;
+}
+.confirmation-grid {
+  display: grid;
+  grid-template-columns: repeat(2,minmax(0,1fr));
+  gap: 24px;
+}
+.confirmation-section h3,
+.confirmation-payment h3 {
+  margin: 0 0 8px;
+  padding-bottom: 6px;
+  border-bottom: 1px solid #e4e6e2;
+  color: #a17d49;
+  font-size: .61rem;
+  letter-spacing: .12em;
+  text-transform: uppercase;
+}
+.confirmation-section dl,
+.confirmation-payment dl {
+  margin: 0;
+}
+.confirmation-section dl div,
+.confirmation-payment dl div {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 5px 0;
+  border-bottom: 1px solid #eef0ed;
+  font-size: .64rem;
+  line-height: 1.35;
+}
+.confirmation-section dt,
+.confirmation-payment dt {
+  flex: 0 0 42%;
+  color: #718087;
+}
+.confirmation-section dd,
+.confirmation-payment dd {
+  margin: 0;
+  color: #1c3038;
+  font-weight: 600;
+  text-align: right;
+  overflow-wrap: anywhere;
+}
+.confirmation-payment {
+  margin-top: 16px;
+}
+.confirmation-payment dl div {
+  padding: 6px 0;
+}
+.confirmation-payment dt {
+  flex-basis: auto;
+}
+.confirmation-payment dt span {
+  color: #718087;
+  font-weight: 400;
+}
+.confirmation-total {
+  border-top: 1.5px solid #c49a5a !important;
+  border-bottom: 0 !important;
+  font-size: .76rem !important;
+  font-weight: 700;
+}
+.confirmation-total dt,
+.confirmation-total dd {
+  color: #122b3a;
+  font-weight: 700;
+}
+.confirmation-footer {
+  margin-top: 12px;
+  padding-top: 11px;
+  border-top: 1px solid #e4e6e2;
+  color: #718087;
+  font: italic .7rem var(--serif);
+  text-align: center;
+}
+.confirmation-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 9px;
+  margin-top: 18px;
+}
 
 /* Space above the gold label */
 .booking-complete .eyebrow { margin-top: 16px; }
@@ -511,6 +654,41 @@
 
   /* Room cards in ONE column */
   .booking-room-grid { grid-template-columns: 1fr; }
+
+  .booking-complete { padding: 16px 12px; }
+  .confirmation-brand { align-items:flex-start; }
+  .confirmation-status { max-width: 130px; }
+  .confirmation-grid { grid-template-columns: 1fr; gap: 12px; }
+  .confirmation-section dl div,
+  .confirmation-payment dl div { font-size: .7rem; }
+  .confirmation-actions { flex-direction: column; }
+  .confirmation-actions .button { width: 100%; }
+}
+
+@media print {
+  @page { size: A4; margin: 14mm; }
+  body.booking-page * { visibility: hidden !important; }
+  body.booking-page #bookingConfirmationDocument,
+  body.booking-page #bookingConfirmationDocument * { visibility: visible !important; }
+  body.booking-page #bookingConfirmationDocument {
+    position: absolute;
+    inset: 0 auto auto 0;
+    width: 182mm;
+    max-width: 182mm;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    border-top: 5mm solid #122b3a;
+    background: #fff;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+  body.booking-page #bookingConfirmationDocument .confirmation-brand {
+    padding: 0 0 16px;
+  }
+  body.booking-page #bookingConfirmationDocument .confirmation-grid {
+    grid-template-columns: repeat(2,minmax(0,1fr));
+  }
 }
  [hidden] { display: none !important; }
  .booking-field-hint { display: block; margin-top: 4px; font-size: 13px; opacity: .7; }

@@ -396,6 +396,11 @@ async function initBookingPage() {
   document.getElementById("checkOutTime").value = settings.default_check_out_time.slice(0, 5);
 
   document.getElementById("stayHere").addEventListener("click", stopReturnCountdown);
+  document.getElementById("printConfirmation").addEventListener("click", () => {
+    window.addEventListener("afterprint", () => document.body.classList.remove("printing-confirmation"), { once: true });
+    document.body.classList.add("printing-confirmation");
+    window.print();
+  });
 
   const checkIn = document.getElementById("checkIn");
   const checkOut = document.getElementById("checkOut");
@@ -578,8 +583,23 @@ async function initBookingPage() {
 
       clearBookingDraft();
       setText("confRef", String(reservationId).slice(0, 8).toUpperCase());
-      setText("confRoom", `${bookingState.room.room_type} · Room ${bookingState.room.room_number}`);
-      setText("confDates", `${formatBookingDate(bookingState.search.checkIn)} - ${formatBookingDate(bookingState.search.checkOut)}`);
+      setText("confGuestName", bookingState.contact.fullName);
+      setText("confGuestEmail", bookingState.contact.email || bookingState.user?.email || "—");
+      setText("confGuestPhone", bookingState.contact.phone);
+      setText("confRoomType", bookingState.room.room_type);
+      setText("confRoomNumber", String(bookingState.room.room_number));
+      setText("confGuests", `${bookingState.search.adults} adult(s) · ${bookingState.search.children} child(ren)`);
+      setText("confCheckIn", formatBookingDate(bookingState.search.checkIn));
+      setText("confCheckOut", formatBookingDate(bookingState.search.checkOut));
+      setText("confArrival", bookingState.search.checkInTime);
+      setText("confDeparture", bookingState.search.checkOutTime);
+      setText("confRequests", bookingState.contact.specialRequests || "None");
+      setText("confStatus", "Reservation received");
+      setText("confNights", `× ${bookingState.search.nights} night(s)`);
+      setText("confRate", bookingCurrency(Number(bookingState.room.nightly_rate)));
+      setText("confNightCount", String(bookingState.search.nights));
+      setText("confSubtotal", bookingCurrency(Number(bookingState.room.nightly_rate) * bookingState.search.nights));
+      setText("confTotal", bookingCurrency(Number(bookingState.room.nightly_rate) * bookingState.search.nights));
       sendConfirmationEmail(reservationId);
       showBookingStep("complete");
       startReturnCountdown();

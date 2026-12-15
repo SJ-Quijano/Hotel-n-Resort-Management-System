@@ -419,9 +419,11 @@ async function renderReservations(content, mode) {
       && (!toFilter.input.value || item[dateField] <= toFilter.input.value)
     );
     tableContainer.replaceChildren();
-    const headers = isStayOperation
-      ? ["Reference", "Guest", "Room", "Stay schedule", "Guests", "Status", "Payment", "Actions"]
-      : ["Reference", "Guest", "Room", "Stay schedule", "Guests", "Status", "Payment", "Actions"];
+    const showActions = activeRole !== "accountant";
+    const headers = [
+      "Reference", "Guest", "Room", "Stay schedule", "Guests", "Status", "Payment",
+      ...(showActions ? ["Actions"] : [])
+    ];
     makeTable(tableContainer, headers, filteredRows, (reservation, row) => {
       const reservationInvoices = invoicesByReservation.get(reservation.id) || [];
       const activeInvoices = reservationInvoices.filter((item) => item.status !== "void");
@@ -501,7 +503,10 @@ async function renderReservations(content, mode) {
         ? currency(invoiceTotals.get(reservation.id))
         : currency(estimatedRoomCharge + serviceCharge);
       const paidRow = activeInvoices.reduce((sum, item) => sum + (paidByInvoice.get(item.id) || 0), 0);
-      const paymentCell = cellWithLines(row, [`Total: ${total}`, `Paid: ${currency(paidRow)}`]);
+      const paymentLines = activeRole === "accountant"
+        ? [`Total: ${total}`]
+        : [`Total: ${total}`, `Paid: ${currency(paidRow)}`];
+      const paymentCell = cellWithLines(row, paymentLines);
       paymentCell.style.textAlign = "left";
       if (mode === "cancel") return;
       const actions = document.createElement("td");
@@ -619,7 +624,7 @@ async function renderReservations(content, mode) {
           actions.appendChild(button);
         }
       }
-      row.appendChild(actions);
+      if (showActions) row.appendChild(actions);
     });
   };
   [statusFilter.input, fromFilter.input, toFilter.input].forEach((input) => input.addEventListener("change", drawTable));

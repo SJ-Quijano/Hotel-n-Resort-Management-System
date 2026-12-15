@@ -169,19 +169,70 @@
       </section>
 
       <section class="booking-step panel booking-complete" data-step="complete" id="stepComplete" hidden>
-        <div class="booking-confirm-mark" aria-hidden="true">✓</div>
-        <p class="eyebrow">YOUR STAY IS RESERVED</p>
-        <h2>We can’t wait to welcome you.</h2>
-        <div id="confirmationDetails" class="booking-confirmation-details">
-          <p>Your reservation reference is <strong id="confRef"></strong>.</p>
-          <p id="confRoom"></p>
-          <p id="confDates"></p>
-          <p>Payment is due at the property</p>
-        </div>
+        <article class="lunara-confirmation-document" id="bookingConfirmationDocument" aria-label="LUNARA reservation confirmation">
+          <header class="confirmation-brand">
+            <div class="confirmation-brand-lockup">
+              <span class="confirmation-mark" aria-hidden="true">L</span>
+              <div>
+                <strong>LUNARA</strong>
+                <small>HOTEL &amp; RESORT</small>
+              </div>
+            </div>
+            <div class="confirmation-status">Reservation confirmed</div>
+          </header>
+
+          <p class="confirmation-property-note">Address not configured · Phone not configured · Email not configured</p>
+
+          <div class="confirmation-grid">
+            <section class="confirmation-section">
+              <h3>Guest information</h3>
+              <dl>
+                <div><dt>Full name</dt><dd id="confGuestName">—</dd></div>
+                <div><dt>Email address</dt><dd id="confGuestEmail">—</dd></div>
+                <div><dt>Contact number</dt><dd id="confGuestPhone">—</dd></div>
+              </dl>
+            </section>
+
+            <section class="confirmation-section">
+              <h3>Reservation details</h3>
+              <dl>
+                <div><dt>Room type</dt><dd id="confRoomType">—</dd></div>
+                <div><dt>Room number</dt><dd id="confRoomNumber">—</dd></div>
+                <div><dt>Guests</dt><dd id="confGuests">—</dd></div>
+                <div><dt>Check-in date</dt><dd id="confCheckIn">—</dd></div>
+                <div><dt>Check-out date</dt><dd id="confCheckOut">—</dd></div>
+                <div><dt>Arrival time</dt><dd id="confArrival">—</dd></div>
+                <div><dt>Departure time</dt><dd id="confDeparture">—</dd></div>
+                <div><dt>Reference</dt><dd id="confRef">—</dd></div>
+                <div><dt>Special requests</dt><dd id="confRequests">None</dd></div>
+                <div><dt>Booking status</dt><dd id="confStatus">Confirmed</dd></div>
+              </dl>
+            </section>
+          </div>
+
+          <section class="confirmation-payment">
+            <h3>Payment summary</h3>
+            <dl>
+              <div><dt>Room rate <span id="confNights">/ night</span></dt><dd id="confRate">—</dd></div>
+              <div><dt>Number of nights</dt><dd id="confNightCount">—</dd></div>
+              <div><dt>Subtotal</dt><dd id="confSubtotal">—</dd></div>
+              <div><dt>Additional charges</dt><dd>₱0.00</dd></div>
+              <div><dt>Discounts</dt><dd>₱0.00</dd></div>
+              <div><dt>Payment method</dt><dd>Pay at the property</dd></div>
+              <div><dt>Payment status</dt><dd id="confPaymentStatus">Unpaid — due at the property</dd></div>
+              <div class="confirmation-total"><dt>Total amount</dt><dd id="confTotal">—</dd></div>
+            </dl>
+          </section>
+
+          <footer class="confirmation-footer">Thank you for choosing LUNARA. We look forward to welcoming you.</footer>
+        </article>
         <p class="booking-help" id="emailNote" role="status" aria-live="polite" hidden></p>
         <p id="redirectNote" role="status" aria-live="polite" hidden>Taking you back to <span id="redirectWhere"></span> in <span id="redirectSeconds"></span> <span id="redirectUnit">seconds</span>…</p>
-        <a class="button button-primary" id="doneLink" href="home.html" data-member-text="Back to my dashboard">Back to home</a>
-        <button class="button button-outline" type="button" id="stayHere" hidden>Stay on this page</button>
+        <div class="confirmation-actions">
+          <button class="button button-outline" type="button" id="printConfirmation">Print / save receipt</button>
+          <a class="button button-primary" id="doneLink" href="home.html" data-member-text="Back to my dashboard">Back to home</a>
+          <button class="button button-outline" type="button" id="stayHere" hidden>Stay on this page</button>
+        </div>
       </section>
     </div>
   </main>

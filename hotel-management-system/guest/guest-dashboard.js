@@ -452,6 +452,163 @@ function changeForm(id) {
 }
 
 // Open an invoice or paid receipt dialog.
+async function printGuestReceipt(invoiceId, button) {
+  if (typeof printDocument !== "function") {
+    toast("Printing is unavailable: the shared receipt template did not load.");
+    return;
+  }
+  button.disabled = true;
+  try {
+    const invoiceSnapshot = state.invoices.find((item) => String(item.id) === String(invoiceId));
+    if (!invoiceSnapshot) {
+      toast("This invoice is no longer available.");
+      return;
+    }
+    const [invoiceRes, paymentRes, reservationRes, guestRes, profileRes, usageRes, servicesRes, settingsRes] = await Promise.all([
+      sb.from("invoices").select("*").eq("id", invoiceId).maybeSingle(),
+      sb.from("payments").select("*").eq("invoice_id", invoiceId).order("paid_at", { ascending: true }),
+      sb.from("reservations").select("*, rooms(room_number, room_types(name))").eq("id", invoiceSnapshot.reservation_id).maybeSingle(),
+      sb.from("guests").select("full_name,email,phone").eq("id", state.guest.id).maybeSingle(),
+      sb.from("profiles").select("full_name,email,phone").eq("id", state.uid).maybeSingle(),
+      sb.from("service_usage").select("service_id,quantity,unit_price").eq("invoice_id", invoiceId),
+      sb.from("services").select("id,name"),
+      sb.from("system_settings").select("key,value").in("key", ["hotel_name", "support_email"])
+    ]);
+    const failure = invoiceRes.error || paymentRes.error || reservationRes.error || guestRes.error || profileRes.error;
+    if (failure) {
+      console.error("Unable to load current receipt information:", failure);
+      toast(`Unable to load the latest receipt information: ${failure.message}`);
+      return;
+    }
+    if (usageRes.error) console.error("Unable to load guest receipt charge details:", usageRes.error);
+    if (servicesRes.error) console.error("Unable to load guest receipt service names:", servicesRes.error);
+    if (settingsRes.error) console.warn("Unable to load optional hotel contact details for the receipt:", settingsRes.error);
+    const invoice = invoiceRes.data;
+    if (!invoice) {
+      toast("This invoice is no longer available.");
+      return;
+    }
+    const reservation = reservationRes.data;
+    const guest = guestRes.data || state.guest || {};
+    const profile = profileRes.data || state.profile || {};
+    const transactions = paymentRes.data || [];
+    const payments = transactions.filter((item) =>
+      PAID_PAYMENT_STATUSES.includes(String(item.status || "").toLowerCase())
+    );
+    const total = Number(invoice.total || 0);
+    const paid = payments.reduce((sum, item) => sum + Number(item.amount || 0), 0);
+    const balance = Math.max(0, total - paid);
+    const invoiceStatus = String(invoice.status || "").toLowerCase();
+    const paymentStatus = invoiceStatus === "void"
+      ? "Void"
+      : total > 0 && paid >= total
+        ? "Paid"
+        : paid > 0
+          ? "Partially paid"
+          : "Unpaid — due at the property";
+    const methods = [...new Set(transactions.map((item) =>
+      String(item.method || "").replace(/_/g, " ").replace(/\b\w/g, (letter) => letter.toUpperCase())
+    ).filter(Boolean))];
+    const serviceNames = new Map((servicesRes.data || []).map((service) => [service.id, service.name]));
+    const chargeItems = (usageRes.data || []).map((usage) => ({
+      label: `${serviceNames.get(usage.service_id) || "Service"} × ${usage.quantity}`,
+      amount: Number(usage.unit_price) * Number(usage.quantity)
+    }));
+    const additionalChargeTotal = chargeItems.reduce((sum, item) => sum + item.amount, 0);
+    const chargeItemizationAvailable = !usageRes.error;
+    const additionalCharges = chargeItemizationAvailable
+      ? money(additionalChargeTotal)
+      : invoice.additional_charges == null
+        ? "Itemization unavailable"
+        : money(invoice.additional_charges);
+    const room = reservation?.rooms;
+    const settings = new Map((settingsRes.data || []).map((setting) => [setting.key, String(setting.value || "").trim()]));
+    const propertyInfo = [
+      settings.get("hotel_name") && settings.get("hotel_name").toLowerCase() !== "lunara hotel & resort"
+        ? settings.get("hotel_name")
+        : "",
+      settings.get("support_email") ? `Contact: ${settings.get("support_email")}` : ""
+    ].filter(Boolean).join(" · ");
+    const transactionRows = transactions.map((item) => [
+      item.paid_at ? fmtDate(item.paid_at.slice(0, 10)) : "—",
+      item.transaction_reference || item.reference_number || item.reference || "—",
+      String(item.method || "—").replace(/_/g, " ").replace(/\b\w/g, (letter) => letter.toUpperCase()),
+      money(item.amount),
+      String(item.status || "—").replace(/_/g, " ").replace(/\b\w/g, (letter) => letter.toUpperCase())
+    ]);
+
+    printDocument({
+      layout: "receipt",
+      heading: invoiceStatus === "paid" || paymentStatus === "Paid" ? "Payment receipt" : "Invoice",
+      reference: `Invoice ${invoice.invoice_number || `#${invoice.id}`}${invoice.issued_at ? ` · ${fmtDate(invoice.issued_at.slice(0, 10))}` : ""}`,
+      propertyInfo,
+      sections: [
+        {
+          title: "Guest information",
+          rows: [
+            ["Guest name", guest.full_name || profile.full_name || state.email],
+            ["Email address", guest.email || profile.email || state.email],
+            ["Contact number", guest.phone || profile.phone || "—"]
+          ]
+        },
+        {
+          title: "Reservation details",
+          rows: reservation
+            ? [
+                ["Room", room ? `${room.room_number} · ${room.room_types?.name || "Room"}` : "—"],
+                ["Check-in", fmtDate(reservation.check_in)],
+                ["Check-out", fmtDate(reservation.check_out)],
+                ["Nights", String(nightsBetween(reservation.check_in, reservation.check_out))],
+                ["Guests", `${reservation.adults ?? 0} adult(s) · ${reservation.children ?? 0} child(ren)`],
+                ...(reservation.check_in_time ? [["Arrival time", fmtTime(reservation.check_in_time)]] : []),
+                ...(reservation.check_out_time ? [["Departure time", fmtTime(reservation.check_out_time)]] : []),
+                ["Reservation status", labelOf(String(reservation.status || "—"))]
+              ]
+            : [["Reservation", String(invoice.reservation_id)]]
+        },
+        {
+          title: "Payment summary",
+          rows: [
+            ...(reservation && chargeItemizationAvailable
+              ? [["Room subtotal", money(Math.max(0, Number(invoice.subtotal ?? invoice.total) - additionalChargeTotal))]]
+              : []),
+            ["Subtotal", money(invoice.subtotal ?? invoice.total)],
+            ["Additional charges", additionalCharges],
+            ...(invoice.discount_amount != null ? [["Discount", money(invoice.discount_amount)]] : []),
+            ...(Number(invoice.tax_amount) > 0 ? [["Tax", money(invoice.tax_amount)]] : []),
+            ["Total amount", money(total), true],
+            ["Payment method", methods.join(", ") || "No payment recorded"],
+            ["Payment status", paymentStatus],
+            ["Amount paid", money(paid)],
+            ["Balance due", money(balance), true]
+          ]
+        },
+        {
+          title: "Additional charge details",
+          rows: chargeItemizationAvailable
+            ? chargeItems.length
+              ? chargeItems.map((item) => [item.label, money(item.amount)])
+              : [["No additional charges", money(0)]]
+            : [["Itemization", additionalCharges]]
+        },
+        {
+          title: "Payment transactions",
+          table: {
+            headers: ["Date", "Reference", "Method", "Amount", "Status"],
+            rows: transactionRows.length ? transactionRows : [["No payment yet", "—", "—", "—", "—"]]
+          }
+        }
+      ],
+      footer: "Thank you for staying with LUNARA."
+    });
+  } catch (error) {
+    console.error("Unable to print guest receipt:", error);
+    toast(`Unable to print the receipt: ${error.message}`);
+  } finally {
+    button.disabled = false;
+  }
+}
+
 function showReceipt(invoiceId) {
   const inv = state.invoices.find((i) => String(i.id) === String(invoiceId));
   if (!inv) return;
@@ -459,23 +616,31 @@ function showReceipt(invoiceId) {
   const ps = payState(inv);
   const payments = state.payments.filter((p) => p.invoice_id === inv.id && PAID_PAYMENT_STATUSES.includes(String(p.status || "").toLowerCase()));
   openModal(`<div class="receipt">
-    <h2>${ps === "paid" ? "Receipt" : "Invoice"} ${esc(inv.invoice_number || `#${inv.id}`)}</h2>
-    <p><b>${esc(state.guest?.full_name || state.email)}</b></p>
-    ${res ? `<p>${esc(roomLabel(res))}<br>${fmtDate(res.check_in)} → ${fmtDate(res.check_out)} (${nightsBetween(res.check_in, res.check_out)} nights)</p>` : ""}
-    <dl>
+    <div class="receipt-brand">
+      <span class="receipt-mark" aria-hidden="true">L</span>
+      <span>LUNARA<small>HOTEL &amp; RESORT</small></span>
+    </div>
+    <div class="receipt-heading">
+      <p>Official guest document</p>
+      <h2>${ps === "paid" ? "Payment receipt" : "Invoice"} <span>${esc(inv.invoice_number || `#${inv.id}`)}</span></h2>
+    </div>
+    <div class="receipt-guest">
+      <p><span>Guest</span><b>${esc(state.guest?.full_name || state.email)}</b></p>
+      ${res ? `<p><span>Stay</span><b>${esc(roomLabel(res))}</b><small>${fmtDate(res.check_in)} → ${fmtDate(res.check_out)} (${nightsBetween(res.check_in, res.check_out)} nights)</small></p>` : ""}
+    </div>
+    <dl class="receipt-summary">
       <dt>Subtotal</dt><dd>${money(inv.subtotal ?? inv.total)}</dd>
       ${Number(inv.tax_amount) ? `<dt>Tax</dt><dd>${money(inv.tax_amount)}</dd>` : ""}
-      <dt><b>Total</b></dt><dd><b>${money(inv.total)}</b></dd>
+      <dt class="receipt-total">Total</dt><dd class="receipt-total">${money(inv.total)}</dd>
       <dt>Paid</dt><dd>${money(paidOn(inv))}</dd>
-      <dt>Status</dt><dd><span class="badge ${ps}">${labelOf(ps)}</span></dd>
+      <dt>Status</dt><dd><span class="receipt-status ${ps}">${labelOf(ps)}</span></dd>
     </dl>
-    ${payments.length ? `<p class="muted">Payments: ${payments.map((p) => `${money(p.amount)} via ${esc(p.method || "n/a")}${p.paid_at ? ` on ${fmtDate(p.paid_at.slice(0, 10))}` : ""}`).join("; ")}</p>` : ""}
+    ${payments.length ? `<div class="receipt-payments"><p>Payments</p>${payments.map((p) => `<div><span>${esc(p.method || "n/a")}${p.paid_at ? ` · ${fmtDate(p.paid_at.slice(0, 10))}` : ""}</span><b>${money(p.amount)}</b></div>`).join("")}</div>` : ""}
+    <p class="receipt-footer">Thank you for staying with LUNARA.</p>
   </div>
   <button class="btn primary no-print" id="printBtn">Download / Print</button>`);
-  $("#printBtn").onclick = () => {
-    document.body.classList.add("print-receipt");
-    window.addEventListener("afterprint", () => document.body.classList.remove("print-receipt"), { once: true });
-    window.print();
+  $("#printBtn").onclick = (event) => {
+    printGuestReceipt(invoiceId, event.currentTarget);
   };
 }
 
