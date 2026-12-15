@@ -1,0 +1,627 @@
+:root {
+  --staff-navy: #122b3a;
+  --staff-navy-light: #1e4051;
+  --staff-gold: #c49a5a;
+  --staff-paper: #f5f4f0;
+  --staff-ink: #1c3038;
+  --staff-muted: #718087;
+  --staff-line: #e4e6e2;
+  --staff-shadow: 0 10px 28px rgba(18, 43, 58, .055);
+  --staff-tab-transition: background-color 180ms ease, color 180ms ease,
+    border-color 180ms ease, box-shadow 220ms ease, transform 180ms ease;
+  --staff-focus-transition: outline-color 180ms ease, box-shadow 180ms ease;
+}
+
+body.lunara-staff {
+  background: var(--staff-paper);
+  color: var(--staff-ink);
+  font-family: "DM Sans", "Segoe UI", Arial, sans-serif;
+}
+
+.lunara-staff .app-shell,
+.lunara-staff .adm-shell,
+.lunara-staff .hk-shell,
+.lunara-staff .mt-shell {
+  min-height: 100vh;
+}
+
+.lunara-staff .sidebar,
+.lunara-staff .adm-side,
+.lunara-staff .hk-sidebar,
+.lunara-staff .mt-sidebar {
+  position: sticky;
+  top: 0;
+  width: 248px;
+  height: 100vh;
+  flex: 0 0 248px;
+  padding: 25px 15px 18px;
+  color: #fff;
+  background: var(--staff-navy);
+}
+
+.lunara-staff .sidebar,
+.lunara-staff .adm-side,
+.lunara-staff .hk-sidebar,
+.lunara-staff .mt-sidebar,
+.lunara-staff .lunara-staff-sidebar-inner {
+  display: flex;
+  flex-direction: column;
+}
+
+.lunara-staff .sidebar .brand,
+.lunara-staff .adm-brand,
+.lunara-staff .hk-brand,
+.lunara-staff .mt-brand {
+  min-height: 38px;
+  align-items: center;
+  margin: 0 8px 37px;
+  color: #fff;
+  font-family: "DM Sans", "Segoe UI", Arial, sans-serif;
+  font-size: .86rem;
+  font-weight: 700;
+  letter-spacing: .12em;
+}
+
+.lunara-staff .brand-mark,
+.lunara-staff .adm-mark,
+.lunara-staff .hk-brand-mark,
+.lunara-staff .mt-brand-mark {
+  width: 38px;
+  height: 38px;
+  border: 1px solid var(--staff-gold);
+  border-radius: 0;
+  color: var(--staff-gold);
+  font: 600 1.35rem "Playfair Display", Georgia, serif;
+}
+
+.lunara-staff .brand small,
+.lunara-staff .adm-brand small,
+.lunara-staff .hk-brand small,
+.lunara-staff .mt-brand small {
+  color: #a8b8bf;
+  font-size: .58rem;
+  letter-spacing: .18em;
+}
+
+.lunara-staff .nav-label,
+.lunara-staff .adm-label,
+.lunara-staff .hk-nav-label,
+.lunara-staff .mt-nav-label {
+  color: #8ea0a7;
+  font-size: .64rem;
+  font-weight: 700;
+  letter-spacing: .17em;
+}
+
+.lunara-staff #nav,
+.lunara-staff .hk-nav,
+.lunara-staff .mt-nav {
+  min-height: 0;
+  min-width: 0;
+  flex: 1 1 auto;
+  overflow-x: hidden;
+  overflow-y: auto;
+  align-content: start;
+}
+
+.lunara-staff .nav-item,
+.lunara-staff .hk-nav a,
+.lunara-staff .hk-nav button,
+.lunara-staff .mt-nav a,
+.lunara-staff .mt-nav button,
+.lunara-staff #nav button {
+  min-height: 42px;
+  border: 0;
+  border-radius: 5px;
+  color: #cbd6da;
+  background: transparent;
+  font: 500 .84rem/1 "DM Sans", "Segoe UI", Arial, sans-serif;
+  text-decoration: none;
+}
+
+.lunara-staff .nav-item:hover,
+.lunara-staff .nav-item.active,
+.lunara-staff .hk-nav a:hover,
+.lunara-staff .hk-nav a.active,
+.lunara-staff .mt-nav a:hover,
+.lunara-staff .mt-nav a.active,
+.lunara-staff #nav button:hover,
+.lunara-staff #nav button.active {
+  color: #fff;
+  background: rgba(255, 255, 255, .12);
+}
+
+.lunara-staff .nav-item.active,
+.lunara-staff .hk-nav a.active,
+.lunara-staff .mt-nav a.active,
+.lunara-staff #nav button.active {
+  box-shadow: inset 3px 0 0 var(--staff-gold);
+}
+
+.lunara-staff .lunara-staff-logout-block,
+.lunara-staff .adm-foot {
+  flex: 0 0 auto;
+  margin-top: auto;
+  padding: 14px 0 0;
+  border-top: 1px solid rgba(255, 255, 255, .16);
+  background: transparent;
+}
+
+.lunara-staff .lunara-staff-logout,
+.lunara-staff .adm-foot .role-logout-button {
+  display: flex;
+  width: 100%;
+  min-height: 40px;
+  height: 40px;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid #cfd6d2;
+  border-radius: 6px;
+  color: var(--staff-navy);
+  background: #fff;
+  font: 700 .84rem/1 "DM Sans", "Segoe UI", Arial, sans-serif;
+  cursor: pointer;
+}
+
+.lunara-staff .lunara-staff-logout:hover:not(:disabled),
+.lunara-staff .adm-foot .role-logout-button:hover:not(:disabled) {
+  border-color: var(--staff-gold);
+  background: #f7f4ed;
+  color: var(--staff-navy);
+}
+
+.lunara-staff .sidebar-foot,
+.lunara-staff .hk-sidebar-foot,
+.lunara-staff .mt-sidebar-foot,
+.lunara-staff .status-dot,
+.lunara-staff .hk-footer,
+.lunara-staff .mt-footer,
+.lunara-staff .rc-footer,
+.lunara-staff .lunara-staff-system-label {
+  display: none !important;
+}
+
+.lunara-staff .main,
+.lunara-staff .adm-main,
+.lunara-staff .hk-main,
+.lunara-staff .mt-main {
+  min-width: 0;
+  max-width: 1540px;
+  margin: 0 auto;
+  padding: 26px clamp(18px, 3.8vw, 52px) 28px;
+  background: var(--staff-paper);
+}
+
+.lunara-staff .staff-topbar,
+.lunara-staff .topbar,
+.lunara-staff .adm-top,
+.lunara-staff .hk-topbar,
+.lunara-staff .mt-topbar {
+  display: flex;
+  min-height: 86px;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 20px;
+  padding: 16px 20px;
+  border: 1px solid rgba(24, 49, 60, .07);
+  border-radius: 10px;
+  background: #fff;
+  box-shadow: var(--staff-shadow);
+}
+
+.lunara-staff .staff-topbar-copy,
+.lunara-staff .topbar > div:first-child,
+.lunara-staff .adm-who,
+.lunara-staff .hk-topbar > div,
+.lunara-staff .mt-topbar > div {
+  min-width: 0;
+}
+
+.lunara-staff .eyebrow,
+.lunara-staff .hk-eyebrow,
+.lunara-staff .mt-eyebrow,
+.lunara-staff .adm-eyebrow,
+.lunara-staff .panel-kicker,
+.lunara-staff .mt-kicker {
+  color: var(--staff-gold) !important;
+  font-size: .66rem;
+  font-weight: 800;
+  letter-spacing: .16em;
+  text-transform: uppercase;
+}
+
+.lunara-staff .who,
+.lunara-staff .hk-greeting,
+.lunara-staff .mt-greeting,
+.lunara-staff .adm-who > div:not(.adm-eyebrow) {
+  margin: 5px 0 0;
+  color: var(--staff-muted);
+  font-size: .88rem;
+}
+
+.lunara-staff .who strong,
+.lunara-staff .hk-greeting strong,
+.lunara-staff .mt-greeting strong,
+.lunara-staff .adm-who strong,
+.lunara-staff #userName {
+  color: var(--staff-ink);
+  font-weight: 800;
+}
+
+.lunara-staff .badge,
+.lunara-staff .adm-badge,
+.lunara-staff .hk-role-badge,
+.lunara-staff .mt-role-badge {
+  display: inline-flex;
+  min-height: 32px;
+  align-items: center;
+  border: 1px solid #e6d9c0;
+  border-radius: 999px;
+  color: #89662f;
+  background: #f7f0e2;
+  font-size: .73rem;
+  font-weight: 700;
+  text-transform: capitalize;
+  white-space: nowrap;
+}
+
+.lunara-staff .lunara-staff-menu {
+  display: none;
+  width: 40px;
+  min-height: 40px;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid var(--staff-line);
+  border-radius: 8px;
+  color: var(--staff-navy);
+  background: #fff;
+  cursor: pointer;
+}
+
+.lunara-staff h1,
+.lunara-staff h2,
+.lunara-staff h3 {
+  color: var(--staff-navy);
+  font-family: "Playfair Display", Georgia, serif;
+}
+
+.lunara-staff .panel,
+.lunara-staff .adm-panel,
+.lunara-staff .hk-panel,
+.lunara-staff .mt-panel,
+.lunara-staff .adm-stat,
+.lunara-staff .stat-card,
+.lunara-staff .room-card,
+.lunara-staff .card {
+  border: 1px solid rgba(24, 49, 60, .07);
+  border-radius: 9px;
+  background: #fff;
+  box-shadow: var(--staff-shadow);
+}
+
+.lunara-staff .page-intro,
+.lunara-staff .mt-hero {
+  align-items: center;
+  margin-bottom: 20px;
+  padding: clamp(18px, 3vw, 24px);
+  border: 1px solid rgba(24, 49, 60, .07);
+  border-radius: 10px;
+  color: var(--staff-ink);
+  background: #fff;
+  box-shadow: var(--staff-shadow);
+}
+
+.lunara-staff .page-intro .hk-eyebrow,
+.lunara-staff .mt-hero .mt-eyebrow {
+  color: var(--staff-gold) !important;
+}
+
+.lunara-staff .page-intro h1,
+.lunara-staff .mt-hero h1 {
+  color: var(--staff-navy);
+  font-family: "Playfair Display", Georgia, serif;
+}
+
+.lunara-staff .page-intro > div > p:last-child,
+.lunara-staff .mt-hero > div > p:last-child {
+  color: var(--staff-muted);
+}
+
+.lunara-staff .button,
+.lunara-staff .btn,
+.lunara-staff .adm-btn,
+.lunara-staff .hk-button,
+.lunara-staff .mt-button {
+  min-height: 40px;
+  border-radius: 6px;
+  font: 700 .8rem/1 "DM Sans", "Segoe UI", Arial, sans-serif;
+}
+
+.lunara-staff .button-primary,
+.lunara-staff .btn.primary,
+.lunara-staff .adm-btn.primary,
+.lunara-staff .hk-button-primary,
+.lunara-staff .mt-button-primary {
+  border-color: var(--staff-navy);
+  color: #fff;
+  background: var(--staff-navy);
+}
+
+.lunara-staff .table-wrap,
+.lunara-staff .adm-table,
+.lunara-staff .mt-table-wrap {
+  width: 100%;
+  overflow-x: auto;
+  border-radius: 6px;
+}
+
+.lunara-staff table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: .82rem;
+}
+
+.lunara-staff th {
+  position: sticky;
+  top: 0;
+  border-bottom: 1px solid var(--staff-line);
+  color: var(--staff-muted);
+  background: #fcfcfa;
+  font-size: .68rem;
+  font-weight: 800;
+  letter-spacing: .07em;
+  text-transform: uppercase;
+}
+
+.lunara-staff th,
+.lunara-staff td {
+  padding: 12px 10px;
+  border-bottom: 1px solid #edf0ed;
+  vertical-align: middle;
+}
+
+.lunara-staff tbody tr:hover {
+  background: #fcfcfa;
+}
+
+.lunara-staff input,
+.lunara-staff select,
+.lunara-staff textarea {
+  border: 1px solid #dce1de;
+  border-radius: 6px;
+  color: var(--staff-ink);
+  background: #fff;
+  font-family: "DM Sans", "Segoe UI", Arial, sans-serif;
+}
+
+.lunara-staff input:focus,
+.lunara-staff select:focus,
+.lunara-staff textarea:focus {
+  border-color: var(--staff-gold);
+  outline: 2px solid rgba(196, 154, 90, .24);
+}
+
+.lunara-staff .toast,
+.lunara-staff .hk-toast,
+.lunara-staff .mt-toast,
+.lunara-staff .adm-notice {
+  border-radius: 7px;
+  box-shadow: 0 8px 24px rgba(18, 43, 58, .14);
+}
+
+.lunara-staff .staff-role-pill,
+.lunara-staff .adm-role-pill {
+  display: inline-flex;
+  min-height: 30px;
+  align-items: center;
+  padding: 5px 10px;
+  border: 1px solid #e6d9c0;
+  border-radius: 999px;
+  color: #89662f;
+  background: #f7f0e2;
+  font-size: .72rem;
+  font-weight: 700;
+  text-transform: capitalize;
+  white-space: nowrap;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .lunara-staff .nav-item,
+  .lunara-staff .hk-nav a,
+  .lunara-staff .hk-nav button,
+  .lunara-staff .mt-nav a,
+  .lunara-staff .mt-nav button,
+  .lunara-staff #nav button,
+  .lunara-staff #pageTabs > a,
+  .lunara-staff #pageTabs > button,
+  .lunara-staff .subnav-item {
+    transition: var(--staff-tab-transition);
+  }
+
+  .lunara-staff .nav-item:hover,
+  .lunara-staff .hk-nav a:hover,
+  .lunara-staff .hk-nav button:hover,
+  .lunara-staff .mt-nav a:hover,
+  .lunara-staff .mt-nav button:hover,
+  .lunara-staff #nav button:hover,
+  .lunara-staff #pageTabs > a:hover,
+  .lunara-staff #pageTabs > button:hover,
+  .lunara-staff .subnav-item:hover {
+    transform: translateX(3px);
+  }
+
+  .lunara-staff .nav-item:active,
+  .lunara-staff .hk-nav a:active,
+  .lunara-staff .hk-nav button:active,
+  .lunara-staff .mt-nav a:active,
+  .lunara-staff .mt-nav button:active,
+  .lunara-staff #nav button:active,
+  .lunara-staff #pageTabs > a:active,
+  .lunara-staff #pageTabs > button:active,
+  .lunara-staff .subnav-item:active {
+    transform: scale(.97);
+  }
+
+  .lunara-staff .nav-icon,
+  .lunara-staff .hk-nav a > span,
+  .lunara-staff .hk-nav button > span,
+  .lunara-staff .mt-nav a > span,
+  .lunara-staff .mt-nav button > span {
+    transition: transform 180ms ease, opacity 180ms ease;
+  }
+
+  .lunara-staff .nav-item:hover .nav-icon,
+  .lunara-staff .hk-nav a:hover > span,
+  .lunara-staff .hk-nav button:hover > span,
+  .lunara-staff .mt-nav a:hover > span,
+  .lunara-staff .mt-nav button:hover > span {
+    transform: scale(1.08);
+  }
+
+  .lunara-staff .nav-item.active,
+  .lunara-staff .hk-nav a.active,
+  .lunara-staff .mt-nav a.active,
+  .lunara-staff #nav button.active {
+    transition: var(--staff-tab-transition);
+  }
+
+  .lunara-staff .lunara-staff-logout,
+  .lunara-staff .adm-foot .role-logout-button {
+    transition: background-color 180ms ease, border-color 180ms ease,
+      color 180ms ease, box-shadow 180ms ease;
+  }
+
+  .lunara-staff .nav-item:focus-visible,
+  .lunara-staff .hk-nav a:focus-visible,
+  .lunara-staff .hk-nav button:focus-visible,
+  .lunara-staff .mt-nav a:focus-visible,
+  .lunara-staff .mt-nav button:focus-visible,
+  .lunara-staff #nav button:focus-visible,
+  .lunara-staff #pageTabs > a:focus-visible,
+  .lunara-staff #pageTabs > button:focus-visible,
+  .lunara-staff .subnav-item:focus-visible,
+  .lunara-staff .lunara-staff-logout:focus-visible,
+  .lunara-staff .adm-foot .role-logout-button:focus-visible {
+    outline: 2px solid var(--staff-gold);
+    outline-offset: 2px;
+    transition: var(--staff-focus-transition);
+  }
+
+  .lunara-staff #content > *,
+  .lunara-staff .hk-main [data-page]:not([hidden]),
+  .lunara-staff .mt-main [data-page]:not([hidden]) {
+    animation: lunara-staff-content-enter 220ms ease both;
+  }
+
+  @keyframes lunara-staff-content-enter {
+    from {
+      opacity: 0;
+      transform: translateY(6px);
+    }
+
+    to {
+      opacity: 1;
+      transform: translateY(0);
+    }
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .lunara-staff .nav-item,
+  .lunara-staff .hk-nav a,
+  .lunara-staff .hk-nav button,
+  .lunara-staff .mt-nav a,
+  .lunara-staff .mt-nav button,
+  .lunara-staff #nav button,
+  .lunara-staff #pageTabs > a,
+  .lunara-staff #pageTabs > button,
+  .lunara-staff .subnav-item,
+  .lunara-staff .nav-icon,
+  .lunara-staff .hk-nav a > span,
+  .lunara-staff .hk-nav button > span,
+  .lunara-staff .mt-nav a > span,
+  .lunara-staff .mt-nav button > span,
+  .lunara-staff .lunara-staff-logout,
+  .lunara-staff .adm-foot .role-logout-button {
+    transition: none;
+  }
+
+  .lunara-staff #content > *,
+  .lunara-staff .hk-main [data-page]:not([hidden]),
+  .lunara-staff .mt-main [data-page]:not([hidden]) {
+    animation: none;
+  }
+
+  .lunara-staff .sidebar,
+  .lunara-staff .adm-side,
+  .lunara-staff .hk-sidebar,
+  .lunara-staff .mt-sidebar {
+    transition: none;
+  }
+}
+
+@media (max-width: 760px) {
+  .lunara-staff .app-shell,
+  .lunara-staff .adm-shell,
+  .lunara-staff .hk-shell,
+  .lunara-staff .mt-shell {
+    display: block;
+  }
+
+  .lunara-staff .sidebar,
+  .lunara-staff .adm-side,
+  .lunara-staff .hk-sidebar,
+  .lunara-staff .mt-sidebar {
+    position: fixed;
+    z-index: 100;
+    top: 0;
+    bottom: 0;
+    left: 0;
+    width: 248px;
+    height: 100vh;
+    transform: translateX(-105%);
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    .lunara-staff .sidebar,
+    .lunara-staff .adm-side,
+    .lunara-staff .hk-sidebar,
+    .lunara-staff .mt-sidebar {
+      transition: transform 250ms ease;
+    }
+  }
+
+  .lunara-staff.lunara-staff-sidebar-open .sidebar,
+  .lunara-staff.lunara-staff-sidebar-open .adm-side,
+  .lunara-staff.lunara-staff-sidebar-open .hk-sidebar,
+  .lunara-staff.lunara-staff-sidebar-open .mt-sidebar {
+    transform: translateX(0);
+  }
+
+  .lunara-staff .lunara-staff-menu {
+    display: inline-flex;
+  }
+
+  .lunara-staff .staff-topbar,
+  .lunara-staff .topbar,
+  .lunara-staff .adm-top,
+  .lunara-staff .hk-topbar,
+  .lunara-staff .mt-topbar {
+    align-items: flex-start;
+    flex-wrap: wrap;
+  }
+
+  .lunara-staff .main,
+  .lunara-staff .adm-main,
+  .lunara-staff .hk-main,
+  .lunara-staff .mt-main {
+    width: 100%;
+    padding: 18px 15px 24px;
+  }
+
+  .lunara-staff .page-intro,
+  .lunara-staff .mt-hero {
+    align-items: flex-start;
+  }
+}

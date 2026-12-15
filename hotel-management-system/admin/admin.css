@@ -370,6 +370,25 @@ label{
   min-width:560px
 }
 
+.staff-directory-table{
+  min-width:760px;
+}
+
+.lunara-staff .staff-directory-table th:nth-child(3),
+.lunara-staff .staff-directory-table td:nth-child(3){
+  text-align:center;
+}
+
+.lunara-staff .staff-directory-table .adm-role-pill{
+  display:inline-flex;
+  width:150px;
+  min-width:150px;
+  margin:0 auto;
+  padding:6px 8px;
+  justify-content:center;
+  text-align:center;
+}
+
 /* Administration tables. */
 .adm-table th{
   text-align:left;

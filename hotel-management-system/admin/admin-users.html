@@ -10,6 +10,7 @@
   <link rel="stylesheet" href="../shared/app.css" />
   <link rel="stylesheet" href="admin.css" />
   <link rel="stylesheet" href="../shared/role-dialog.css" />
+  <link rel="stylesheet" href="../shared/staff-unified.css" />
 </head>
 <!-- Page content. -->
 <body class="adm">
@@ -33,7 +34,7 @@
         <button type="button" id="menuBtn" class="adm-menu" aria-label="Open menu">☰</button>
         <div class="adm-who">
           <p class="adm-eyebrow">USER MANAGEMENT</p>
-          <div>Team access</div>
+          <div>Good day, <strong id="userName">…</strong></div>
         </div>
         <span class="adm-badge">Administrator</span>
       </header>
@@ -58,7 +59,7 @@
           </div>
         </div>
         <div class="msg form-message" id="msg" role="status" aria-live="polite"></div>
-        <div class="table-wrap"><table><thead><tr><th>Name</th><th>Gmail</th><th>Role</th><th>Status</th><th>Account action</th></tr></thead><tbody id="userRows"><tr><td colspan="5">Loading team…</td></tr></tbody></table></div>
+        <div class="table-wrap"><table class="staff-directory-table"><thead><tr><th>Name</th><th>Gmail</th><th>Role</th><th>Status</th><th>Account action</th></tr></thead><tbody id="userRows"><tr><td colspan="5">Loading team…</td></tr></tbody></table></div>
       </section>
 
       <section class="panel section-gap">
@@ -78,6 +79,7 @@
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script src="../shared/config.js"></script>
   <script src="../shared/role-guard.js"></script>
+  <script src="../shared/staff-unified.js"></script>
   <script src="admin-users.js"></script>
 </body>
 </html>

@@ -501,13 +501,11 @@ function addNavigation(role) {
   const entries = groups
     ? [
         { label: "Dashboard", icon: "⌂", go: "Dashboard" },
-        ...groups.map((group) => ({ label: group.label, icon: group.icon, go: group.modules[0] })),
-        { label: "Logout", go: "Logout" }
+        ...groups.map((group) => ({ label: group.label, icon: group.icon, go: group.modules[0] }))
       ]
     : [
         ...(["housekeeping", "maintenance"].includes(role) ? [] : ["Dashboard"]),
-        ...(ROLE_MENUS[role] || []),
-        "Logout"
+        ...(ROLE_MENUS[role] || [])
       ].map((name) => ({ label: name === "Dashboard" ? "Homepage" : name === "Guest Requests" ? "Hotel Operations" : name, go: name }));
   entries.forEach((entry, index) => {
     if (entry.label.startsWith("## ")) {
@@ -519,7 +517,7 @@ function addNavigation(role) {
     }
     const button = document.createElement("button");
     button.type = "button";
-    button.className = `nav-item${index === 0 ? " active" : ""}${entry.go === "Logout" ? " role-logout-button" : ""}`;
+    button.className = `nav-item${index === 0 ? " active" : ""}`;
     button.dataset.group = entry.label;
     if (entry.icon) {
       const icon = document.createElement("span");
@@ -540,10 +538,6 @@ function addNavigation(role) {
       button.appendChild(count);
     }
     button.addEventListener("click", () => {
-      if (entry.go === "Logout") {
-        signOut();
-        return;
-      }
       document.querySelectorAll(".nav-item").forEach((item) => item.classList.remove("active"));
       button.classList.add("active");
       openModule(entry.go);

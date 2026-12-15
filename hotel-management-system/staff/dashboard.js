@@ -46,7 +46,7 @@ async function renderManagerOverview() {
   const stats = document.createElement("div");
   stats.className = "stat-grid";
   const occupancy = totalRooms ? `${Math.round((inHouse / totalRooms) * 100)}% occupancy` : "";
-  addOverviewStat(stats, "Rooms occupied", inHouse === null ? "—" : `${inHouse} of ${totalRooms ?? "—"}`, [occupancy, typeSummary].filter(Boolean).join(" · "));
+  addOverviewStat(stats, "Rooms occupied", inHouse === null ? "—" : `${inHouse} of ${totalRooms ?? "—"}`);
   addOverviewStat(stats, "Checked-in guests", stays.length ? guestsInHouse : 0, `${stays.length} reservation(s) checked in`);
   addOverviewStat(stats, "Arrivals today", arrivals ?? "—", "Bookings with check-in today");
   addOverviewStat(stats, "Departures today", departures ?? "—", "Guests checking out today");

@@ -502,11 +502,13 @@
         checkIn.onclick = null;
       }
       td.appendChild(checkIn);
-      td.appendChild(smallButton("Mark no-show", false, (button) => {
+      const noShow = smallButton("Mark no-show", false, (button) => {
         if (!window.confirm(`Mark ${guestName(r)} as no-show? The room will be released.`)) return;
         button.disabled = true;
         change(r, "no_show", "Marked as no-show. The room is free again.");
-      }));
+      });
+      noShow.classList.add("button-no-show");
+      td.appendChild(noShow);
       row.appendChild(td);
     });
   }

@@ -299,6 +299,7 @@
 .receptionist-shell .button-primary:hover:not(:disabled) { background: #1e4051; }
 .receptionist-shell .button-secondary { border-color: #dce1de; color: #34474e; background: #fff; }
 .receptionist-shell .button-secondary:hover:not(:disabled) { border-color: #bdc7c2; background: #f7f8f6; }
+.receptionist-shell .button-no-show { border-color: #cfd6d2; }
 .receptionist-shell .button-danger { border-color: #f0c3bf; color: #942f2a; background: #fff3f1; }
 .receptionist-shell .button-danger:hover:not(:disabled) { background: #fde7e4; }
 .receptionist-shell .button-small { min-height: 34px; padding: 6px 10px; font-size: .73rem; white-space: nowrap; }

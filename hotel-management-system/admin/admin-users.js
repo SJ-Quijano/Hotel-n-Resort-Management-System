@@ -208,20 +208,11 @@ function drawUsers() {
     appendCell(row, employeeEmail(user));
 
     const roleCell = document.createElement("td");
-    const select = document.createElement("select");
-    EMPLOYEE_ROLES.forEach(([value, label]) => select.appendChild(new Option(label, value, false, value === user.roles?.name)));
-    if (user.id === administratorId || !user.active) select.disabled = true;
-    select.addEventListener("change", async () => {
-      select.disabled = true;
-      const { error } = await sb.rpc("admin_set_employee_role", { p_user_id: user.id, p_role: select.value });
-      if (error) {
-        showAdminMessage(`Unable to update the employee role: ${error.message}`, "error");
-      } else {
-        showAdminMessage("Employee role updated.", "success");
-      }
-      await loadUsers();
-    });
-    roleCell.appendChild(select);
+    const role = document.createElement("span");
+    role.className = "adm-role-pill";
+    role.textContent = EMPLOYEE_ROLES.find(([value]) => value === user.roles?.name)?.[1] ||
+      String(user.roles?.name || "").replace(/_/g, " ");
+    roleCell.appendChild(role);
     row.appendChild(roleCell);
 
     const status = user.invitation_status === "pending" ? "Pending"
@@ -433,16 +424,17 @@ async function initAdminUsers() {
     return;
   }
   administratorId = data.session.user.id;
-
   const { data: profile, error: profileError } = await sb
     .from("profiles")
-    .select("active,roles(name)")
+    .select("full_name,email,active,roles(name)")
     .eq("id", administratorId)
     .single();
   if (profileError || !profile?.active || profile.roles?.name !== "admin") {
     window.location.href = "../staff/dashboard.html";
     return;
   }
+  document.getElementById("userName").textContent =
+    profile.full_name || data.session.user.user_metadata?.full_name || profile.email || data.session.user.email || "Administrator";
 
   const roleSelect = document.getElementById("role");
   const roleFilter = document.getElementById("roleFilter");

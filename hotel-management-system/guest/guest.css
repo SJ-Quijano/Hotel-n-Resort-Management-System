@@ -393,8 +393,7 @@ input:disabled{background:#f0f1ee}
   padding:10px 2px;
   color:var(--muted);
   cursor:pointer;
-  font:500 15.5px var(--sans);
-  transition:color .15s,border-color .15s
+  font:500 15.5px var(--sans)
 }
 .tab:hover{
   color:var(--ink)
@@ -402,6 +401,24 @@ input:disabled{background:#f0f1ee}
 .tab.active{
   color:var(--ink);
   border-bottom-color:var(--brass)
+}
+@media (prefers-reduced-motion:no-preference){
+  .tab{
+    transition:color .22s ease,border-color .22s ease,transform .18s ease
+  }
+  .tab:hover{
+    transform:translateY(-1px)
+  }
+  .tab:active{
+    transform:scale(.98)
+  }
+  .booking{
+    animation:guest-booking-enter .22s ease both
+  }
+  @keyframes guest-booking-enter{
+    from{opacity:0;transform:translateY(6px)}
+    to{opacity:1;transform:translateY(0)}
+  }
 }
 .list{
   display:flex;

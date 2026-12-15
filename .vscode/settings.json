@@ -1,5 +1,8 @@
 {
   "deno.enablePaths": [
     "hotel-management-system/supabase/functions"
-  ]
+  ],
+  "json.schemaDownload.trustedDomains": {
+    "https://supabase.com/schemas/": true
+  }
 }

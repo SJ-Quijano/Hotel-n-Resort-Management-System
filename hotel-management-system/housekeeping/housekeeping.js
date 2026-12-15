@@ -263,6 +263,8 @@ async function initialize() {
   if (userError) throw userError;
   if (!userData.user) throw new Error("Your session has expired. Sign in again.");
   currentUser = userData.user;
+  document.getElementById("userName").textContent =
+    currentUser.user_metadata?.full_name || currentUser.email || "Housekeeping";
   bindNavigation();
 
   document.getElementById("todayLabel").textContent = new Intl.DateTimeFormat(undefined, {
